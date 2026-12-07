@@ -138,6 +138,15 @@ Inkscape+SAGE:
 
 -------------------------------------------------------------------
 
+Notes for version 0.75:
+
+* ONVIF camera driver 0.3.0: video streaming now uses a managed ffmpeg WebSocket server. Stalled streams are restarted, standby nodes cannot become active together, camera credentials are removed from logged ffmpeg messages and HTTPS cameras require a trusted certificate. The ipAddressLocalBind IP address is now honored as the listen address: use 0.0.0.0 if browsers connect directly to the stream port. The options parameter also accepts ffmpeg input options.
+* The IEC 61131-3 level control demo is now set up and deployed by the Windows installer and the Docker demo.
+* Modbus and SunSpec clients: the connection timeout is capped at the library maximum of 10 minutes, so long response timeouts no longer exceed it.
+* Libraries updated: DNP3 0.9.1, OPC UA client 0.9.4, Modbus and SVG-Edit 7.5.0.
+
+-------------------------------------------------------------------
+
 Notes for version 0.74:
 
 * IEC 61131-3 soft PLC: the IEC61131 driver runs Structured Text, Ladder Diagram, Function Block Diagram and Sequential Function Chart tasks using the embedded Nautilus engine. Projects can read SCADA inputs with quality, publish variables as tags, define digital and analog alarms, and retain state and operator setpoints across restarts and failover.
