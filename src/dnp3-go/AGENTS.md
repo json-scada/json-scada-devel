@@ -16,7 +16,7 @@ mongo-cxx-driver, OpenSSL, vcpkg or CMake.
 ## Local Contracts
 
 - **Language:** Go 1.26, module `dnp3-go`, `cmd/` + `internal/` layout as in `src/iec60870-5`
-- **Library:** `github.com/dscsystems/go-dnp3` v0.9.0 (GPLv3+, pure Go) — **pin the version**,
+- **Library:** `github.com/dscsystems/go-dnp3` v0.9.1 (GPLv3+, pure Go) — **pin the version**,
   the API is pre-1.0 and the SKILL.md in that repo says so explicitly. JSON-SCADA is GPL-3.0, so
   the copyleft is not a problem; note it rather than re-litigating it.
   - Used beyond the basics: device attributes (group 0) on the server and read by the client
@@ -68,6 +68,8 @@ mongo-cxx-driver, OpenSSL, vcpkg or CMake.
     outstation and `multidrop.Config`, `Session.PeerInfo`, `netpeer` MAC lookup); without a policy
     nothing changes. A multidrop station's connection carries no peer, and `Attachable` is lost
     behind a wrapper: `dnp3util` makes up for both (see Work Guidance).
+  - v0.9.1 corrects `dnp3.Version` and uses a wider object count for command headers with more
+    than 255 objects. The JSON-SCADA client sends one command at a time.
   - Stats counters available if the stats document ever wants them:
     `outstation.Stats.RepeatedRequests`/`IncompleteRequests`, `master.Stats.FragmentsDiscarded`.
   - Before the next bump, diff the API of the packages this module imports rather than trusting
