@@ -144,7 +144,7 @@ Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See 
 - [Custom Data Processor](https://github.com/riclolsen/json-scada/blob/master/src/cs_custom_processor/README.md)
 - [Custom Developments](https://github.com/riclolsen/json-scada/blob/master/src/custom-developments/README.md)
 - [Realtime Data Server](https://github.com/riclolsen/json-scada/blob/master/src/server_realtime_auth/README.md)
-- `jscli` command line client for the HTTPS API and JSON, CSV, XLSX, and ODS data exchange. See `src/jscli/README.md`.
+- [Command line client - jscli](https://github.com/riclolsen/json-scada/blob/master/src/jscli/README.md)
 - [Report Generators](https://github.com/riclolsen/json-scada/blob/master/docs/report_generators.md)
 - [Deep Wiki](https://deepwiki.com/riclolsen/json-scada)
 
@@ -191,11 +191,8 @@ Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See 
 - [x] MCP Server to help with AI query, development and testing
 - [x] Template nodejs app with Typescript submodule to access JSON-SCADA data structures, manage connections and redundancy
 - [x] Compiled Cyclic Calculations Engine
-- [ ] Low-latency/Asynchronous Calculations Engine
 - [x] Customizable Change-Stream Processor (for user implemented scripts)
 - [x] Basic Alarms Processor
-- [ ] Advanced Alarms Processor
-- [ ] Receipt runtime/editor
 - [x] PostgreSQL/TimescaleDB Historian
 - [x] Grafana Integration
 - [x] Metabase Integration (via PostgreSQL/MongoDB connectors)
@@ -208,18 +205,15 @@ Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See 
 - [x] Install Script for Ubuntu 24.04/26.04 Linux x86-64 and arm64
 - [x] Online Demo
 - [x] Supervisor (Linux process manager) examples
-- [ ] InfluxDB Integration
 - [x] Telegraf Integration
 - [x] PowerBI Integration (via PostgreSQL connector)
-- [ ] Kafka/Redpanda/Benthos Integration
-- [ ] Eclipse 4diac
-- [ ] Supabase Integration
 - [x] Node-RED Integration (bidirectional driver + node-red-contrib-jsonscada)
 - [x] n8n Integration (bidirectional driver + n8n-nodes-jsonscada)
-- [ ] Alerta Integration (https://alerta.io/)
-- [ ] Open PLC Integration
-- [x] Example templates/API for fast AI-assisted custom app developments
 - [x] CIM/CGMES EMS
+- [x] Example templates/API for fast AI-assisted custom app developments
+- [ ] InfluxDB Integration
+- [ ] Kafka/Redpanda/Benthos Integration
+- [ ] Alerta Integration (https://alerta.io/)
 
 ## Enterprise Services (available on request)
 
