@@ -18,12 +18,13 @@ C# driver (`src/OPC-UA-Client`, removed from the repository): same `protocolDriv
 ## Local Contracts
 
 - **Language:** Go 1.26, module `opcua-client`, flat `package main`
-- **Library:** `github.com/gopcua/opcua` v0.9.1 (MIT, pure Go), replaced in `go.mod` by the
+- **Library:** `github.com/gopcua/opcua` v0.9.4 (MIT, pure Go), replaced in `go.mod` by the
   `github.com/riclolsen/opcua` fork at a pinned commit of its `main` (the gopcua module path is
   kept, so imports do not change): it adds the `secevent` package, `opcua.SecurityEventHandler`,
   `Client.RemoteMAC` and stricter secure channel checks. **Pin the commit**, the API is pre-v1;
   bump it with `go mod edit -replace github.com/gopcua/opcua=github.com/riclolsen/opcua@<commit>`
-  and `go mod tidy`, and keep `LibraryVersion` (`config.go`) naming it. Plus `software.sslmate.com/src/go-pkcs12` for `.pfx` files, and the local
+  and `go mod tidy`. Keep the `require` version and `LibraryVersion` (`config.go`) aligned with
+  the upstream release contained in the pinned commit. Plus `software.sslmate.com/src/go-pkcs12` for `.pfx` files, and the local
   `src/go-common` module (a `replace` in `go.mod`, so the driver builds only inside the repository).
 - **Binary:** `opcua-client(.exe)` — the name the platform service files and the process manager
   use; do not rename it.
@@ -138,8 +139,6 @@ The in-process gopcua server is not a full OPC UA server. It does **not**:
   `ObjectsFolder` cannot reach them — tests browse the namespace's own Objects node instead;
 - implement the `Call` service (`MethodService.Call` returns `BadServiceUnsupported`), so the
   method command path can only be verified against real equipment;
-- synthesize inverse hierarchical references — the test tree adds them explicitly;
-- allocate unique subscription ids across sessions (`len(subs)+1`), which can make a second
-  subscription fail with `BadSubscriptionIDInvalid` when reusing a long-lived server process.
+- synthesize inverse hierarchical references — the test tree adds them explicitly.
 
 None of these are driver defects; do not "fix" the driver to work around them.

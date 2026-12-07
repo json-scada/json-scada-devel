@@ -3,7 +3,7 @@ module opcua-client
 go 1.26
 
 require (
-	github.com/gopcua/opcua v0.9.1
+	github.com/gopcua/opcua v0.9.4
 	github.com/riclolsen/json-scada/src/go-common v0.0.0
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78
 	go.mongodb.org/mongo-driver/v2 v2.8.0
