@@ -4,7 +4,7 @@
   "description": "{json:scada} - Mongowr - write protocol data forwarded by another JSON-SCADA installation.",
   "main": "index",
   "scripts": {
-    "test": "node --test udp-auth.test.js"
+    "test": "node --test udp-auth.test.js batch-apply.test.js"
   },
   "author": "Ricardo Lastra Olsen",
   "license": "GPL-3.0-or-later",

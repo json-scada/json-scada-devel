@@ -23,14 +23,14 @@ standalone configuration reference of each binary.
   - `internal/model` — `protocolConnections` / `realtimeData` / instance document structs; every connection field a README documents must be a field here (`ConnCfg`)
   - `internal/mongoutil` — driver instance and connection loading
   - `internal/conv`, `internal/conv103` — ASDU encode/decode/batched send; 103 FUN/INF addressing
-  - `internal/cliapp` — client engine: data queue, bulk writer, command change stream, `autoCreateTags`
+  - `internal/cliapp` — client engine: data queue, bulk writer, command change stream, `autoCreateTags`; `sourcequeue.go` is the EXPERIMENTAL append-only `sourceDataQueue` writer (only `iec104client` enables it, through `JS_IEC104_SOURCE_DATA_QUEUE=1`: one `{timeTag, pointKey, sourceDataUpdate}` document per value in a regular collection with a one-hour TTL index on `timeTag`; consumed by `../cs_data_processor-go` or `../cs_data_processor` with `JS_CSDATAPROC_SOURCE_QUEUE`); `SetMongoWriters` (EXPERIMENTAL, `iec104client` `JS_IEC104_MONGO_WRITERS`) splits each batch of `realtimeData` updates by point into parallel bulk writes, waiting for all before the next batch (per point order kept)
   - `internal/srvapp` — server engine: change stream, spontaneous batcher, interrogation, command validation and forwarding
   - `internal/cs101util` — serial and link configuration of the 101/103 drivers (`timeoutForACK`/`timeoutRepeat` in whole seconds with T2 < T1; `timeoutMessage` sets the library's send-message timeout; `timeoutCharacter` is decoded and unused)
   - `internal/tlsutil` — `*tls.Config` from the certificate fields (`localCertFilePath`, `passphrase`, `peerCertFilePath` plus `peerCertFilesPaths`, `rootCertFilePath`, `chainValidation`, `allowOnlySpecificCertificates`)
   - `internal/iecsec` — `secEvents` and `stats.peerIdentity`: event kinds, filtering, mapping of the library's channel
   - `internal/testmongo` — throwaway MongoDB for the Mongo-backed tests
   - `test/` — protocol loopback tests (no MongoDB)
-- Only `sourceDataUpdate` is written for client data; numbers written to MongoDB are `float64`
+- Only `sourceDataUpdate` is written for client data (in queue mode, inserted into `sourceDataQueue` instead of set on `realtimeData`); numbers written to MongoDB are `float64`
 - Every configuration key the code reads is documented in the matching `cmd/<binary>/README.md`; a changed default, statistic, command result or log line is a README change in the same commit
 
 ## Work Guidance

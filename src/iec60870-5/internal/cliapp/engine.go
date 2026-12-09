@@ -70,6 +70,8 @@ type Conn struct {
 
 	inserted   map[[2]int]bool // {CA, IOA} pairs known in realtimeData (autoCreateTags)
 	lastNewKey float64
+
+	pointKeys map[[2]int]interface{} // {CA, IOA} -> realtimeData _id (source data queue)
 }
 
 // SetLastSelected stores the execute twin of an SBO command.
@@ -124,6 +126,12 @@ type Engine struct {
 	// carry holds a batch whose write failed on a broken connection, to be
 	// written first after reconnecting (writer goroutine only)
 	carry []conv.IecValue
+
+	// sourceQueue inserts values into sourceDataQueue (EXPERIMENTAL, see
+	// sourcequeue.go); pointsLoadedAt is the last address map load
+	sourceQueue    bool
+	mongoWriters   int // parallel realtimeData bulk writes, sharded by point (SetMongoWriters)
+	pointsLoadedAt time.Time
 }
 
 // New creates the engine.
@@ -304,6 +312,11 @@ func (e *Engine) RunMongoWriter() {
 			defer client.Disconnect(context.Background())
 			collection := db.Collection(jsmongo.RealtimeDataCollectionName)
 			collectionCmd := db.Collection(jsmongo.CommandsQueueCollectionName)
+			collectionQueue := db.Collection(SourceDataQueueCollectionName)
+			if e.sourceQueue {
+				ensureSourceDataQueue(db)
+				e.loadPointKeys(collection)
+			}
 
 			idle := time.NewTicker(writerIdlePing)
 			defer idle.Stop()
@@ -353,38 +366,120 @@ func (e *Engine) RunMongoWriter() {
 					continue
 				}
 
-				writes, inserts := e.buildWrites(collection, pending)
+				rest := pending
+				if e.sourceQueue {
+					var queued []interface{}
+					queued, rest = e.splitQueued(collection, pending)
+					if len(queued) > 0 {
+						jslog.Log(jslog.LevelDetailed, "MongoDB - Queue insert %d", len(queued))
+						ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+						// ordered: the oplog keeps the acquisition order of each point
+						_, err := collectionQueue.InsertMany(ctx, queued, options.InsertMany().SetOrdered(true))
+						cancel()
+						if err != nil {
+							jslog.Log(jslog.LevelBasic, "%s", "Exception Mongo: "+err.Error()+" (batch kept for retry)")
+							e.carry = pending
+							time.Sleep(3 * time.Second)
+							return // reconnect
+						}
+					}
+					if len(rest) == 0 {
+						idle.Reset(writerIdlePing)
+						continue
+					}
+				}
+
+				// one bulk write per shard of points (one shard unless
+				// JS_IEC104_MONGO_WRITERS asks for more)
+				var shards [][]mongo.WriteModel
+				var inserts []pendingInsert
+				for _, group := range e.shardValues(rest) {
+					w, ins := e.buildWrites(collection, group)
+					if len(w) > 0 {
+						shards = append(shards, w)
+					}
+					inserts = append(inserts, ins...)
+				}
 
 				// Flush inserts before updates so the update filter finds the new docs
 				if len(inserts) > 0 {
 					if !e.insertTags(collection, inserts) {
-						e.carry = pending
+						e.carry = rest
 						time.Sleep(3 * time.Second)
 						return // reconnect
 					}
 				}
 
-				jslog.Log(jslog.LevelDetailed, "MongoDB - Bulk write %d", len(writes))
-				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-				_, err := collection.BulkWrite(ctx, writes, options.BulkWrite().SetOrdered(false))
-				cancel()
-				if err != nil {
-					var bwe mongo.BulkWriteException
-					if errors.As(err, &bwe) && bwe.WriteConcernError == nil {
-						// per-document errors: the server took the batch,
-						// writing it again would fail the same way
-						jslog.Log(jslog.LevelBasic, "%s", "Exception Mongo: "+err.Error())
-					} else {
-						jslog.Log(jslog.LevelBasic, "%s", "Exception Mongo: "+err.Error()+" (batch kept for retry)")
-						e.carry = pending
-						time.Sleep(3 * time.Second)
-						return // reconnect
-					}
+				if !e.writeShards(collection, shards) {
+					e.carry = rest
+					time.Sleep(3 * time.Second)
+					return // reconnect
 				}
 				idle.Reset(writerIdlePing)
 			}
 		}()
 	}
+}
+
+// shardValues splits a batch into the writer shards: all values of a point
+// (connection, common address, object address) go to the same shard, in
+// their acquisition order. One shard unless SetMongoWriters asked for more.
+func (e *Engine) shardValues(vals []conv.IecValue) [][]conv.IecValue {
+	n := e.mongoWriters
+	if n <= 1 {
+		return [][]conv.IecValue{vals}
+	}
+	groups := make([][]conv.IecValue, n)
+	for _, v := range vals {
+		h := (uint64(v.ConnNumber)*31+uint64(v.CommonAddress))*1000003 + uint64(v.Address)
+		i := h % uint64(n)
+		groups[i] = append(groups[i], v)
+	}
+	return groups
+}
+
+// writeShards runs the bulk writes of the shards in parallel and waits for
+// all of them, so a point's next batch is only written after this one.
+// Returns false on a connection level error (the batch is retried).
+func (e *Engine) writeShards(collection *mongo.Collection, shards [][]mongo.WriteModel) bool {
+	errs := make([]error, len(shards))
+	var wg sync.WaitGroup
+	for i, writes := range shards {
+		wg.Add(1)
+		go func(i int, writes []mongo.WriteModel) {
+			defer wg.Done()
+			jslog.Log(jslog.LevelDetailed, "MongoDB - Bulk write %d", len(writes))
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			_, errs[i] = collection.BulkWrite(ctx, writes, options.BulkWrite().SetOrdered(false))
+			cancel()
+		}(i, writes)
+	}
+	wg.Wait()
+	ok := true
+	for _, err := range errs {
+		if err == nil {
+			continue
+		}
+		var bwe mongo.BulkWriteException
+		if errors.As(err, &bwe) && bwe.WriteConcernError == nil {
+			// per-document errors: the server took the batch,
+			// writing it again would fail the same way
+			jslog.Log(jslog.LevelBasic, "%s", "Exception Mongo: "+err.Error())
+		} else {
+			jslog.Log(jslog.LevelBasic, "%s", "Exception Mongo: "+err.Error()+" (batch kept for retry)")
+			ok = false
+		}
+	}
+	return ok
+}
+
+// SetMongoWriters sets how many bulk writes of realtimeData updates run in
+// parallel (JS_IEC104_MONGO_WRITERS); values below 1 mean 1.
+func (e *Engine) SetMongoWriters(n int) {
+	if n < 1 {
+		n = 1
+	}
+	e.mongoWriters = n
 }
 
 // pendingInsert is a new tag document for autoCreateTags, with the

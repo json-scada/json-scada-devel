@@ -197,3 +197,42 @@ func TestMongoWriterBurst(t *testing.T) {
 		t.Errorf("burst took %v: values do not seem to be batched", elapsed)
 	}
 }
+
+// shardValues keeps every value of a point in one shard, in order, and with
+// one writer returns the batch unchanged.
+func TestShardValues(t *testing.T) {
+	var e Engine
+	vals := []conv.IecValue{}
+	for i := 0; i < 200; i++ {
+		v := testValue(float64(i))
+		v.Address = testIOA + i%10
+		vals = append(vals, v)
+	}
+	if g := e.shardValues(vals); len(g) != 1 || len(g[0]) != len(vals) {
+		t.Fatal("one writer must keep the whole batch")
+	}
+	e.SetMongoWriters(4)
+	groups := e.shardValues(vals)
+	if len(groups) != 4 {
+		t.Fatalf("shards = %d, want 4", len(groups))
+	}
+	shardOf := map[int]int{}
+	total := 0
+	for i, g := range groups {
+		last := map[int]float64{}
+		for _, v := range g {
+			if s, ok := shardOf[v.Address]; ok && s != i {
+				t.Fatalf("address %d in shards %d and %d", v.Address, s, i)
+			}
+			shardOf[v.Address] = i
+			if p, ok := last[v.Address]; ok && v.Value < p {
+				t.Fatalf("address %d out of order", v.Address)
+			}
+			last[v.Address] = v.Value
+		}
+		total += len(g)
+	}
+	if total != len(vals) {
+		t.Fatalf("values kept = %d, want %d", total, len(vals))
+	}
+}

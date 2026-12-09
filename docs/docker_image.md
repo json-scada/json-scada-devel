@@ -122,12 +122,14 @@ for i in 1 2 3; do
     --health-cmd "mongosh --quiet --host 127.0.0.1 --eval 'quit(db.runCommand({ping:1}).ok ? 0 : 1)'" \
     --health-interval 30s --health-timeout 10s --health-start-period 60s \
     "$SCADA_IMAGE" /usr/bin/mongod --replSet rs1 --bind_ip_all \
-    --dbpath /var/lib/mongodb --keyFile /run/secrets/member.key --wiredTigerCacheSizeGB 1
+    --dbpath /var/lib/mongodb --keyFile /run/secrets/member.key --wiredTigerCacheSizeGB 1 \
+    --setParameter journalCommitInterval=10 --setParameter minSnapshotHistoryWindowInSeconds=10 \
+    --setParameter storageEngineConcurrencyAdjustmentAlgorithm=fixedConcurrentTransactions
 done
 docker service ls
 ```
 
-Wait for `1/1` on each service. Use `docker service ps --no-trunc mongo1` and `docker service logs mongo1` to diagnose startup. Each service name resolves directly to one member on the overlay. Each named volume belongs to its host. The placement constraint keeps a failed member from restarting against an empty disk on another host. Size the example 1 GiB WiredTiger cache for your workload. [Docker service placement and volumes](https://docs.docker.com/engine/swarm/services/)
+Wait for `1/1` on each service. Use `docker service ps --no-trunc mongo1` and `docker service logs mongo1` to diagnose startup. Each service name resolves directly to one member on the overlay. Each named volume belongs to its host. The placement constraint keeps a failed member from restarting against an empty disk on another host. Size the example 1 GiB WiredTiger cache for your workload. The `--setParameter` options match the `mongod.conf` of the Linux and Windows installers: frequent journal flushes (change streams only deliver journaled writes), a short snapshot history and fixed concurrency tickets. [Docker service placement and volumes](https://docs.docker.com/engine/swarm/services/)
 
 ### 3. Initialize the replica set and seed JSON-SCADA once
 
