@@ -41,7 +41,9 @@ continues from the retained state the active node saved.
 ## Connection configuration
 
 The common keys (`protocolConnectionNumber`, `name`, `description`, `enabled`,
-`commandsEnabled`, `protocolDriverInstanceNumber`) have their usual meaning. The driver keys:
+`commandsEnabled`, `protocolDriverInstanceNumber`) have their usual meaning. Connections enabled at
+start run; disabling one later acts like `runMode` `stop` until it is enabled again (re-enabling
+a connection disabled at start needs a driver restart). The driver keys:
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -226,14 +228,16 @@ writes the declared fields to the tag; fields an entry leaves out are not touche
 
 A command to a command tag of the connection writes the variable named by its
 `protocolSourceObjectAddress`. It is applied only if, in this order: it is not expired (10 s), the
-connection has `commandsEnabled`, the PLC is in `run`, the project is running, it does not use
+connection is enabled with `commandsEnabled`, the PLC is in `run`, the project is running, it does not use
 SBO, the variable is `operatorWritable`, and the value fits the type. Otherwise it is cancelled
 with one of these `cancelReason`s: `expired`, `commands disabled`, `PLC in STOP`,
 `PLC not running`, `SBO not supported`, `unknown or read-only variable`,
 `invalid value: ...` (a `cmd.rejected` security event is also written, throttled).
 
 An accepted command is acknowledged after the next scan has run with the new value
-(`resultDescription` `applied at scan N`). A BOOL command with a
+(`resultDescription` `applied at scan N`). If the PLC stops, the project is redeployed or no scan
+runs within two scan periods plus 2 s, the command is acknowledged negatively (`written, but ...`):
+the value may have been written, but no scan confirmed it. A BOOL command with a
 `protocolSourceCommandDuration` is a pulse: the variable returns to FALSE after that duration (at
 least two scans). The writer (`user:<name>@<ip>`) is kept with the retained setpoint.
 

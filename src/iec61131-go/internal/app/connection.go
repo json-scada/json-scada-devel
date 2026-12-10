@@ -87,6 +87,7 @@ type Connection struct {
 
 	faulted     atomic.Bool // outputs currently published invalid
 	wasRunning  atomic.Bool
+	wasActive   atomic.Bool
 	autotagWait atomic.Bool     // tags not created yet: the node was standby at deploy
 	methodBusy  map[string]bool // lower-case method names being run
 	cmdApplied  atomic.Uint64
@@ -123,9 +124,11 @@ func (c *Connection) rt() *mongo.Collection {
 	return c.env.DB.Collection(jsmongo.RealtimeDataCollectionName)
 }
 
-// running reports whether the PLC should scan: active node and run mode.
+// running reports whether the PLC should scan: active node, connection
+// enabled and run mode.
 func (c *Connection) running() bool {
-	return c.env.Active() && c.Config().RunMode == ModeRun
+	cfg := c.Config()
+	return c.env.Active() && cfg.Enabled && cfg.RunMode == ModeRun
 }
 
 // CommandHandler is the commands.Watch handler of this connection.
@@ -194,6 +197,10 @@ func (c *Connection) poll(ctx context.Context, first bool) {
 		if old.RunMode != nc.RunMode {
 			c.logf(jslog.LevelNoLog, "run mode %s -> %s", old.RunMode, nc.RunMode)
 			c.secEvent("plc.mode_changed", "notice", "changed", "run mode "+nc.RunMode, "")
+		}
+		if old.Enabled != nc.Enabled {
+			c.logf(jslog.LevelNoLog, "connection enabled %v -> %v", old.Enabled, nc.Enabled)
+			c.secEvent("plc.mode_changed", "notice", "changed", fmt.Sprintf("connection enabled %v", nc.Enabled), "")
 		}
 	}
 	cfg := c.Config()
@@ -309,8 +316,10 @@ func (c *Connection) deploy(ctx context.Context, p *project.Project, version int
 			Specs: p.Tags, Methods: p.Methods, Supervised: b.supervised, Commands: b.commands,
 		}
 	}
+	actx, cancelTags := context.WithTimeout(ctx, 60*time.Second)
+	defer cancelTags()
 	if cfg.AutoCreateTags && c.env.Active() {
-		n, err := autotag.Create(ctx, c.rt(), req(), invalidDetectSeconds(p, cfg))
+		n, err := autotag.Create(actx, c.rt(), req(), invalidDetectSeconds(p, cfg))
 		if err != nil {
 			c.logf(jslog.LevelBasic, "auto tags: %v", err)
 		}
@@ -323,7 +332,7 @@ func (c *Connection) deploy(ctx context.Context, p *project.Project, version int
 		}
 	}
 	if (len(p.Tags) > 0 || len(p.Methods) > 0) && c.env.Active() {
-		if n := autotag.ApplySpecs(ctx, c.rt(), req()); n > 0 {
+		if n := autotag.ApplySpecs(actx, c.rt(), req()); n > 0 {
 			c.logf(jslog.LevelNoLog, "tag properties: %d tags updated", n)
 		}
 	}
@@ -343,7 +352,6 @@ func (c *Connection) deploy(ctx context.Context, p *project.Project, version int
 		Faulted:     c.faulted.Load,
 	}
 	io.SetBindings(b.inputs, b.outputs)
-	c.retain.ProjectName = p.Name
 
 	res, warns, err := engine.Build(engine.Options{
 		Analysis: a, Driver: io, Retain: c.retain, Leader: c.running, MainScan: cfg.ScanPeriod(),
@@ -370,6 +378,7 @@ func (c *Connection) deploy(ctx context.Context, p *project.Project, version int
 
 	// swap: stop the running resource (saving its retained state), then start the new one
 	c.stopCurrent()
+	c.retain.SetProjectName(p.Name) // the old resource saved under its own name
 	runCtx, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
 	cancelObs := res.OnScan(out.OnScan)
@@ -469,7 +478,9 @@ func sanitizeKey(s string) string {
 	return r.Replace(s)
 }
 
-// stopCurrent stops the running resource, saving its retained state.
+// stopCurrent stops the running resource and waits for it to end. The
+// runtime saves its retained state as it stops (before done closes), so
+// the next resource, which loads it when it starts leading, sees it.
 func (c *Connection) stopCurrent() {
 	c.mu.Lock()
 	res, stop, done, cancelObs := c.res, c.stopRun, c.runDone, c.cancelObs
@@ -478,11 +489,6 @@ func (c *Connection) stopCurrent() {
 	if res == nil {
 		return
 	}
-	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	if err := res.SaveRetained(sctx); err != nil {
-		c.logf(jslog.LevelBasic, "retain save before stop: %v", err)
-	}
-	cancel()
 	if cancelObs != nil {
 		cancelObs()
 	}
@@ -518,19 +524,25 @@ func (c *Connection) monitor() {
 	}
 	_ = io.FlushPending()
 	running := c.running()
-	was := c.wasRunning.Swap(running)
+	c.wasRunning.Store(running)
 	if !c.env.Active() {
-		if was {
-			io.Forget() // the other node publishes now; republish everything on return
+		if c.wasActive.Swap(false) {
+			// the other node publishes now; republish everything on return
+			io.Forget()
+			c.faulted.Store(false)
 		}
 		return
 	}
+	c.wasActive.Store(true)
 	cfg := c.Config()
 	st := res.Stats()
 	want := cfg.InvalidateOutputsOnFault && (st.Faulting || !running)
 	if want != c.faulted.Load() {
-		if err := io.SetInvalid(want); err == nil {
-			c.faulted.Store(want)
+		// faulted first: a scan publishing meanwhile uses the new flag
+		c.faulted.Store(want)
+		if err := io.SetInvalid(want); err != nil {
+			c.faulted.Store(!want) // retried on the next tick
+		} else {
 			if st.Faulting && want {
 				c.logf(jslog.LevelBasic, "logic fault: %s", st.LastError)
 				c.secEvent("plc.fault", "warning", "observed", "logic fault", st.LastError)

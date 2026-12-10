@@ -102,17 +102,24 @@ func (o *Outbound) SetTargets(ctx context.Context, specs []project.CommandOutput
 		names = append(names, s.CommandTag)
 	}
 	docs := map[string]bson.M{}
+	lookupFailed := false
 	if len(names) > 0 {
-		cur, err := o.RT.Find(ctx, bson.M{"tag": bson.M{"$in": names}}, options.Find().SetProjection(targetProjection))
+		fctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+		cur, err := o.RT.Find(fctx, bson.M{"tag": bson.M{"$in": names}}, options.Find().SetProjection(targetProjection))
 		if err == nil {
-			for cur.Next(ctx) {
+			for cur.Next(fctx) {
 				var d bson.M
 				if cur.Decode(&d) == nil {
 					docs[jsmongo.GetString(d, "tag", "")] = d
 				}
 			}
-			cur.Close(ctx)
-		} else {
+			err = cur.Err()
+			cur.Close(fctx)
+		}
+		cancel()
+		if err != nil {
+			// keep what the targets resolved to; the next reload retries
+			lookupFailed = true
 			jslog.Log(jslog.LevelBasic, "%s: command outputs - tag lookup error: %v", o.Originator, err)
 		}
 	}
@@ -125,8 +132,14 @@ func (o *Outbound) SetTargets(ctx context.Context, specs []project.CommandOutput
 	var ts []*target
 	for _, s := range specs {
 		t := &target{spec: s, gen: new(atomic.Uint64)}
-		if prev, ok := old[s.Variable+"|"+s.CommandTag]; ok {
+		prev, had := old[s.Variable+"|"+s.CommandTag]
+		if had {
 			t.prev, t.seen, t.last, t.gen = prev.prev, prev.seen, prev.last, prev.gen
+		}
+		if lookupFailed && had {
+			t.doc, t.issue = prev.doc, prev.issue
+			ts = append(ts, t)
+			continue
 		}
 		d := docs[s.CommandTag]
 		switch {

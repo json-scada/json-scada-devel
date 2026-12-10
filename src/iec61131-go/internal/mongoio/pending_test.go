@@ -7,6 +7,8 @@
 package mongoio
 
 import (
+	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -33,5 +35,39 @@ func TestPendingDroppedWhenValueReturns(t *testing.T) {
 	}
 	if _, held := d.pending[IDKey(b.ID)]; held {
 		t.Fatal("stale 20 still pending after the value returned to 10")
+	}
+}
+
+// A republished json output keeps its JSON (the data processor would clear
+// valueJson without it).
+func TestRepublishKeepsJSON(t *testing.T) {
+	d := &Driver{}
+	d.last = map[string]lastPub{}
+	b := OutputBinding{ID: 2.0, Path: "S", Root: "S", TagType: "json"}
+	_, _, lp, ok := d.model(b, map[string]any{"a": 1.0}, false, time.Now(), false)
+	if !ok || !lp.hasJSON || lp.json == "" {
+		t.Fatalf("published %+v (ok %v), want its JSON recorded", lp, ok)
+	}
+	m := d.republish(b, lp, true, time.Now())
+	if s := fmt.Sprintf("%v", m); !strings.Contains(s, "valueJsonAtSource") {
+		t.Fatalf("republish lacks valueJsonAtSource: %s", s)
+	}
+}
+
+// Newly bound outputs and a forget ask the runtime for every output once.
+func TestOutputsWanted(t *testing.T) {
+	d := &Driver{}
+	d.SetBindings(nil, []OutputBinding{{ID: 3.0, Path: "X", Root: "X", TagType: "analog"}})
+	if !d.OutputsWanted() || d.OutputsWanted() {
+		t.Fatal("a new binding must ask for the outputs exactly once")
+	}
+	d.last[IDKey(3.0)] = lastPub{}
+	d.SetBindings(nil, []OutputBinding{{ID: 3.0, Path: "X", Root: "X", TagType: "analog"}})
+	if d.OutputsWanted() {
+		t.Fatal("an already published binding asked for the outputs")
+	}
+	d.Forget()
+	if !d.OutputsWanted() {
+		t.Fatal("a forget did not ask for the outputs")
 	}
 }

@@ -485,7 +485,12 @@ export function registerIec61131Tools(server: McpServer, api: AdminApiClient) {
               version: rollbackVersion,
               comment,
             })
-          : await api.call(API + 'deployProject', { name, comment })
+          : await api.call(API + 'deployProject', {
+              name,
+              comment,
+              // only the version this preview checked
+              ...(cur?.version !== undefined ? { version: cur.version } : {}),
+            })
         return jsonResult({
           ...summary,
           deployed: true,

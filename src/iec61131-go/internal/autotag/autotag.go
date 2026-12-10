@@ -268,9 +268,7 @@ func SpecFields(sp *project.TagSpec, connName, tagType, defDesc string) bson.M {
 		state := map[string]float64{project.AlarmNone: -1, project.AlarmOn: 1, project.AlarmOff: 0,
 			project.AlarmChange: 2, project.AlarmRising: 3}[a.State]
 		f["alarmState"] = state
-		if a.State == project.AlarmRising {
-			f["isEvent"] = true
-		}
+		f["isEvent"] = a.State == project.AlarmRising
 		alarmText, normalText := "eventTextTrue", "eventTextFalse"
 		if a.State == project.AlarmOff {
 			alarmText, normalText = normalText, alarmText
@@ -368,9 +366,10 @@ func Create(ctx context.Context, rt *mongo.Collection, r Request, invalidDetectS
 		if t.Feedback != "" || strings.HasPrefix(t.Address, project.MethodAddressPrefix) {
 			fb = t.Feedback
 		}
-		if sup, ok := supIDs[strings.ToLower(fb)]; ok && fb != "" {
+		sup, linked := supIDs[strings.ToLower(fb)]
+		linked = linked && fb != ""
+		if linked {
 			doc["supervisedOfCommand"] = sup
-			_, _ = rt.UpdateOne(ctx, bson.M{"_id": sup}, bson.M{"$set": bson.M{"commandOfSupervised": id}})
 		}
 		ok, err := insert(ctx, rt, doc)
 		if err != nil {
@@ -378,6 +377,10 @@ func Create(ctx context.Context, rt *mongo.Collection, r Request, invalidDetectS
 		}
 		if ok {
 			created++
+			// link back only to a command tag that exists
+			if linked {
+				_, _ = rt.UpdateOne(ctx, bson.M{"_id": sup}, bson.M{"$set": bson.M{"commandOfSupervised": id}})
+			}
 		}
 	}
 	return created, nil
