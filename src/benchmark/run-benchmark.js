@@ -30,7 +30,7 @@ const { spawn, execFile } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const { promisify } = require('node:util')
-const { MongoClient } = require('mongodb')
+const { MongoClient, BSON } = require('mongodb')
 
 const execFileP = promisify(execFile)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
@@ -40,6 +40,17 @@ const SEED = path.resolve(SRC, '..', 'mongo_seed')
 const CONN_NUMBER = 81
 const DRIVER_INSTANCE = 1
 const MODES = { changestream: 'change stream', queue: 'TTL source queue' }
+// --mongo-image shortcuts; IMAGE#inMemory selects Percona's in-memory engine
+const IMAGES = {
+  mongo: 'mongo:9.0',
+  percona: 'percona/percona-server-mongodb:latest',
+  percona9: 'percona/percona-server-mongodb:9.0',
+  'percona9-inmemory': 'percona/percona-server-mongodb:9.0#inMemory',
+}
+const ENGINES = ['wiredTiger', 'inMemory']
+// marks a database on a --mongo-url server as created by this benchmark: only
+// such a database is ever dropped
+const MARKER = 'benchmarkInfo'
 
 // ---------- options ----------
 
@@ -52,8 +63,13 @@ const defaults = {
   digitalPct: 20,
   processor: 'go',
   mongoImage: 'mongo:9.0',
+  mongoUrl: '',
+  dbName: '',
+  toolsImage: 'mongo:9.0',
+  cpuContainer: '',
   mongoPort: 27117,
   cacheGb: 2,
+  inmemoryGb: 8,
   iecPort: 2406,
   controlPort: 2407,
   metricsPort: 8091,
@@ -97,6 +113,14 @@ function parseArgs(argv) {
   if (o.sizes.some((n) => !(n > 0) || n >= 1000000))
     usage(1, '--sizes must be between 1 and 999999')
   if (o.rates.some((n) => !(n > 0))) usage(1, '--rates must be positive')
+  o.images = list(o.mongoImage).map((spec) => {
+    const [image, engine = 'wiredTiger'] = (IMAGES[spec] || spec).split('#')
+    if (!ENGINES.includes(engine)) usage(1, `--mongo-image ${spec}: engine must be ${ENGINES.join(' or ')}`)
+    return { image, engine }
+  })
+  if (!o.images.length) usage(1, '--mongo-image is empty')
+  o.dbName = o.dbName || (o.mongoUrl ? 'json_scada_bench' : 'json_scada')
+  if (!/^[A-Za-z0-9_-]+$/.test(o.dbName)) usage(1, '--db-name: letters, digits, _ and - only')
   o.workdir = path.resolve(o.workdir)
   return o
 }
@@ -112,16 +136,32 @@ function usage(code, msg) {
   --warmup SEC          time at the rate before measuring     (${defaults.warmup})
   --digital-pct N       share of digital points, in percent   (${defaults.digitalPct})
   --processor go|node   data processor to run                 (${defaults.processor})
-  --mongo-image IMAGE   MongoDB Docker image                  (${defaults.mongoImage})
+  --mongo-image LIST    MongoDB Docker images, each a full run; IMAGE#inMemory
+                        for Percona's in-memory engine; shortcuts mongo
+                        (mongo:9.0), percona (percona/percona-server-mongodb
+                        :latest), percona9 (:9.0), percona9-inmemory (:9.0
+                        #inMemory)                            (${defaults.mongoImage})
   --mongo-port PORT     mongod port on 127.0.0.1              (${defaults.mongoPort})
   --cache-gb N          WiredTiger cache size                 (${defaults.cacheGb})
+  --inmemory-gb N       in-memory engine size (all data, oplog included)
+                                                              (${defaults.inmemoryGb})
+  --mongo-url URL       use this server (replica set or sharded cluster)
+                        instead of a container
+  --db-name NAME        database (json_scada; json_scada_bench with
+                        --mongo-url, dropped and recreated per size only
+                        if this benchmark created it)
+  --tools-image IMAGE   image whose mongosh seeds a --mongo-url server
+                                                              (${defaults.toolsImage})
+  --cpu-container NAME  container to sample mongod CPU from with
+                        --mongo-url (default: not sampled)
   --iec-port PORT       load generator IEC 104 port           (${defaults.iecPort})
   --control-port PORT   load generator HTTP control port      (${defaults.controlPort})
   --metrics-port PORT   processor metrics port                (${defaults.metricsPort})
   --settle-timeout SEC  max wait for the processor to go idle (${defaults.settleTimeout})
   --workdir DIR         binaries, logs, results               (src/benchmark/work)
   --container NAME      MongoDB container name                (${defaults.container})
-  --keep                leave the last MongoDB container running
+  --keep                leave the last MongoDB container (or database
+                        on a --mongo-url server) in place
   --skip-build          reuse the binaries already in the work folder
 
 Environment variables JS_CSDATAPROC_* and JS_IEC104_* are passed through to
@@ -159,7 +199,7 @@ async function stop(p, ms = 20000) {
 
 async function cleanupAndExit(code) {
   for (const p of [...children]) await stop(p, 3000)
-  if (!opts.keep) await removeContainer()
+  if (!opts.keep && server && server.kind === 'docker') await removeContainer()
   process.exit(code)
 }
 
@@ -200,8 +240,15 @@ async function build() {
 
 // ---------- MongoDB ----------
 
-const mongoUri = () =>
-  `mongodb://127.0.0.1:${opts.mongoPort}/json_scada?replicaSet=rs1&directConnection=true`
+// the server of the current run: { kind: 'docker', image, label } or
+// { kind: 'url', label }
+let server = null
+
+const localUri = () => `mongodb://127.0.0.1:${opts.mongoPort}/?replicaSet=rs1&directConnection=true`
+const mongoUri = () => (server.kind === 'url' ? opts.mongoUrl : localUri())
+
+// redact hides the credentials of a connection string
+const redact = (u) => u.replace(/\/\/[^@/]*@/, '//***@')
 
 async function removeContainer() {
   await docker(['rm', '-f', opts.container], { quiet: true })
@@ -219,17 +266,22 @@ async function mongosh(script, db = 'json_scada') {
   ])
 }
 
-// startMongo runs a fresh single-member replica set with the mongod settings
-// of the Docker image (supervisord.conf) and seeds the json-scada schema.
-async function startMongo() {
+// startMongo runs a fresh single-member replica set in a container, with
+// the mongod settings of the Docker image (supervisord.conf). Percona's
+// in-memory engine has no journal: it gets its size instead of the
+// WiredTiger cache and journal settings.
+async function startMongo({ image, engine }) {
   await removeContainer()
+  const storage =
+    engine === 'inMemory'
+      ? ['--storageEngine', 'inMemory', '--inMemorySizeGB', String(opts.inmemoryGb)]
+      : ['--wiredTigerCacheSizeGB', String(opts.cacheGb), '--setParameter', 'journalCommitInterval=10']
   await docker([
     'run', '-d', '--name', opts.container, '--network', 'host',
     '-v', `${SEED}:/seed:ro`,
-    opts.mongoImage, 'mongod', '--bind_ip', '127.0.0.1',
+    image, 'mongod', '--bind_ip', '127.0.0.1',
     '--port', String(opts.mongoPort), '--replSet', 'rs1',
-    '--wiredTigerCacheSizeGB', String(opts.cacheGb),
-    '--setParameter', 'journalCommitInterval=10',
+    ...storage,
     '--setParameter', 'minSnapshotHistoryWindowInSeconds=10',
     '--setParameter', 'storageEngineConcurrencyAdjustmentAlgorithm=fixedConcurrentTransactions',
   ])
@@ -238,8 +290,10 @@ async function startMongo() {
     if (i > 60) throw new Error('mongod did not start')
     await sleep(1000)
   }
+  // nothing is journaled in memory: majority writes must not wait for it
+  const journal = engine === 'inMemory' ? ',writeConcernMajorityJournalDefault:false' : ''
   await mongosh(
-    `rs.initiate({_id:"rs1",members:[{_id:0,host:"127.0.0.1:${opts.mongoPort}"}]}).ok`,
+    `rs.initiate({_id:"rs1",members:[{_id:0,host:"127.0.0.1:${opts.mongoPort}"}]${journal}}).ok`,
     'admin'
   )
   for (let i = 0; ; i++) {
@@ -247,11 +301,55 @@ async function startMongo() {
     if (i > 60) throw new Error('replica set did not elect a primary')
     await sleep(1000)
   }
-  await docker([
-    'exec', '-w', '/seed', opts.container, 'sh', '-c',
-    `mongosh --quiet "mongodb://127.0.0.1:${opts.mongoPort}/json_scada?directConnection=true" < b_create-db.js > /dev/null && ` +
-      `mongoimport --quiet --uri "mongodb://127.0.0.1:${opts.mongoPort}/json_scada?directConnection=true" --collection realtimeData --type json --file realtime_data.json`,
-  ])
+}
+
+// prepareUrlDatabase checks that a --mongo-url server supports change streams
+// and recreates the benchmark database, refusing to drop one it did not create.
+async function prepareUrlDatabase(client) {
+  const hello = await client.db('admin').command({ hello: 1 })
+  if (!hello.setName && hello.msg !== 'isdbgrid')
+    throw new Error(`${redact(opts.mongoUrl)} is neither a replica set nor a sharded cluster: change streams need one`)
+  const db = client.db(opts.dbName)
+  const cols = await db.listCollections({}, { nameOnly: true }).toArray()
+  if (cols.length) {
+    const mine = cols.some((c) => c.name === MARKER) && (await db.collection(MARKER).findOne({ _id: 'benchmark' }))
+    if (!mine)
+      throw new Error(`database ${opts.dbName} exists and was not created by this benchmark: refusing to drop it (choose another --db-name)`)
+    await db.dropDatabase()
+  }
+  await db.collection(MARKER).insertOne({ _id: 'benchmark', createdBy: 'src/benchmark/run-benchmark.js', at: new Date() })
+}
+
+// seedSchema runs mongo_seed/b_create-db.js on the benchmark database with
+// mongosh: inside the server container, or for --mongo-url from a throwaway
+// --tools-image container on the host network.
+async function seedSchema() {
+  const script = `db = db.getSiblingDB(${JSON.stringify(opts.dbName)}); load("/seed/b_create-db.js")`
+  if (server.kind === 'docker')
+    await docker(['exec', opts.container, 'mongosh', '--quiet', localUri(), '--eval', script])
+  else
+    await docker([
+      'run', '--rm', '--network', 'host', '-v', `${SEED}:/seed:ro`, opts.toolsImage,
+      'mongosh', '--quiet', opts.mongoUrl, '--eval', script,
+    ])
+}
+
+// importSeedTags inserts mongo_seed/realtime_data.json (one document per
+// line) like mongoimport: every number a double.
+async function importSeedTags(db) {
+  const toDouble = (v) => {
+    if (typeof v === 'number') return new BSON.Double(v)
+    if (Array.isArray(v)) return v.map(toDouble)
+    if (v && typeof v === 'object' && v.constructor === Object)
+      return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, toDouble(x)]))
+    return v
+  }
+  const docs = fs
+    .readFileSync(path.join(SEED, 'realtime_data.json'), 'utf8')
+    .split('\n')
+    .filter((l) => l.trim())
+    .map((l) => toDouble(BSON.EJSON.parse(l, { relaxed: true })))
+  if (docs.length) await db.collection('realtimeData').insertMany(docs)
 }
 
 async function mongoshQuiet(script, db) {
@@ -379,13 +477,17 @@ async function settle(timeoutSec, minCount = 0) {
   }
 }
 
+// mongodCpuSampler samples the CPU of the server container (with --mongo-url
+// only that of --cpu-container, if given).
 async function mongodCpuSampler() {
+  const container = server.kind === 'docker' ? opts.container : opts.cpuContainer
+  if (!container) return async () => NaN
   const samples = []
   let running = true
   const loop = (async () => {
     while (running) {
       const s = await docker(
-        ['stats', '--no-stream', '--format', '{{.CPUPerc}}', opts.container],
+        ['stats', '--no-stream', '--format', '{{.CPUPerc}}', container],
         { quiet: true }
       )
       const v = parseFloat(s)
@@ -481,7 +583,7 @@ async function runMode(db, size, mode, results, interrogations) {
     const giSec = await settle(opts.settleTimeout, size)
     const gi = await checkFinal(db, `${tag}-interrogation`)
     interrogations.push({
-      size, mode, processor: opts.processor, points: gi.checked, wrong: gi.wrong,
+      server: server.label, size, mode, processor: opts.processor, points: gi.checked, wrong: gi.wrong,
       settleSec: Math.round(giSec * 10) / 10,
     })
     console.log(
@@ -506,7 +608,7 @@ async function runMode(db, size, mode, results, interrogations) {
       const fin = await checkFinal(db, `${tag}-${rate}`, seq0)
       const w = m.windowSec
       const r = {
-        size, mode, processor: opts.processor, targetRate: rate,
+        server: server.label, size, mode, processor: opts.processor, targetRate: rate,
         sentRate: Math.round((sent1 - sent0) / opts.duration),
         processedRate: Math.round(m.counters.changesProcessed / w),
         e2eP50: stat(m, 'endToEnd', 'p50Ms'), e2eP90: stat(m, 'endToEnd', 'p90Ms'),
@@ -541,27 +643,28 @@ function report(results, interrogations, meta) {
     '# json-scada realtime benchmark',
     '',
     `- Date: ${meta.date}`,
-    `- Processor: ${meta.processor}; MongoDB image: ${meta.mongoImage}, cache ${meta.cacheGb} GB`,
+    `- Processor: ${meta.processor}; MongoDB: ${meta.servers.join(', ')}` +
+      `${meta.cacheGb ? `; WiredTiger cache ${meta.cacheGb} GB` : ''}${meta.inmemoryGb ? `; in-memory engine ${meta.inmemoryGb} GB` : ''}`,
     `- Host: ${meta.host}`,
     `- Window: ${meta.duration} s measured after ${meta.warmup} s at each rate; ${meta.digitalPct}% digital points`,
     `- Pass-through settings: ${meta.env.length ? meta.env.join(', ') : 'none'}`,
     '',
     '## General interrogation',
     '',
-    '| Tags | Mode | Processed s after it ended | Points without their interrogated value |',
-    '|---:|---|---:|---|',
+    '| Server | Tags | Mode | Processed s after it ended | Points without their interrogated value |',
+    '|---|---:|---|---:|---|',
     ...interrogations.map(
-      (g) => `| ${g.size} | ${MODES[g.mode]} | ${g.settleSec} | ${g.wrong} of ${g.points} |`
+      (g) => `| ${g.server} | ${g.size} | ${MODES[g.mode]} | ${g.settleSec} | ${g.wrong} of ${g.points} |`
     ),
     '',
     '## Spontaneous changes',
     '',
-    '| Tags | Mode | Target/s | Sent/s | Processed/s | End-to-end p50 / p90 / p99 ms | Driver to processor p50 / p99 ms | realtimeData write p50 / p99 ms | mongod CPU % | Drain s | Dropped | Wrong final values |',
-    '|---:|---|---:|---:|---:|---|---|---|---:|---:|---:|---|',
+    '| Server | Tags | Mode | Target/s | Sent/s | Processed/s | End-to-end p50 / p90 / p99 ms | Driver to processor p50 / p99 ms | realtimeData write p50 / p99 ms | mongod CPU % | Drain s | Dropped | Wrong final values |',
+    '|---|---:|---|---:|---:|---:|---|---|---|---:|---:|---:|---|',
   ]
   for (const r of results)
     lines.push(
-      `| ${r.size} | ${MODES[r.mode]} | ${r.targetRate} | ${r.sentRate} | ${r.processedRate} | ` +
+      `| ${r.server} | ${r.size} | ${MODES[r.mode]} | ${r.targetRate} | ${r.sentRate} | ${r.processedRate} | ` +
         `${fmt(r.e2eP50)} / ${fmt(r.e2eP90)} / ${fmt(r.e2eP99)} | ${fmt(r.recvP50)} / ${fmt(r.recvP99)} | ` +
         `${fmt(r.rtWriteP50)} / ${fmt(r.rtWriteP99)} | ${fmt(r.mongodCpu)} | ${fmt(r.drainSec)} | ` +
         `${fmt(r.dropped)} | ${r.finalWrong} of ${r.finalChecked} |`
@@ -577,34 +680,52 @@ async function main() {
     fs.mkdirSync(path.join(opts.workdir, d), { recursive: true })
   process.on('SIGINT', () => cleanupAndExit(130))
   process.on('SIGTERM', () => cleanupAndExit(143))
-  fs.writeFileSync(
-    path.join(opts.workdir, 'json-scada.json'),
-    JSON.stringify({ nodeName: 'mainNode', mongoConnectionString: mongoUri(), mongoDatabaseName: 'json_scada' }, null, 2)
-  )
   await build()
+  const servers = opts.mongoUrl
+    ? [{ kind: 'url', label: redact(opts.mongoUrl) }]
+    : opts.images.map(({ image, engine }) => ({
+        kind: 'docker', image, engine,
+        label: engine === 'inMemory' ? `${image} (inMemory)` : image,
+      }))
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19)
   const meta = {
-    date: new Date().toISOString(), processor: opts.processor, mongoImage: opts.mongoImage,
-    cacheGb: opts.cacheGb, duration: opts.duration, warmup: opts.warmup, digitalPct: opts.digitalPct,
+    date: new Date().toISOString(), processor: opts.processor, servers: servers.map((s) => s.label),
+    cacheGb: opts.images.some((i) => i.engine === 'wiredTiger') && !opts.mongoUrl ? opts.cacheGb : null,
+    inmemoryGb: opts.images.some((i) => i.engine === 'inMemory') && !opts.mongoUrl ? opts.inmemoryGb : null,
+    dbName: opts.dbName, duration: opts.duration, warmup: opts.warmup, digitalPct: opts.digitalPct,
     host: `${require('node:os').cpus().length} CPUs, ${Math.round(require('node:os').totalmem() / 2 ** 30)} GB RAM, ${process.platform}`,
     env: Object.keys(process.env).filter((k) => /^JS_(CSDATAPROC|IEC104)_/.test(k)).map((k) => `${k}=${process.env[k]}`),
   }
   const results = []
   const interrogations = []
-  for (const size of opts.sizes) {
-    console.log(`\n== ${size} tags: starting ${opts.mongoImage}`)
-    await startMongo()
-    const client = await MongoClient.connect(mongoUri())
-    try {
-      const db = client.db('json_scada')
-      await seedTags(db, size)
-      const st = await db.command({ collStats: 'realtimeData' }).catch(() => null)
-      if (st) console.log(`  realtimeData: ${st.count} documents, ${(st.size / 2 ** 20).toFixed(0)} MB`)
-      for (const mode of opts.modes) await runMode(db, size, mode, results, interrogations)
-    } finally {
-      await client.close()
+  for (const [si, srv] of servers.entries()) {
+    server = srv
+    fs.writeFileSync(
+      path.join(opts.workdir, 'json-scada.json'),
+      JSON.stringify({ nodeName: 'mainNode', mongoConnectionString: mongoUri(), mongoDatabaseName: opts.dbName }, null, 2)
+    )
+    for (const size of opts.sizes) {
+      const last = si === servers.length - 1 && size === opts.sizes[opts.sizes.length - 1]
+      if (server.kind === 'docker') {
+        console.log(`\n== ${size} tags: starting ${server.label}`)
+        await startMongo(server)
+      } else console.log(`\n== ${size} tags: database ${opts.dbName} on ${server.label}`)
+      const client = await MongoClient.connect(mongoUri())
+      try {
+        if (server.kind === 'url') await prepareUrlDatabase(client)
+        await seedSchema()
+        const db = client.db(opts.dbName)
+        await importSeedTags(db)
+        await seedTags(db, size)
+        const st = await db.command({ collStats: 'realtimeData' }).catch(() => null)
+        if (st) console.log(`  realtimeData: ${st.count} documents, ${(st.size / 2 ** 20).toFixed(0)} MB`)
+        for (const mode of opts.modes) await runMode(db, size, mode, results, interrogations)
+        if (server.kind === 'url' && !(opts.keep && last)) await db.dropDatabase()
+      } finally {
+        await client.close()
+      }
+      if (server.kind === 'docker' && !(opts.keep && last)) await removeContainer()
     }
-    if (!opts.keep || size !== opts.sizes[opts.sizes.length - 1]) await removeContainer()
   }
   const out = path.join(opts.workdir, `results-${stamp}`)
   fs.writeFileSync(out + '.json', JSON.stringify({ meta, interrogations, results }, null, 1))

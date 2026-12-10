@@ -6,13 +6,15 @@ Automated throughput and latency benchmark of the {json:scada} realtime data pat
 iec104loadgen --IEC 104--> iec104client --MongoDB--> data processor --> realtimeData, hist, soeData
 ```
 
-The runner starts a throwaway MongoDB replica set in Docker, seeds the {json:scada} schema and one
-IEC 104 connection with the requested number of tags, then for each mode steps the load generator
+The runner starts a throwaway MongoDB replica set in Docker (one or more images, such as MongoDB and
+Percona Server for MongoDB) or uses an existing server given by URL, seeds the {json:scada} schema and
+one IEC 104 connection with the requested number of tags, then for each mode steps the load generator
 through the requested rates and records what the data processor achieved.
 
 ## Requirements
 
-- Docker, with permission to run containers on the host network (Linux)
+- Docker, with permission to run containers on the host network (Linux); also with `--mongo-url`,
+  where a throwaway `--tools-image` container runs `mongosh` to seed the schema
 - Go (builds `iec104client`, `iec104loadgen` and the Go data processor into `work/bin`)
 - Node.js 20+; run `npm install` here once
 - For `--processor node`: `npm install` in `src/cs_data_processor`
@@ -26,6 +28,9 @@ npm install
 node run-benchmark.js                 # 10k, 50k, 100k, 200k tags; both modes; 1k-10k values/s
 npm run quick                         # 10k tags, 2k values/s, short windows (smoke test)
 node run-benchmark.js --sizes 50000 --modes queue --rates 5000,15000 --processor node
+node run-benchmark.js --mongo-image mongo,percona          # MongoDB 9.0 and Percona, same tables
+node run-benchmark.js --mongo-image mongo,percona9,percona9-inmemory --inmemory-gb 16
+node run-benchmark.js --mongo-url 'mongodb://user:pw@db1:27017,db2:27017/?replicaSet=rs1&authSource=admin'
 ```
 
 | Option | Default | Meaning |
@@ -37,13 +42,18 @@ node run-benchmark.js --sizes 50000 --modes queue --rates 5000,15000 --processor
 | `--warmup` | `10` | Seconds at the new rate before measuring |
 | `--digital-pct` | `20` | Share of digital points; the rest are analog |
 | `--processor` | `go` | `go` (`src/cs_data_processor-go`) or `node` (`src/cs_data_processor`) |
-| `--mongo-image` | `mongo:9.0` | MongoDB image |
-| `--cache-gb` | `2` | WiredTiger cache size |
+| `--mongo-image` | `mongo:9.0` | MongoDB images, comma-separated; each gets a full run (every size and mode) and its own rows in the tables. `IMAGE#inMemory` runs Percona's [in-memory engine](https://docs.percona.com/percona-server-for-mongodb/9.0/inmemory.html) (no journal or checkpoints; the replica set gets `writeConcernMajorityJournalDefault: false`). Shortcuts: `mongo` (`mongo:9.0`), `percona` (`percona/percona-server-mongodb:latest`), `percona9` (`percona/percona-server-mongodb:9.0`), `percona9-inmemory` (`percona/percona-server-mongodb:9.0#inMemory`) |
+| `--cache-gb` | `2` | WiredTiger cache size of the container |
+| `--inmemory-gb` | `8` | In-memory engine size: all data must fit, the historian and the oplog included (use 16 for 200k tags) |
+| `--mongo-url` | none | Use this server instead of a container: a replica set or sharded cluster (change streams need one), reachable from this host. `--mongo-image`, `--cache-gb`, `--mongo-port` and `--container` are then ignored |
+| `--db-name` | `json_scada`; `json_scada_bench` with `--mongo-url` | Database the components use. With `--mongo-url` it is dropped and recreated for each size, and dropped at the end, only if this benchmark created it (it holds a `benchmarkInfo` collection); a database of that name without it stops the run. Do not point it at a production database name |
+| `--tools-image` | `mongo:9.0` | Image whose `mongosh` seeds a `--mongo-url` server |
+| `--cpu-container` | none | With `--mongo-url`, a local container whose CPU is sampled as "mongod CPU %"; without it the column shows `-` |
 | `--mongo-port`, `--iec-port`, `--control-port`, `--metrics-port` | `27117`, `2406`, `2407`, `8091` | Local ports |
 | `--settle-timeout` | `900` | Maximum seconds to wait for the processor to go idle |
 | `--workdir` | `work` | Binaries, logs, SQL output, results |
 | `--container` | `jsbench_mongo` | MongoDB container name (removed and recreated) |
-| `--keep` | off | Leave the last MongoDB container running for inspection |
+| `--keep` | off | Leave the last MongoDB container running (with `--mongo-url`, the last database in place) for inspection |
 | `--skip-build` | off | Reuse the binaries in `work/bin` |
 
 Environment variables `JS_CSDATAPROC_*` and `JS_IEC104_*` are passed to the processor and the driver
@@ -54,8 +64,10 @@ Environment variables `JS_CSDATAPROC_*` and `JS_IEC104_*` are passed to the proc
 
 For each size:
 
-1. Starts `mongod` in Docker with the settings of the Docker image (`supervisord.conf`), initiates the
-   replica set and loads `mongo_seed` (`b_create-db.js`, `realtime_data.json`).
+1. Starts `mongod` in Docker with the settings of the Docker image (`supervisord.conf`) and initiates the
+   replica set, or, with `--mongo-url`, checks the server and recreates the benchmark database. Then
+   loads `mongo_seed` (`b_create-db.js` with `mongosh`, `realtime_data.json` with every number a
+   double, as `mongoimport` stores it).
 2. Inserts the driver instance, connection 81 (`BENCH`, general interrogation once a day) and the tags,
    shaped like the driver's auto-created tags (`kconv1` 1, `kconv2` 0).
 
@@ -74,6 +86,9 @@ toggle. Sends wait for room in the IEC 104 window, so when the driver cannot kee
 below the target.
 
 ## Results
+
+`work/json-scada.json` holds the connection string the components use, credentials included: it stays
+in the gitignored work folder; the console and the results show it with credentials hidden.
 
 Each run writes `work/results-<time>.md` (two tables) and `.json` (all fields plus settings), and prints
 them. The interrogation table gives, per size and mode, how long the processor took after the
