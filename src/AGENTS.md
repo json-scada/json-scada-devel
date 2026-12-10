@@ -58,6 +58,7 @@ All source code for the JSON-SCADA platform: protocol drivers, web UI, data proc
 - [cs_custom_processor](cs_custom_processor/AGENTS.md) — Customizable change stream data processor (TypeScript)
 - [cs_data_processor](cs_data_processor/AGENTS.md) — Change stream data processor (Node.js)
 - [cs_data_processor-go](cs_data_processor-go/AGENTS.md) — Change stream data processor (Go, drop-in alternative)
+- [benchmark](benchmark/AGENTS.md) — Automated realtime data path throughput/latency benchmark on MongoDB in Docker (Node.js; development tool)
 - [process_pg_sql](process_pg_sql/AGENTS.md) — Loads the SQL files queued in `sql/` into PostgreSQL (Node.js; `process_pg_hist`/`process_pg_rtdata` services)
 - [OPC-UA-Client-Go](OPC-UA-Client-Go/AGENTS.md) — OPC UA client driver (Go; the only OPC UA client, no .NET runtime)
 - [OPC-UA-Server](OPC-UA-Server/AGENTS.md) — OPC UA server driver (Node.js)

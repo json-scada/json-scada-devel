@@ -11,6 +11,7 @@ standalone configuration reference of each binary.
 ## Ownership
 
 - iec60870-5 owns the five binaries `iec104client`, `iec104server`, `iec101client`, `iec101server`, `iec103client` and the shared packages under `internal/`
+- `cmd/iec104loadgen` is the IEC 104 load generator of the [benchmark](../benchmark/AGENTS.md) (HTTP-controlled outstation sending random changes): a development tool, not built by the platform scripts or the Docker image, documented in its package comment and the benchmark README
 - Security event kinds mostly come from the pinned go-iecp5 (`secevent`); this module maps them in `internal/iecsec`
 
 ## Local Contracts

@@ -1,0 +1,15 @@
+{
+  "name": "json-scada-benchmark",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Automated throughput and latency benchmark of the json-scada realtime data path on a MongoDB Docker container",
+  "main": "run-benchmark.js",
+  "scripts": {
+    "bench": "node run-benchmark.js",
+    "quick": "node run-benchmark.js --sizes 10000 --rates 2000 --duration 15 --warmup 5"
+  },
+  "license": "GPL-3.0",
+  "dependencies": {
+    "mongodb": "^7.0.0"
+  }
+}

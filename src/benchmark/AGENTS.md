@@ -1,0 +1,34 @@
+# DOX: src/benchmark — Realtime Data Path Benchmark (Node.js)
+
+## Purpose
+
+Automated throughput and latency benchmark of driver -> MongoDB -> data processor on a throwaway MongoDB
+replica set in Docker, for several database sizes and for the change stream and TTL source queue modes.
+`README.md` is the user reference (options, procedure, result columns).
+
+## Ownership
+
+- Owns `run-benchmark.js` (orchestration, seeding, measurement, report), `package.json`
+- The load generator is `src/iec60870-5/cmd/iec104loadgen` (owned by [iec60870-5](../iec60870-5/AGENTS.md)); the measured components are `src/iec60870-5/cmd/iec104client` and the data processors ([Go](../cs_data_processor-go/AGENTS.md), [Node.js](../cs_data_processor/AGENTS.md))
+- Not part of any installer, image or service: a development tool only
+
+## Local Contracts
+
+- Everything the runner creates goes under `--workdir` (default `work/`, gitignored): binaries, logs, `json-scada.json`, SQL files, results. Never write SQL files into the repository's `sql/` folder: the Go processor gets `JS_CSDATAPROC_SQL_FILES_PATH`, the Node.js processor runs from `work/run/node` (it writes to `../../sql/`)
+- MongoDB runs only in the `--container` container (removed and recreated per size; removed at the end unless `--keep`), on `127.0.0.1:--mongo-port` with the `supervisord.conf` `mongod` settings; keep them in step with that file
+- Tags are inserted in the shape of `NewRealtimeTagDoc` (`src/iec60870-5/internal/cliapp/autotag.go`); keep `tagDoc()` in step with it
+- The driver must start only after the processor reports `processActive` in its metrics (it reads changes only once active); otherwise the interrogation values are never processed and show as wrong final values
+- Result columns come from the processor metrics JSON (`/metrics`), whose names both processors share; a renamed metric is a change here too
+
+## Work Guidance
+
+- A wrong final value is a finding: inspect `work/logs/mismatches-*.log` (`--keep` leaves the database for queries) before blaming the product; the load generator or the runner can be the cause
+
+## Verification
+
+- `node --check run-benchmark.js`
+- `npm run quick` (10k tags, both modes; expects 0 wrong final values and 0 dropped at 2k values/s)
+
+## Child DOX Index
+
+None.
