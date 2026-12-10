@@ -40,6 +40,9 @@ var (
 	BindingsReload    = 30 * time.Second
 	DiagPeriod        = 5 * time.Second
 	MonitorPeriod     = 250 * time.Millisecond
+	// OutputRefreshPeriod republishes steady outputs so they do not expire
+	// (the invalidDetectTimeout of created tags is three times as long).
+	OutputRefreshPeriod = 5 * time.Minute
 )
 
 // Env is what every connection of the process shares.
@@ -72,8 +75,10 @@ type Connection struct {
 	hash      string // hash of the running project + build key
 	version   int
 	lastErr   string
-	pendHash  string // file mode: hash seen once, applied when seen twice
-	dbHash    string // MongoDB mode: deployed.hash last loaded
+	pendHash  string           // file mode: hash seen once, applied when seen twice
+	dbHash    string           // MongoDB mode: deployed.hash last loaded
+	dbProj    *project.Project // ... and the snapshot it identifies
+	dbVer     int
 	diagIDs   map[string]any
 	setpoints map[string]bool // lower-case setpoint roots
 
@@ -161,6 +166,7 @@ func (c *Connection) Run(ctx context.Context) {
 			}
 		case <-diagT.C:
 			c.publishDiagnostics(ctx)
+			c.refreshOutputs()
 		case <-monT.C:
 			c.monitor()
 			if c.autotagWait.Load() && c.env.Active() {
@@ -255,9 +261,12 @@ func (c *Connection) loadProject(ctx context.Context, cfg Config) (*project.Proj
 	if err != nil {
 		return nil, 0, err
 	}
+	// the cached snapshot is the deployed one, whether or not it runs: a
+	// deploy that failed to bind is retried by poll (its key differs from
+	// c.hash), not hidden behind the project still running
 	c.mu.Lock()
-	unchanged := c.proj != nil && hash != "" && hash == c.dbHash
-	cur, ver := c.proj, c.version
+	unchanged := c.dbProj != nil && hash != "" && hash == c.dbHash
+	cur, ver := c.dbProj, c.dbVer
 	c.mu.Unlock()
 	if unchanged {
 		return cur, ver, nil
@@ -267,7 +276,7 @@ func (c *Connection) loadProject(ctx context.Context, cfg Config) (*project.Proj
 		return nil, 0, err
 	}
 	c.mu.Lock()
-	c.dbHash = hash
+	c.dbHash, c.dbProj, c.dbVer = hash, &d.Project, d.Version
 	c.mu.Unlock()
 	return &d.Project, d.Version, nil
 }
@@ -301,7 +310,7 @@ func (c *Connection) deploy(ctx context.Context, p *project.Project, version int
 		}
 	}
 	if cfg.AutoCreateTags && c.env.Active() {
-		n, err := autotag.Create(ctx, c.rt(), req(), invalidDetectMs(p, cfg))
+		n, err := autotag.Create(ctx, c.rt(), req(), invalidDetectSeconds(p, cfg))
 		if err != nil {
 			c.logf(jslog.LevelBasic, "auto tags: %v", err)
 		}
@@ -390,12 +399,29 @@ func short(h string) string {
 	return h
 }
 
-func invalidDetectMs(p *project.Project, cfg Config) float64 {
+// invalidDetectSeconds is the invalidDetectTimeout (seconds, as the data
+// processor reads it) of created supervised tags: three output refresh
+// periods, or three scans when the scan is slower.
+func invalidDetectSeconds(p *project.Project, cfg Config) float64 {
 	scan := p.MainTask.ScanMs
 	if cfg.ScanPeriodMs > 0 {
 		scan = cfg.ScanPeriodMs
 	}
-	return math.Max(3*scan, 60000)
+	return math.Max(3*OutputRefreshPeriod.Seconds(), 3*scan/1000)
+}
+
+// refreshOutputs republishes the outputs that did not change for an
+// OutputRefreshPeriod (the driver publishes only while running here).
+func (c *Connection) refreshOutputs() {
+	c.mu.Lock()
+	io := c.io
+	c.mu.Unlock()
+	if io == nil {
+		return
+	}
+	if err := io.RefreshStale(OutputRefreshPeriod); err != nil {
+		c.logf(jslog.LevelDetailed, "output refresh: %v", err)
+	}
 }
 
 func (c *Connection) deployFailed(ctx context.Context, p *project.Project, version int, key string, diags []engine.Diagnostic) {

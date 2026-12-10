@@ -152,7 +152,8 @@ iec61131-runtime version
   format the Admin UI uses; `--stdin` reads the project as JSON with its `sources`). Exit code 0
   when the project has no errors, 1 otherwise.
 - `pull` writes a project from MongoDB to a directory; `push` saves a directory as the new
-  working version and, with `--deploy`, deploys it; `deploy` deploys the working version.
+  working version and, with `--deploy`, deploys it; `deploy` deploys the working version. Both
+  deploy only the version they checked: a project saved again in between is not deployed.
 
 Example: `iec61131-runtime push --dir examples/pump_station --deploy --comment "first version"`.
 
@@ -177,7 +178,9 @@ that variable (supervised origin) or commands it (command origin). Bindings are 
 30 s, so renamed, added or deleted tags are picked up without a redeploy.
 
 Outputs are written as `sourceDataUpdate` documents when their value changes (no source
-timestamp, so digital changes are not recorded as SOE).
+timestamp, so digital changes are not recorded as SOE). An output that did not change for 5
+minutes is written again, unchanged, so it does not expire: created supervised tags get an
+`invalidDetectTimeout` of 900 s (three refresh periods, or three scans when the scan is slower).
 
 ### Tag properties and alarms
 

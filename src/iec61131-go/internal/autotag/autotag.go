@@ -332,7 +332,7 @@ func ApplySpecs(ctx context.Context, rt *mongo.Collection, r Request) int {
 
 // Create inserts the planned tags, linking each command tag with the
 // supervised tag of its variable. It returns how many tags it created.
-func Create(ctx context.Context, rt *mongo.Collection, r Request, invalidDetectMs float64) (int, error) {
+func Create(ctx context.Context, rt *mongo.Collection, r Request, invalidDetectS float64) (int, error) {
 	p := MakePlan(r)
 	if len(p.Supervised)+len(p.Commands) == 0 {
 		return 0, nil
@@ -348,11 +348,7 @@ func Create(ctx context.Context, rt *mongo.Collection, r Request, invalidDetectM
 		if id >= keys.Top(r.ConnNumber) {
 			return created, fmt.Errorf("connection %d: no free tag key", r.ConnNumber)
 		}
-		timeout := invalidDetectMs
-		if strings.HasPrefix(t.Address, "$") {
-			timeout = math.Max(60000, invalidDetectMs)
-		}
-		doc := tagDoc(r, t, id, "supervised", timeout)
+		doc := tagDoc(r, t, id, "supervised", invalidDetectS)
 		ok, err := insert(ctx, rt, doc)
 		if err != nil {
 			return created, err
@@ -398,7 +394,8 @@ func insert(ctx context.Context, rt *mongo.Collection, doc bson.M) (bool, error)
 	return err == nil, err
 }
 
-func tagDoc(r Request, t NewTag, id float64, origin string, invalidDetectMs float64) bson.M {
+// tagDoc builds a new tag; invalidDetectS is its invalidDetectTimeout in seconds.
+func tagDoc(r Request, t NewTag, id float64, origin string, invalidDetectS float64) bson.M {
 	doc := jstags.BaseDoc()
 	maps.Copy(doc, bson.M{
 		"_id":                            id,
@@ -427,7 +424,7 @@ func tagDoc(r Request, t NewTag, id float64, origin string, invalidDetectMs floa
 		"commandOfSupervised":            0.0,
 		"supervisedOfCommand":            0.0,
 		"invalid":                        true,
-		"invalidDetectTimeout":           invalidDetectMs,
+		"invalidDetectTimeout":           invalidDetectS,
 		"protocolDestinations":           bson.A{},
 		"timeTag":                        jsmongo.Now(),
 	})

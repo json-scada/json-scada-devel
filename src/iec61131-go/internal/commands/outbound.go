@@ -55,8 +55,10 @@ type target struct {
 	prev  any
 	seen  bool
 	last  time.Time
-	issue string        // why the target cannot be commanded, "" when it can
-	gen   atomic.Uint64 // commands issued; only the latest one drives the feedback
+	issue string // why the target cannot be commanded, "" when it can
+	// gen counts the commands issued; only the latest one drives the
+	// feedback. Shared by the targets of the same output across reloads.
+	gen *atomic.Uint64
 }
 
 type job struct {
@@ -122,9 +124,9 @@ func (o *Outbound) SetTargets(ctx context.Context, specs []project.CommandOutput
 	}
 	var ts []*target
 	for _, s := range specs {
-		t := &target{spec: s}
+		t := &target{spec: s, gen: new(atomic.Uint64)}
 		if prev, ok := old[s.Variable+"|"+s.CommandTag]; ok {
-			t.prev, t.seen, t.last = prev.prev, prev.seen, prev.last
+			t.prev, t.seen, t.last, t.gen = prev.prev, prev.seen, prev.last, prev.gen
 		}
 		d := docs[s.CommandTag]
 		switch {
@@ -226,6 +228,12 @@ func (o *Outbound) feedback(t *target, suffix string, v bool) {
 }
 
 func (o *Outbound) issue(ctx context.Context, j job) {
+	// the node may have lost the active role, left run mode or had
+	// allowPlcCommands disabled since the command was queued
+	if o.Allowed != nil && !o.Allowed() {
+		o.stats.refused.Add(1)
+		return
+	}
 	d := j.t.doc
 	if jsmongo.GetBool(d, "commandBlocked", false) {
 		o.stats.refused.Add(1)

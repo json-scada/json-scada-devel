@@ -401,6 +401,7 @@ func (d *Driver) model(b OutputBinding, val any, invalid bool, now time.Time, fo
 	lp := lastPub{value: p.Value, str: p.ValueString, invalid: invalid, at: now}
 	prev, had := d.last[key]
 	if had && !force && prev.invalid == invalid && prev.str == p.ValueString && (prev.value == p.Value || (math.IsNaN(prev.value) && math.IsNaN(p.Value))) {
+		delete(d.pending, key) // back to the published value: drop a held one
 		return nil, "", lastPub{}, false
 	}
 	if had && !force && d.MinInterval > 0 && b.TagType == "analog" && prev.invalid == invalid && now.Sub(prev.at) < d.MinInterval {
@@ -497,6 +498,44 @@ func (d *Driver) SetInvalid(invalid bool) error {
 			lp.invalid, lp.at = invalid, now
 			u := jsrtdata.SourceDataUpdate{
 				ValueAtSource: prev.value, ValueStringAtSource: prev.str, TimeTag: now, InvalidAtSource: invalid,
+				Extra: bson.M{"originator": d.Originator, "transientAtSource": false},
+			}
+			models, keys, pubs = append(models, jsrtdata.UpdateOne(bson.M{"_id": b.ID}, u)), append(keys, k), append(pubs, lp)
+		}
+	}
+	d.mu.Unlock()
+	return d.flush(models, keys, pubs)
+}
+
+// RefreshStale republishes, unchanged, the outputs last published more
+// than maxAge ago, so a steady output does not expire in the data
+// processor (invalidDetectTimeout). Rate-limited outputs waiting in
+// pending are left to FlushPending.
+func (d *Driver) RefreshStale(maxAge time.Duration) error {
+	if maxAge <= 0 || (d.Publishing != nil && !d.Publishing()) {
+		return nil
+	}
+	now := d.now()
+	var models []mongo.WriteModel
+	var keys []string
+	var pubs []lastPub
+	done := map[string]bool{}
+	d.mu.Lock()
+	for _, bs := range d.outputs {
+		for _, b := range bs {
+			k := IDKey(b.ID)
+			prev, ok := d.last[k]
+			if !ok || done[k] || now.Sub(prev.at) < maxAge {
+				continue
+			}
+			if _, pend := d.pending[k]; pend {
+				continue
+			}
+			done[k] = true
+			lp := prev
+			lp.at = now
+			u := jsrtdata.SourceDataUpdate{
+				ValueAtSource: prev.value, ValueStringAtSource: prev.str, TimeTag: now, InvalidAtSource: prev.invalid,
 				Extra: bson.M{"originator": d.Originator, "transientAtSource": false},
 			}
 			models, keys, pubs = append(models, jsrtdata.UpdateOne(bson.M{"_id": b.ID}, u)), append(keys, k), append(pubs, lp)
