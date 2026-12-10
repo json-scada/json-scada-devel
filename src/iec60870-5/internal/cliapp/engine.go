@@ -28,6 +28,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/riclolsen/go-iecp5/asdu"
@@ -47,6 +48,14 @@ import (
 
 // DataBufferLimit is the acquisition buffer limit (same as the C# drivers).
 const DataBufferLimit = 10000
+
+// DataBufferWait bounds how long EnqueueValues waits for room in a full
+// acquisition buffer before it discards. While MongoDB keeps up, room
+// appears within milliseconds and nothing is lost: the wait holds the
+// protocol handler, which slows the outstation through the link's flow
+// control (the IEC 104 k window). It stays below the default IEC 104 t1
+// (15 s) so that a stalled MongoDB does not get the link closed.
+var DataBufferWait = 10 * time.Second
 
 // Conn is the driver-side state of one protocol connection.
 type Conn struct {
@@ -123,6 +132,12 @@ type Engine struct {
 	dataQ chan conv.IecValue
 	ackQ  chan conv.IecCmdAck
 
+	// dataStalled is set when the buffer stayed full for DataBufferWait;
+	// values are then discarded at once until room appears. dataDiscarded
+	// counts the values discarded in the current stall.
+	dataStalled   atomic.Bool
+	dataDiscarded atomic.Int64
+
 	// carry holds a batch whose write failed on a broken connection, to be
 	// written first after reconnecting (writer goroutine only)
 	carry []conv.IecValue
@@ -166,15 +181,38 @@ func (e *Engine) FindConn(connNumber int) *Conn {
 	return nil
 }
 
-// EnqueueValues enqueues acquired values; when the buffer is full the value
-// is discarded (C# parity: queue is trimmed at DataBufferLimit).
+// EnqueueValues enqueues acquired values. When the buffer is full it waits
+// for room (see DataBufferWait), so a burst larger than the buffer, such as
+// the general interrogation of a large outstation, is not lost. Only when
+// the buffer stays full for DataBufferWait (MongoDB stalled) are values
+// discarded, at once from then on, until the writer frees room again.
 func (e *Engine) EnqueueValues(vals []conv.IecValue) {
 	for _, v := range vals {
 		select {
 		case e.dataQ <- v:
+			e.dataRoom()
+			continue
 		default:
-			jslog.Log(jslog.LevelDetailed, "Dequeue Data (buffer full, discarding)")
 		}
+		if !e.dataStalled.Load() {
+			t := time.NewTimer(DataBufferWait)
+			select {
+			case e.dataQ <- v:
+				t.Stop()
+				continue
+			case <-t.C:
+				e.dataStalled.Store(true)
+				jslog.Log(jslog.LevelBasic, "Data buffer full for %v (MongoDB not keeping up): discarding values", DataBufferWait)
+			}
+		}
+		e.dataDiscarded.Add(1)
+	}
+}
+
+// dataRoom ends a stall once a value fits in the buffer again.
+func (e *Engine) dataRoom() {
+	if e.dataStalled.Load() && e.dataStalled.CompareAndSwap(true, false) {
+		jslog.Log(jslog.LevelBasic, "Data buffer has room again: %d values were discarded", e.dataDiscarded.Swap(0))
 	}
 }
 

@@ -285,6 +285,10 @@ func queueExists(ctx context.Context, db *mongo.Database) (bool, error) {
 // Node.js processor: no oplog to scan, and lower latency than a change
 // stream of the inserts in the measurements.
 func runSourceQueue(ctx context.Context, cfg Config, proc *Processor) {
+	// read from when reading started, not from when the queue appeared:
+	// values the driver inserts while this waits for the collection are new
+	// (same as the Node.js processor, which polls before the queue exists)
+	since := time.Now()
 	for ctx.Err() == nil {
 		client, db, ok := queueClient(ctx, cfg)
 		if !ok {
@@ -301,7 +305,7 @@ func runSourceQueue(ctx context.Context, cfg Config, proc *Processor) {
 			sleepCtx(ctx, 2*time.Second)
 			continue
 		}
-		runSourceQueuePoller(ctx, cfg, proc)
+		runSourceQueuePoller(ctx, cfg, proc, since)
 		return
 	}
 }
@@ -313,8 +317,8 @@ func runSourceQueue(ctx context.Context, cfg Config, proc *Processor) {
 // than the watermark of the previous polls (committed late, so handed over
 // after newer values) is counted as queueLate; one committed later than the
 // whole window is not seen at all.
-func runSourceQueuePoller(ctx context.Context, cfg Config, proc *Processor) {
-	wm := time.Now() // like a change stream: start from now
+func runSourceQueuePoller(ctx context.Context, cfg Config, proc *Processor, since time.Time) {
+	wm := since // like a change stream: values queued before reading started are skipped
 	seen := map[bson.ObjectID]time.Time{}
 	for ctx.Err() == nil {
 		client, db, ok := queueClient(ctx, cfg)

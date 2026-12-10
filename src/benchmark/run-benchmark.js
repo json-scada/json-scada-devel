@@ -353,19 +353,26 @@ async function waitFor(what, fn, timeoutSec) {
   }
 }
 
-// settle waits until the processor has handled everything sent: no new
-// changes for 3 s in a row. Returns the seconds it took.
-async function settle(timeoutSec) {
+// settle waits until the processor has handled everything sent: no
+// progress for 3 s in a row, and, with minCount, not before it has handled
+// that many changes (unless progress stops for 30 s: values were lost).
+// Progress is any of the processor's monotonic counters: in queue mode it
+// reads changes far ahead of handling them, and it can sit idle before the
+// first changes reach it (a queue it is still waiting for). Returns the
+// seconds it took.
+async function settle(timeoutSec, minCount = 0) {
   const t0 = Date.now()
   let last = -1
   let quiet = 0
   for (;;) {
     const m = await tryMetrics()
-    const n = m ? m.counters.changesReceived : -1
+    const c = m ? m.counters : null
+    const n = c ? c.changesReceived + c.changesProcessed + c.notChanged + c.mongoDocsWritten : -1
+    const handled = c ? c.changesProcessed + c.notChanged : 0
     if (n >= 0 && n - last < 5) quiet++
     else quiet = 0
     last = n
-    if (quiet >= 3) return (Date.now() - t0) / 1000 - 3
+    if (quiet >= 3 && (handled >= minCount || quiet >= 30)) return (Date.now() - t0) / 1000 - quiet
     if (Date.now() - t0 > timeoutSec * 1000)
       throw new Error('processor did not go idle within ' + timeoutSec + ' s')
     await sleep(1000)
@@ -471,7 +478,7 @@ async function runMode(db, size, mode, results, interrogations) {
   const procs = [pDrv, pProc, pGen]
   try {
     await waitFor('general interrogation', async () => (await loadgen('/stats')).giDone, 300)
-    const giSec = await settle(opts.settleTimeout)
+    const giSec = await settle(opts.settleTimeout, size)
     const gi = await checkFinal(db, `${tag}-interrogation`)
     interrogations.push({
       size, mode, processor: opts.processor, points: gi.checked, wrong: gi.wrong,

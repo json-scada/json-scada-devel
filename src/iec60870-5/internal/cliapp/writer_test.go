@@ -133,7 +133,7 @@ func TestMongoWriterBurst(t *testing.T) {
 	uri, db := testmongo.DB(t, "json_scada_cliwriter_burst_test")
 	col := db.Collection(jsmongo.RealtimeDataCollectionName)
 
-	// stay within DataBufferLimit: values beyond it are discarded by design
+	// 8000 values: within DataBufferLimit, so the burst arrives at once
 	const points, rounds = 2000, 4
 	docs := make([]interface{}, 0, points)
 	for i := 0; i < points; i++ {

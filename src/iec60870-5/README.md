@@ -259,6 +259,18 @@ Replicated intentionally from the C# drivers:
 
 Deliberately different from the C# drivers:
 
+- The clients' acquisition buffer (10,000 values) does not discard when full:
+  the protocol handler waits for room, which slows the outstation through the
+  link's flow control (the IEC 104 `k` window, the 101/103 polling), so an
+  interrogation larger than the buffer arrives whole. Only when the buffer
+  stays full for 10 s (MongoDB stalled; below the default IEC 104 `t1` of
+  15 s, so the link stays up) are values discarded, at once from then on,
+  until the writer frees room. The log shows `Data buffer full for 10s
+  (MongoDB not keeping up): discarding values` and, on recovery, `Data
+  buffer has room again: N values were discarded` (basic level). The C#
+  drivers discarded every value beyond the buffer, logged only at detailed
+  level.
+
 - Every connection publishes `stats.isConnected` for the data processor's
   communication status tags: the 101/103 clients with the link-layer state
   (next to `linkLayerState`), the 104 client with the session state, the

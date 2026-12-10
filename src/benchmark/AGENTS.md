@@ -18,6 +18,7 @@ replica set in Docker, for several database sizes and for the change stream and 
 - MongoDB runs only in the `--container` container (removed and recreated per size; removed at the end unless `--keep`), on `127.0.0.1:--mongo-port` with the `supervisord.conf` `mongod` settings; keep them in step with that file
 - Tags are inserted in the shape of `NewRealtimeTagDoc` (`src/iec60870-5/internal/cliapp/autotag.go`); keep `tagDoc()` in step with it
 - The driver must start only after the processor reports `processActive` in its metrics (it reads changes only once active); otherwise the interrogation values are never processed and show as wrong final values
+- "Processor idle" (`settle()`) means no progress on any monotonic counter (received, processed, not changed, documents written) for 3 s, and after an interrogation also processed + not changed >= the number of points: in queue mode the processor reads far ahead of handling, and it can sit idle while waiting for the queue collection, so `changesReceived` alone declares it done too early
 - Result columns come from the processor metrics JSON (`/metrics`), whose names both processors share; a renamed metric is a change here too
 
 ## Work Guidance

@@ -94,7 +94,7 @@ in `work/logs/mismatches-<size>-<mode>-<rate>.log`.
 | Wrong final values | Points changed during the step whose `realtimeData.value` differs from the last value sent, after the drain |
 
 Latencies are measured from the driver's receive time, so they include MongoDB and the processor but
-not the IEC 104 link. Values the driver could not write never reach the processor: the driver's
-acquisition buffer holds 10,000 values (`DataBufferLimit`) and discards the rest, at detailed log level
-only. They show as a lower "Processed/s", as wrong final values when they were a point's last change,
-and, for an interrogation larger than the buffer, as points without their interrogated value.
+not the IEC 104 link. When the driver's acquisition buffer (10,000 values) is full, the driver waits
+for room and so slows the load generator ("Sent/s" below the target); it discards values only when the
+buffer stays full for 10 s. Discarded values show as wrong final values when they were a point's last
+change, and as points without their interrogated value.

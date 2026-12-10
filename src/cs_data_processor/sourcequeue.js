@@ -120,7 +120,9 @@ function compareQueued(a, b) {
  */
 async function runSourceQueuePoller(o) {
   const { Metrics, Counter, Stage, Log } = o
-  let wm = new Date() // like a change stream: start from now
+  // like a change stream: values queued before reading started are skipped;
+  // polling starts before the queue exists, so a new queue is read whole
+  let wm = new Date()
   const seen = new Map() // ObjectId hex -> timeTag ms, inside the window
   for (;;) {
     let client = null
