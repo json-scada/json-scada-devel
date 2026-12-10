@@ -140,10 +140,20 @@ Inkscape+SAGE:
 
 Notes for version 0.75:
 
-* ONVIF camera driver 0.3.0: video streaming now uses a managed ffmpeg WebSocket server. Stalled streams are restarted, standby nodes cannot become active together, camera credentials are removed from logged ffmpeg messages and HTTPS cameras require a trusted certificate. The ipAddressLocalBind IP address is now honored as the listen address: use 0.0.0.0 if browsers connect directly to the stream port. The options parameter also accepts ffmpeg input options.
-* The IEC 61131-3 level control demo is now set up and deployed by the Windows installer and the Docker demo.
-* Modbus and SunSpec clients: the connection timeout is capped at the library maximum of 10 minutes, so long response timeouts no longer exceed it.
-* Libraries updated: DNP3 0.9.1, OPC UA client 0.9.4, Modbus and SVG-Edit 7.5.0.
+* PLC Programs now has its own page in the AdminUI sidebar. Users with the iec61131Deploy role right can edit, save, deploy and roll back projects without administrator access. The Windows installer and the Docker demo deploy the IEC 61131-3 level control example during initial setup.
+* IEC 61131-3 deployments now guard against concurrent saves so the PLC runs the version that passed validation. MCP callers must pass the version returned by the deployment dry run when confirming deployment.
+* The soft PLC refreshes steady outputs to keep their tags valid, validates more project bindings and retained-state initial values, and reports a negative acknowledgment if a setpoint command was written but no scan confirmed it. Disabling a running connection stops its PLC.
+* The Go and Node.js data processors now merge pending realtime updates per point and use acknowledged MongoDB writes by default. The Go processor batches historian writes, and the Node.js processor batches sequence-of-events inserts.
+* Experimental realtime ingestion options include a TTL-backed source data queue for the IEC 104 client and both data processors, batched point lookups for change streams, and parallel MongoDB writers for IEC 104.
+* IEC 60870-5-101, 103 and 104 clients now wait for room in the acquisition buffer during large interrogations. If the buffer stays full for 10 seconds, the driver logs that it is dropping values.
+* One-way replication now supports bandwidth limits on the forwarder and batches point updates on the receiver. The forwarder can also read from the experimental source data queue.
+* The new benchmark in src/benchmark measures IEC 104 ingestion throughput, latency and final-value correctness with either data processor. It can compare MongoDB and Percona Server for MongoDB, including Percona's in-memory engine, or benchmark an existing replica set or sharded cluster.
+* Docker builds can use Dockerfile.percona to bundle Percona Server for MongoDB 9.0. The standard image and Docker demos now use the installer's MongoDB tuning settings for journaling, snapshot history and transaction concurrency.
+* PLC4X now includes Allen-Bradley Ethernet (ab-eth), Mitsubishi SLMP (slmp), Schneider UMAS (umas) and the PLC4X proxy protocol (plc4x).
+* ONVIF camera driver 0.3.0 uses a managed ffmpeg WebSocket server. It restarts stalled streams, improves failover, redacts camera credentials from ffmpeg logs and requires trusted certificates for HTTPS cameras. ipAddressLocalBind now controls the stream listen address. Use 0.0.0.0 if browsers connect directly to the stream port. The options parameter accepts ffmpeg input options.
+* Modbus and SunSpec clients cap dial timeouts at 10 minutes. Updated dependencies include the Modbus library, DNP3 0.9.1, OPC UA client library 0.9.4 with an updated security-events fork, and SVG-Edit 7.5.0.
+* CIM-EMS rebuilds study cycles when the active model or bindings change, routes rerun requests to ready connections on the active node, and improves cache resync, result publication and failover during long-running studies.
+* MCP disables admin and CIM-EMS tools when it cannot read saved service settings, blocks collection queries that refer to credential fields and reports the ID of a queued command even if auditing or delivery confirmation fails. Project ZIP exports cover configuration and displays. CIM-EMS data, soft-PLC projects, history and sequence-of-events records require separate backups.
 
 -------------------------------------------------------------------
 
