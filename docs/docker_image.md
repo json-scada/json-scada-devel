@@ -60,6 +60,10 @@ Go to the json-scada folder to create the image.
 
 The build compiles the drivers in a separate builder stage, so the image carries the runtimes (Node.js, Java, Python) but no compilers or Go toolchain. To change a driver, rebuild the image or use [compile-docker](../compile-docker/README.md).
 
+To use [Percona Server for MongoDB](https://docs.percona.com/percona-server-for-mongodb/9.0/) 9.0 instead of MongoDB, build `Dockerfile.percona`. It is the same image except that the server, `mongos`, `mongosh` and the database tools (`mongodump`, `mongorestore`, ...) all come from Percona's repository, with Percona's install-time telemetry turned off. It runs `mongod` with the same command line and data directory as the standard image.
+
+    sudo docker build --pull --no-cache -t json-scada:percona -f Dockerfile.percona .
+
 ## Three-node redundant Docker Swarm
 
 Use this procedure for a fresh cluster. All three Linux hosts run the same published JSON-SCADA image. Each host keeps a full MongoDB copy and can serve the HMI and run the active data processor. With one host offline, the two survivors retain both Swarm manager quorum and MongoDB write quorum. Allow time for a MongoDB election, client reconnection and SCADA heartbeat takeover. [JSON-SCADA image on Docker Hub](https://hub.docker.com/r/ricardolo/json-scada) · [Docker manager quorum](https://docs.docker.com/engine/swarm/admin_guide/)
