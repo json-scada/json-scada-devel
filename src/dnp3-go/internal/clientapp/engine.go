@@ -43,9 +43,12 @@ import (
 	"go.mongodb.org/mongo-driver/v2/mongo"
 )
 
-// Session tuning. opendnp3's defaults, which the C++ driver does not override.
+// Session tuning. Except for responseTimeout, these are opendnp3 defaults.
 const (
-	responseTimeout = 5 * time.Second
+	// The bus can miss a null unsolicited response sent before it registers
+	// the station. Allow the outstation's five-second confirmation window
+	// to expire and the deferred startup integrity read to finish.
+	responseTimeout = 10 * time.Second
 	taskRetryPeriod = 5 * time.Second
 	keepAlivePeriod = 30 * time.Second
 	// linkTimeout and linkRetries apply on serial, where link confirmation is

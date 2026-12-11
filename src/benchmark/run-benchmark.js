@@ -20,7 +20,7 @@
 // Measures throughput and latency of driver -> MongoDB -> data processor on a
 // throwaway MongoDB replica set in Docker. For every database size it seeds a
 // fresh database, and for every mode (change stream, TTL source queue) it runs
-// the IEC 104 load generator, the IEC 104 client driver and a data processor,
+// the selected protocol load generator, client driver and a data processor,
 // steps through the rates and records the processor metrics, mongod CPU, the
 // drain time and a final value check. See README.md.
 
@@ -39,6 +39,11 @@ const SRC = path.resolve(__dirname, '..')
 const SEED = path.resolve(SRC, '..', 'mongo_seed')
 const CONN_NUMBER = 81
 const DRIVER_INSTANCE = 1
+const DNP3_STATION_POINTS = 50000
+const PROTOCOLS = {
+  iec104: { driver: 'IEC60870-5-104', dir: 'iec60870-5', client: 'iec104client', loadgen: 'iec104loadgen' },
+  dnp3: { driver: 'DNP3', dir: 'dnp3-go', client: 'dnp3-client', loadgen: 'dnp3loadgen' },
+}
 const MODES = { changestream: 'change stream', queue: 'TTL source queue' }
 // --mongo-image shortcuts; IMAGE#inMemory selects Percona's in-memory engine
 const IMAGES = {
@@ -56,6 +61,7 @@ const MARKER = 'benchmarkInfo'
 
 const defaults = {
   sizes: '10000,50000,100000,200000',
+  protocols: 'iec104',
   modes: 'changestream,queue',
   rates: '1000,3000,6000,10000',
   duration: 30,
@@ -71,6 +77,7 @@ const defaults = {
   cacheGb: 2,
   inmemoryGb: 8,
   iecPort: 2406,
+  dnp3Port: 20000,
   controlPort: 2407,
   metricsPort: 8091,
   settleTimeout: 900,
@@ -105,14 +112,30 @@ function parseArgs(argv) {
       .filter(Boolean)
   o.sizes = list(o.sizes).map(Number)
   o.rates = list(o.rates).map(Number)
+  o.protocols = [...new Set(list(o.protocols))]
+  if (!o.protocols.length || o.protocols.some((p) => !Object.hasOwn(PROTOCOLS, p)))
+    usage(1, '--protocols must contain iec104, dnp3, or both')
   o.modes = list(o.modes)
   for (const m of o.modes)
-    if (!MODES[m]) usage(1, 'unknown mode ' + m + ' (changestream, queue)')
+    if (!Object.hasOwn(MODES, m)) usage(1, 'unknown mode ' + m + ' (changestream, queue)')
+  if (!o.modes.length) usage(1, '--modes is empty')
+  if (o.protocols.includes('dnp3') && !o.modes.includes('changestream'))
+    usage(1, 'DNP3 requires changestream mode; queue mode is available for IEC104')
   if (!['go', 'node'].includes(o.processor))
     usage(1, '--processor must be go or node')
-  if (o.sizes.some((n) => !(n > 0) || n >= 1000000))
+  if (!o.sizes.length || o.sizes.some((n) => !Number.isInteger(n) || n < 1 || n >= 1000000))
     usage(1, '--sizes must be between 1 and 999999')
-  if (o.rates.some((n) => !(n > 0))) usage(1, '--rates must be positive')
+  if (!o.rates.length || o.rates.some((n) => !Number.isSafeInteger(n) || n < 1))
+    usage(1, '--rates must be positive integers')
+  if (o.digitalPct < 0 || o.digitalPct > 100) usage(1, '--digital-pct must be between 0 and 100')
+  if (o.protocols.includes('dnp3')) {
+    const lastPort = o.dnp3Port + Math.ceil(Math.max(...o.sizes) / DNP3_STATION_POINTS) - 1
+    if (!Number.isInteger(o.dnp3Port) || o.dnp3Port < 1 || lastPort > 65535)
+      usage(1, 'DNP3 outstation ports must be in 1..65535')
+    const reserved = [o.controlPort, o.metricsPort, ...(o.mongoUrl ? [] : [o.mongoPort])]
+    if (reserved.some((port) => port >= o.dnp3Port && port <= lastPort))
+      usage(1, 'DNP3 outstation ports overlap a benchmark service port')
+  }
   o.images = list(o.mongoImage).map((spec) => {
     const [image, engine = 'wiredTiger'] = (IMAGES[spec] || spec).split('#')
     if (!ENGINES.includes(engine)) usage(1, `--mongo-image ${spec}: engine must be ${ENGINES.join(' or ')}`)
@@ -130,7 +153,8 @@ function usage(code, msg) {
   console.log(`usage: node run-benchmark.js [options]
 
   --sizes LIST          tag counts, one fresh database each   (${defaults.sizes})
-  --modes LIST          changestream, queue                   (${defaults.modes})
+  --protocols LIST      iec104, dnp3                          (${defaults.protocols})
+  --modes LIST          changestream, queue (IEC104 only)                   (${defaults.modes})
   --rates LIST          values/s sent by the load generator   (${defaults.rates})
   --duration SEC        measured window per rate              (${defaults.duration})
   --warmup SEC          time at the rate before measuring     (${defaults.warmup})
@@ -155,6 +179,7 @@ function usage(code, msg) {
   --cpu-container NAME  container to sample mongod CPU from with
                         --mongo-url (default: not sampled)
   --iec-port PORT       load generator IEC 104 port           (${defaults.iecPort})
+  --dnp3-port PORT      first DNP3 outstation port            (${defaults.dnp3Port})
   --control-port PORT   load generator HTTP control port      (${defaults.controlPort})
   --metrics-port PORT   processor metrics port                (${defaults.metricsPort})
   --settle-timeout SEC  max wait for the processor to go idle (${defaults.settleTimeout})
@@ -217,10 +242,13 @@ async function docker(args, { quiet = false } = {}) {
 
 async function build() {
   const bin = path.join(opts.workdir, 'bin')
-  const targets = [
-    ['iec60870-5', './cmd/iec104client', 'iec104client'],
-    ['iec60870-5', './cmd/iec104loadgen', 'iec104loadgen'],
-  ]
+  const targets = opts.protocols.flatMap((id) => {
+    const { dir, client, loadgen } = PROTOCOLS[id]
+    return [
+      [dir, id === 'dnp3' ? './cmd/dnp3client' : './cmd/iec104client', client],
+      [dir, './cmd/' + loadgen, loadgen],
+    ]
+  })
   if (opts.processor === 'go')
     targets.push(['cs_data_processor-go', '.', 'cs_data_processor'])
   for (const [dir, pkg, out] of targets) {
@@ -361,16 +389,18 @@ async function mongoshQuiet(script, db) {
 }
 
 // tagDoc mirrors NewRealtimeTagDoc in src/iec60870-5/internal/cliapp/autotag.go.
-function tagDoc(id, ioa, digital) {
-  const conn = 'BENCH'
+function tagDoc(id, ioa, digital, station, protocol) {
+  const { name: conn, number } = station
+  const dnp3 = protocol === 'dnp3'
+  const group = dnp3 && !digital ? 30 : 1
   const desc = digital ? 'Single Point' : 'Measured Float'
   const big = Number.MAX_VALUE
   return {
-    _id: id, tag: `${conn};1;${ioa}`, type: digital ? 'digital' : 'analog',
+    _id: id, tag: `${conn};${group};${ioa}`, type: digital ? 'digital' : 'analog',
     origin: 'supervised', description: `${conn}~${desc}~${ioa}`,
-    ungroupedDescription: `${desc} ${ioa}`, group1: conn, group2: 'CA 1', group3: '',
-    protocolSourceConnectionNumber: CONN_NUMBER, protocolSourceCommonAddress: 1,
-    protocolSourceObjectAddress: ioa, protocolSourceASDU: digital ? 1 : 13,
+    ungroupedDescription: `${desc} ${ioa}`, group1: conn, group2: dnp3 ? `Group ${group}` : 'CA 1', group3: '',
+    protocolSourceConnectionNumber: number, protocolSourceCommonAddress: group,
+    protocolSourceObjectAddress: ioa, protocolSourceASDU: dnp3 ? 0 : digital ? 1 : 13,
     protocolSourceCommandDuration: 0, protocolSourceCommandUseSBO: false,
     protocolSourcePublishingInterval: 0, protocolSourceSamplingInterval: 0,
     protocolSourceQueueSize: 0, protocolSourceDiscardOldest: false,
@@ -397,29 +427,54 @@ function pointSplit(size) {
   return { analog: size - digital, digital }
 }
 
-async function seedTags(db, size) {
-  const { analog } = pointSplit(size)
+function stationLayout(size, protocol) {
+  const count = protocol === 'dnp3' ? Math.ceil(size / DNP3_STATION_POINTS) : 1
+  const { digital } = pointSplit(size)
+  return Array.from({ length: count }, (_, i) => {
+    const first = Math.floor(i * size / count)
+    const end = Math.floor((i + 1) * size / count)
+    const binary = Math.round(end * digital / size) - Math.round(first * digital / size)
+    return {
+      number: CONN_NUMBER + i, name: i === 0 ? 'BENCH' : `BENCH-${i + 1}`,
+      port: protocol === 'dnp3' ? opts.dnp3Port + i : opts.iecPort,
+      first, analog: end - first - binary, digital: binary,
+    }
+  })
+}
+
+async function seedTags(db, stations, protocol) {
+  const protocolDriver = PROTOCOLS[protocol].driver
   await db.collection('protocolDriverInstances').insertOne({
-    protocolDriver: 'IEC60870-5-104', protocolDriverInstanceNumber: DRIVER_INSTANCE,
+    protocolDriver, protocolDriverInstanceNumber: DRIVER_INSTANCE,
     enabled: true, logLevel: 1, nodeNames: ['mainNode'], activeNodeName: 'mainNode',
     activeNodeKeepAliveTimeTag: new Date(), keepProtocolRunningWhileInactive: false,
   })
-  await db.collection('protocolConnections').insertOne({
-    protocolDriver: 'IEC60870-5-104', protocolDriverInstanceNumber: DRIVER_INSTANCE,
-    protocolConnectionNumber: CONN_NUMBER, name: 'BENCH', description: 'benchmark load generator',
+  const protocolConfig = protocol === 'dnp3'
+    ? { giInterval: 0, enableUnsolicited: true, peerIdentification: false }
+    : {
+        giInterval: 86400, testCommandInterval: 0, timeSyncInterval: 0,
+        sizeOfCOT: 2, sizeOfCA: 2, sizeOfIOA: 3, k: 12, w: 8, t0: 10, t1: 15, t2: 10, t3: 20,
+      }
+  await db.collection('protocolConnections').insertMany(stations.map(({ number, name, port }) => ({
+    protocolDriver, protocolDriverInstanceNumber: DRIVER_INSTANCE,
+    protocolConnectionNumber: number, name, description: 'benchmark load generator',
     enabled: true, commandsEnabled: true, autoCreateTags: false, ipAddressLocalBind: '',
-    ipAddresses: [`127.0.0.1:${opts.iecPort}`], localLinkAddress: 1, remoteLinkAddress: 1,
-    giInterval: 86400, testCommandInterval: 0, timeSyncInterval: 0,
-    sizeOfCOT: 2, sizeOfCA: 2, sizeOfIOA: 3, k: 12, w: 8, t0: 10, t1: 15, t2: 10, t3: 20,
-    stats: null,
-  })
+    ipAddresses: [`127.0.0.1:${port}`], localLinkAddress: 1, remoteLinkAddress: 1,
+    ...protocolConfig, stats: null,
+  })))
   const base = CONN_NUMBER * 1000000
   const batch = 5000
-  for (let first = 1; first <= size; first += batch) {
-    const docs = []
-    for (let ioa = first; ioa < first + batch && ioa <= size; ioa++)
-      docs.push(tagDoc(base + ioa, ioa, ioa > analog))
-    await db.collection('realtimeData').insertMany(docs, { ordered: false })
+  for (const station of stations) {
+    const { first, analog, digital } = station
+    for (let start = 0; start < analog + digital; start += batch) {
+      const docs = []
+      for (let i = start; i < Math.min(start + batch, analog + digital); i++) {
+        const isDigital = i >= analog
+        const address = protocol === 'dnp3' ? i - (isDigital ? analog : 0) : i + 1
+        docs.push(tagDoc(base + first + i + 1, address, isDigital, station, protocol))
+      }
+      await db.collection('realtimeData').insertMany(docs, { ordered: false })
+    }
   }
 }
 
@@ -505,29 +560,39 @@ async function mongodCpuSampler() {
 // checkFinal compares realtimeData.value with the last value the load
 // generator sent: for every point, or with since for the points it changed
 // after that change sequence number.
-async function checkFinal(db, tag, since) {
+async function checkFinal(db, stations, tag, since, startedAt) {
   const sent = await loadgen('/values' + (since === undefined ? '' : '?since=' + since))
-  let checked = 0
+  const checked = Object.keys(sent).length
   let wrong = 0
   const samples = []
   const cur = db
     .collection('realtimeData')
     .find(
-      { protocolSourceConnectionNumber: CONN_NUMBER },
+      { protocolSourceConnectionNumber: { $in: stations.map((s) => s.number) } },
       {
         projection: {
-          protocolSourceObjectAddress: 1, type: 1, value: 1, invalid: 1,
+          protocolSourceObjectAddress: 1, protocolSourceConnectionNumber: 1, type: 1, value: 1, invalid: 1,
           'sourceDataUpdate.valueAtSource': 1, 'sourceDataUpdate.timeTag': 1, timeTag: 1,
         },
       }
     )
   for await (const d of cur) {
-    const want = sent[String(d.protocolSourceObjectAddress)]
+    const id = String(d._id - CONN_NUMBER * 1000000)
+    const want = sent[id]
     if (want === undefined) continue
-    checked++
-    if (Math.abs(d.value - want) <= 1e-6 * Math.max(1, Math.abs(want))) continue
+    delete sent[id]
+    const current = startedAt === undefined || d.sourceDataUpdate?.timeTag >= startedAt
+    if (current && Math.abs(d.value - want) <= 1e-6 * Math.max(1, Math.abs(want))) continue
     wrong++
-    if (samples.length < 50) samples.push({ ioa: d.protocolSourceObjectAddress, type: d.type, sent: want, value: d.value, invalid: d.invalid, sourceDataUpdate: d.sourceDataUpdate, timeTag: d.timeTag })
+    if (samples.length < 50) samples.push({
+      id: d._id, connection: d.protocolSourceConnectionNumber, address: d.protocolSourceObjectAddress,
+      type: d.type, sent: want, value: d.value, invalid: d.invalid, sourceDataUpdate: d.sourceDataUpdate, timeTag: d.timeTag,
+    })
+  }
+  wrong += Object.keys(sent).length
+  for (const id in sent) {
+    if (samples.length >= 50) break
+    samples.push({ id: CONN_NUMBER * 1000000 + Number(id), sent: sent[id], missing: true })
   }
   if (samples.length)
     fs.appendFileSync(
@@ -544,16 +609,19 @@ const stat = (m, k, f) => {
 
 // ---------- one database size / mode ----------
 
-async function runMode(db, size, mode, results, interrogations) {
-  const { analog, digital } = pointSplit(size)
+async function runMode(db, size, stations, protocol, mode, results, interrogations) {
+  const { client, loadgen: generator } = PROTOCOLS[protocol]
+  const { analog, digital } = stations[0]
   const queue = mode === 'queue'
   await db.collection('sourceDataQueue').drop().catch(() => {})
   const bin = path.join(opts.workdir, 'bin')
   const cfg = path.join(opts.workdir, 'json-scada.json')
-  const tag = `${size}-${mode}`
-  const pGen = start(`loadgen-${tag}`, path.join(bin, 'iec104loadgen'), [
-    '-listen', `127.0.0.1:${opts.iecPort}`, '-control', `127.0.0.1:${opts.controlPort}`,
-    '-analog', String(analog), '-digital', String(digital),
+  const tag = `${protocol}-${size}-${mode}`
+  const generatorArgs = protocol === 'dnp3'
+    ? ['-port', String(opts.dnp3Port), '-stations', stations.map((s) => `${s.analog}:${s.digital}`).join(',')]
+    : ['-listen', `127.0.0.1:${opts.iecPort}`, '-analog', String(analog), '-digital', String(digital)]
+  const pGen = start(`loadgen-${tag}`, path.join(bin, generator), [
+    '-control', `127.0.0.1:${opts.controlPort}`, ...generatorArgs,
   ])
   const procEnv = {
     JS_CSDATAPROC_SOURCE_QUEUE: queue ? 'true' : 'false',
@@ -574,21 +642,24 @@ async function runMode(db, size, mode, results, interrogations) {
   // ~5 s): the driver's interrogation must not be written before that
   await waitFor('processor to become active', async () => (await metrics()).processActive, 120)
   await sleep(3000)
-  const pDrv = start(`driver-${tag}`, path.join(bin, 'iec104client'), [String(DRIVER_INSTANCE), '1', cfg], {
+  const startedAt = new Date()
+  const pDrv = start(`driver-${tag}`, path.join(bin, client), [String(DRIVER_INSTANCE), '1', cfg], {
     env: { JS_IEC104_SOURCE_DATA_QUEUE: queue ? '1' : '0' },
   })
   const procs = [pDrv, pProc, pGen]
   try {
     await waitFor('general interrogation', async () => (await loadgen('/stats')).giDone, 300)
     const giSec = await settle(opts.settleTimeout, size)
-    const gi = await checkFinal(db, `${tag}-interrogation`)
+    const gi = await checkFinal(db, stations, `${tag}-interrogation`, undefined, queue ? undefined : startedAt)
+    if (gi.checked !== size) throw new Error(`load generator reported ${gi.checked} of ${size} expected points`)
+    const giMetrics = await metrics()
     interrogations.push({
-      server: server.label, size, mode, processor: opts.processor, points: gi.checked, wrong: gi.wrong,
-      settleSec: Math.round(giSec * 10) / 10,
+      server: server.label, protocol, size, mode, processor: opts.processor, points: gi.checked, wrong: gi.wrong,
+      settleSec: Math.round(giSec * 10) / 10, dropped: giMetrics.counters.droppedOnBackpressure,
     })
     console.log(
       `  ${MODES[mode]}: interrogation of ${size} points processed ${giSec.toFixed(0)} s after it ended, ` +
-        `${gi.wrong} points without their interrogated value`
+        `${gi.wrong} points without their interrogated value, ${giMetrics.counters.droppedOnBackpressure} dropped on backpressure`
     )
     for (const rate of opts.rates) {
       for (const p of procs)
@@ -602,13 +673,18 @@ async function runMode(db, size, mode, results, interrogations) {
       await sleep(opts.duration * 1000)
       const m = await metrics()
       const sent1 = (await loadgen('/stats')).sent
-      const cpu = await cpuDone()
       await loadgen('/rate?v=0')
-      const drainSec = await settle(opts.settleTimeout)
-      const fin = await checkFinal(db, `${tag}-${rate}`, seq0)
+      const drainStart = Date.now()
+      const cpuPromise = cpuDone()
+      if (protocol === 'dnp3')
+        await waitFor('DNP3 event confirmations', async () => (await loadgen('/stats')).pending === 0, opts.settleTimeout)
+      const confirmationSec = (Date.now() - drainStart) / 1000
+      const drainSec = confirmationSec + await settle(opts.settleTimeout)
+      const cpu = await cpuPromise
+      const fin = await checkFinal(db, stations, `${tag}-${rate}`, seq0)
       const w = m.windowSec
       const r = {
-        server: server.label, size, mode, processor: opts.processor, targetRate: rate,
+        server: server.label, protocol, size, mode, processor: opts.processor, targetRate: rate,
         sentRate: Math.round((sent1 - sent0) / opts.duration),
         processedRate: Math.round(m.counters.changesProcessed / w),
         e2eP50: stat(m, 'endToEnd', 'p50Ms'), e2eP90: stat(m, 'endToEnd', 'p90Ms'),
@@ -651,20 +727,20 @@ function report(results, interrogations, meta) {
     '',
     '## General interrogation',
     '',
-    '| Server | Tags | Mode | Processed s after it ended | Points without their interrogated value |',
-    '|---|---:|---|---:|---|',
+    '| Server | Protocol | Tags | Mode | Processed s after it ended | Points without their interrogated value | Dropped |',
+    '|---|---|---:|---|---:|---|---:|',
     ...interrogations.map(
-      (g) => `| ${g.server} | ${g.size} | ${MODES[g.mode]} | ${g.settleSec} | ${g.wrong} of ${g.points} |`
+      (g) => `| ${g.server} | ${g.protocol} | ${g.size} | ${MODES[g.mode]} | ${g.settleSec} | ${g.wrong} of ${g.points} | ${g.dropped} |`
     ),
     '',
     '## Spontaneous changes',
     '',
-    '| Server | Tags | Mode | Target/s | Sent/s | Processed/s | End-to-end p50 / p90 / p99 ms | Driver to processor p50 / p99 ms | realtimeData write p50 / p99 ms | mongod CPU % | Drain s | Dropped | Wrong final values |',
-    '|---|---:|---|---:|---:|---:|---|---|---|---:|---:|---:|---|',
+    '| Server | Protocol | Tags | Mode | Target/s | Sent/s | Processed/s | End-to-end p50 / p90 / p99 ms | Driver to processor p50 / p99 ms | realtimeData write p50 / p99 ms | mongod CPU % | Drain s | Dropped | Wrong final values |',
+    '|---|---|---:|---|---:|---:|---:|---|---|---|---:|---:|---:|---|',
   ]
   for (const r of results)
     lines.push(
-      `| ${r.server} | ${r.size} | ${MODES[r.mode]} | ${r.targetRate} | ${r.sentRate} | ${r.processedRate} | ` +
+      `| ${r.server} | ${r.protocol} | ${r.size} | ${MODES[r.mode]} | ${r.targetRate} | ${r.sentRate} | ${r.processedRate} | ` +
         `${fmt(r.e2eP50)} / ${fmt(r.e2eP90)} / ${fmt(r.e2eP99)} | ${fmt(r.recvP50)} / ${fmt(r.recvP99)} | ` +
         `${fmt(r.rtWriteP50)} / ${fmt(r.rtWriteP99)} | ${fmt(r.mongodCpu)} | ${fmt(r.drainSec)} | ` +
         `${fmt(r.dropped)} | ${r.finalWrong} of ${r.finalChecked} |`
@@ -692,34 +768,39 @@ async function main() {
     date: new Date().toISOString(), processor: opts.processor, servers: servers.map((s) => s.label),
     cacheGb: opts.images.some((i) => i.engine === 'wiredTiger') && !opts.mongoUrl ? opts.cacheGb : null,
     inmemoryGb: opts.images.some((i) => i.engine === 'inMemory') && !opts.mongoUrl ? opts.inmemoryGb : null,
-    dbName: opts.dbName, duration: opts.duration, warmup: opts.warmup, digitalPct: opts.digitalPct,
+    protocols: opts.protocols, dbName: opts.dbName, duration: opts.duration, warmup: opts.warmup, digitalPct: opts.digitalPct,
     host: `${require('node:os').cpus().length} CPUs, ${Math.round(require('node:os').totalmem() / 2 ** 30)} GB RAM, ${process.platform}`,
     env: Object.keys(process.env).filter((k) => /^JS_(CSDATAPROC|IEC104)_/.test(k)).map((k) => `${k}=${process.env[k]}`),
   }
   const results = []
   const interrogations = []
+  const cases = opts.protocols.flatMap((protocol) => opts.sizes.map((size) => ({ protocol, size })))
   for (const [si, srv] of servers.entries()) {
     server = srv
     fs.writeFileSync(
       path.join(opts.workdir, 'json-scada.json'),
       JSON.stringify({ nodeName: 'mainNode', mongoConnectionString: mongoUri(), mongoDatabaseName: opts.dbName }, null, 2)
     )
-    for (const size of opts.sizes) {
-      const last = si === servers.length - 1 && size === opts.sizes[opts.sizes.length - 1]
+    for (const [i, { protocol, size }] of cases.entries()) {
+      const stations = stationLayout(size, protocol)
+      const last = si === servers.length - 1 && i === cases.length - 1
       if (server.kind === 'docker') {
-        console.log(`\n== ${size} tags: starting ${server.label}`)
+        console.log(`\n== ${protocol}: ${size} tags: starting ${server.label}`)
         await startMongo(server)
-      } else console.log(`\n== ${size} tags: database ${opts.dbName} on ${server.label}`)
+      } else console.log(`\n== ${protocol}: ${size} tags: database ${opts.dbName} on ${server.label}`)
       const client = await MongoClient.connect(mongoUri())
       try {
         if (server.kind === 'url') await prepareUrlDatabase(client)
         await seedSchema()
         const db = client.db(opts.dbName)
         await importSeedTags(db)
-        await seedTags(db, size)
+        await seedTags(db, stations, protocol)
         const st = await db.command({ collStats: 'realtimeData' }).catch(() => null)
         if (st) console.log(`  realtimeData: ${st.count} documents, ${(st.size / 2 ** 20).toFixed(0)} MB`)
-        for (const mode of opts.modes) await runMode(db, size, mode, results, interrogations)
+        for (const mode of opts.modes) {
+          if (protocol === 'dnp3' && mode === 'queue') continue
+          await runMode(db, size, stations, protocol, mode, results, interrogations)
+        }
         if (server.kind === 'url' && !(opts.keep && last)) await db.dropDatabase()
       } finally {
         await client.close()

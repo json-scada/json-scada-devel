@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 
@@ -45,6 +46,8 @@ import (
 const (
 	minSaneTimeMs = 1000000000000
 	maxFutureSkew = 366 * 24 * time.Hour
+	// Bound each MongoDB call independently of the size of an integrity scan.
+	mongoBatchSize = 5000
 )
 
 func sanitizeTime(ms int64, now time.Time) int64 {
@@ -103,10 +106,14 @@ func (e *Engine) drainLoop(ctx context.Context, db *mongo.Database) {
 			e.queue.Requeue(batch)
 			return
 		}
-		if err := e.writeBatch(ctx, rtd, batch); err != nil {
-			jslog.Log(jslog.LevelNoLog, "Exception Mongo: %v", err)
-			e.queue.Requeue(batch)
-			return
+		written := 0
+		for chunk := range slices.Chunk(batch, mongoBatchSize) {
+			if err := e.writeBatch(ctx, rtd, chunk); err != nil {
+				jslog.Log(jslog.LevelNoLog, "Exception Mongo: %v", err)
+				e.queue.Requeue(batch[written:])
+				return
+			}
+			written += len(chunk)
 		}
 	}
 }
