@@ -572,19 +572,46 @@ func (e *Engine) insertTags(collection *mongo.Collection, inserts []pendingInser
 	return true
 }
 
-// writeAck records a command confirmation on the latest matching
-// commandsQueue entry.
+// AckWindow bounds how old a commandsQueue entry may be to take a received
+// confirmation: a late or replayed confirmation does not acknowledge an old
+// command.
+const AckWindow = 2 * time.Minute
+
+// writeAck records a command confirmation on the latest commandsQueue entry
+// of the same connection, common address, object address and command type
+// that has no acknowledgement yet (the first confirmation of a command, the
+// activation confirmation, decides; a later termination does not move to
+// another command).
 func (e *Engine) writeAck(collectionCmd *mongo.Collection, ia conv.IecCmdAck) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	_ = collectionCmd.FindOneAndUpdate(ctx,
-		bson.M{
-			"protocolSourceConnectionNumber": ia.ConnNumber,
-			"protocolSourceObjectAddress":    jsmongo.AddrMatch(ia.ObjectAddress),
-		},
+	filter := bson.M{
+		"protocolSourceConnectionNumber": ia.ConnNumber,
+		"protocolSourceCommonAddress":    jsmongo.AddrMatch(ia.CommonAddress),
+		"protocolSourceObjectAddress":    jsmongo.AddrMatch(ia.ObjectAddress),
+		"ack":                            bson.M{"$exists": false},
+		"timeTag":                        bson.M{"$gte": ia.AckTimeTag.Add(-AckWindow)},
+	}
+	if ia.TypeID != 0 {
+		filter["protocolSourceASDU"] = jsmongo.AddrMatch(ia.TypeID)
+	}
+	_ = collectionCmd.FindOneAndUpdate(ctx, filter,
 		bson.M{"$set": bson.M{"ack": ia.Ack, "ackTimeTag": ia.AckTimeTag}},
 		options.FindOneAndUpdate().SetSort(bson.M{"$natural": -1}),
 	)
+}
+
+// ExecuteFailed records a negative acknowledgement for an SBO command whose
+// select was confirmed but whose execute could not be sent.
+func (e *Engine) ExecuteFailed(connNumber int, sel conv.SelectConfirm) {
+	e.EnqueueAcks([]conv.IecCmdAck{{
+		Ack:           false,
+		ConnNumber:    connNumber,
+		CommonAddress: sel.Ca,
+		ObjectAddress: sel.Ioa,
+		TypeID:        int(sel.Type),
+		AckTimeTag:    time.Now(),
+	}})
 }
 
 // buildWrites turns acquired values into realtimeData updates, plus the tag
@@ -768,6 +795,9 @@ func (e *Engine) processCommand(collection *mongo.Collection, doc bson.M) {
 	// execute or select
 	if err := srv.SendCmd(sc, commonAddr); err != nil {
 		jslog.Log(jslog.LevelBasic, "MongoDB CMD CS - %s - Error sending command: %s", srv.Cfg.Name, err.Error())
+		if useSbo {
+			srv.ClearSelected() // the select never left: no execute may follow
+		}
 		setResult("cancelReason", "not connected")
 		return
 	}

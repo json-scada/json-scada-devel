@@ -44,10 +44,11 @@ import (
 // selectTimeout is how long a confirmed select stays valid for its execute.
 const selectTimeout = 30 * time.Second
 
-// selectPoint records a confirmed select of a point by one link (session).
-func (c *Conn) selectPoint(link asdu.Connect, key float64) {
+// selectPoint records a confirmed select of a point by one link (session),
+// with the command type and value it selected.
+func (c *Conn) selectPoint(link asdu.Connect, key float64, typ asdu.TypeID, val float64) {
 	c.selMu.Lock()
-	c.selLink, c.selKey, c.selAt = link, key, time.Now()
+	c.selLink, c.selKey, c.selType, c.selVal, c.selAt = link, key, typ, val, time.Now()
 	c.selMu.Unlock()
 }
 
@@ -60,12 +61,13 @@ func (c *Conn) clearSelect(link asdu.Connect) {
 	c.selMu.Unlock()
 }
 
-// takeSelect reports whether link selected the point key within
-// selectTimeout, and consumes that selection.
-func (c *Conn) takeSelect(link asdu.Connect, key float64) bool {
+// takeSelect reports whether link selected the point key, with the same
+// command type and value, within selectTimeout, and consumes that selection.
+func (c *Conn) takeSelect(link asdu.Connect, key float64, typ asdu.TypeID, val float64) bool {
 	c.selMu.Lock()
 	defer c.selMu.Unlock()
-	ok := c.selLink == link && c.selKey == key && key != 0 && time.Since(c.selAt) < selectTimeout
+	ok := c.selLink == link && c.selKey == key && key != 0 && c.selType == typ && c.selVal == val &&
+		time.Since(c.selAt) < selectTimeout
 	if c.selLink == link {
 		c.selLink, c.selKey = nil, 0
 	}
@@ -441,14 +443,15 @@ func (e *Engine) forwardCommand(srv *Conn, replyTo asdu.Connect, pack *asdu.ASDU
 	}
 
 	if req.isSelect {
-		srv.selectPoint(replyTo, srcpointkey) // flag selected point
+		srv.selectPoint(replyTo, srcpointkey, pack.Type, req.val) // flag selected point
 		e.positiveCon(replyTo, pack)
 		jslog.Log(jslog.LevelBasic, "%s  Select!", conName)
 		return // do not forward a select
 	}
 
-	if dstsbo && !srv.takeSelect(replyTo, srcpointkey) {
-		// execute without a valid select of this point by this master
+	if dstsbo && !srv.takeSelect(replyTo, srcpointkey, pack.Type, req.val) {
+		// execute without a valid select of this point, type and value by
+		// this master
 		e.negativeCon(replyTo, pack)
 		jslog.Log(jslog.LevelBasic, "%s  Tried execute without select first!", conName)
 		srv.Sec.ExecuteWithoutSelect(replyTo, pack, req.objAddr, srctag)

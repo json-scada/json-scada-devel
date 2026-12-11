@@ -111,11 +111,13 @@ func (h *cliHandler) decode(pack *asdu.ASDU) error {
 		if exec := h.c.engConn.TakeSelected(sel); exec != nil {
 			cli := h.c.client()
 			if cli == nil {
+				h.e.ExecuteFailed(connNumber, sel)
 				continue
 			}
 			coa := asdu.CauseOfTransmission{Cause: asdu.Activation}
 			if err := conv.SendCommand(cli, coa, asdu.CommonAddr(sel.Ca), exec); err != nil {
 				jslog.Log(jslog.LevelBasic, "%s - Error sending execute after select: %s", h.c.cfg.Name, err.Error())
+				h.e.ExecuteFailed(connNumber, sel)
 			} else {
 				jslog.Log(jslog.LevelDetailed, "%s - Sending command execute after select confirmed, Object Address %d",
 					h.c.cfg.Name, sel.Ioa)

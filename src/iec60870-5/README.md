@@ -291,9 +291,10 @@ Deliberately different from the C# drivers:
   object address and type on the same `protocolDestinations` entry; the
   activation confirmation is sent only after every check passed and the
   command was queued (a rejected command gets one negative confirmation). A
-  select is held per connection for the master link that sent it, expires
-  after 30 s and is consumed by the execute (the C# drivers used one
-  process-wide slot).
+  select is held per connection for the master link that sent it, with its
+  command type and value, expires after 30 s and is consumed by the execute;
+  an execute of another type or value is refused (the C# drivers used one
+  process-wide slot and did not compare the value).
 - `commandsEnabled: false` on a server refuses every process command and
   parameter with a negative confirmation (not only the automatic mapping of
   command destinations), and so does one with the test bit set (nothing is
@@ -306,8 +307,19 @@ Deliberately different from the C# drivers:
   common address).
 - The 101/104 clients execute the stored select-before-operate twin once, on a
   positive select confirmation that matches its common address, object address
-  and type within 30 s of the select; the pending execute is dropped when the
-  connection is lost.
+  and type within 30 s of the select, for every command type that has a
+  select (single, double, regulating step and the normalized, scaled and
+  floating setpoints, with or without time tag); the pending execute is
+  dropped when the connection is lost or the select cannot be sent.
+- Client command acknowledgement (`ack`, `ackTimeTag` in `commandsQueue`): a
+  confirmation sets the most recent command of the same connection, common
+  address, object address and type (any type on IEC 103) that has no `ack`
+  yet and is at most 2 minutes old, so the first confirmation of a command
+  decides and a late one never lands on another device's or a newer command.
+  A positive select confirmation is not an acknowledgement: the execute's
+  confirmation is recorded; a negative select confirmation, or an execute
+  that could not be sent, writes `ack: false`. The C# drivers wrote every
+  confirmation on the newest command of the connection and object address.
 - The servers wait for room when a link's send buffer is full instead of
   dropping the ASDU, so a large interrogation or a burst of spontaneous data
   arrives complete. A link that has accepted nothing for 10 s (a 104 standby

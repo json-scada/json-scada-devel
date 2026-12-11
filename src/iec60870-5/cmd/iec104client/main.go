@@ -143,6 +143,7 @@ func (h *cliHandler) ASDUHandler(cn asdu.Connect, pack *asdu.ASDU, _ *cs104.Serv
 			coa := asdu.CauseOfTransmission{Cause: asdu.Activation}
 			if err := conv.SendCommand(cn, coa, asdu.CommonAddr(sel.Ca), exec); err != nil {
 				jslog.Log(jslog.LevelBasic, "%s - Error sending execute after select: %s", h.c.cfg.Name, err.Error())
+				h.e.ExecuteFailed(connNumber, sel)
 			} else {
 				jslog.Log(jslog.LevelDetailed, "%s - Sending command execute after select confirmed, Object Address %d",
 					h.c.cfg.Name, sel.Ioa)

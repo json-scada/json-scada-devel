@@ -104,8 +104,12 @@ type IecValue struct {
 type IecCmdAck struct {
 	Ack           bool
 	ConnNumber    int
+	CommonAddress int
 	ObjectAddress int
-	AckTimeTag    time.Time
+	// TypeID is the confirmed command type (protocolSourceASDU); 0 matches
+	// any type (IEC 103, whose confirmations use another ASDU).
+	TypeID     int
+	AckTimeTag time.Time
 }
 
 // SelectConfirm signals a positive select confirmation received for an SBO
