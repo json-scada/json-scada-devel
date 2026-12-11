@@ -108,6 +108,7 @@ Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See 
 - [Schema Documentation](https://github.com/riclolsen/json-scada/blob/master/docs/schema.md)
 - [Security Events](https://github.com/riclolsen/json-scada/blob/master/docs/schema.md#secevents-collection)
 - [Developer Guide](https://github.com/riclolsen/json-scada/blob/master/docs/DEVELOPER_GUIDE.md)
+- [Realtime Data Path Benchmark](https://github.com/riclolsen/json-scada/blob/master/src/benchmark/README.md)
 - [Windows Build Instructions](https://github.com/riclolsen/json-scada/blob/master/docs/build_windows.md)
 - [Config File](https://github.com/riclolsen/json-scada/blob/master/conf/README.md)
 - [SVG Synoptic Display Editor](https://github.com/riclolsen/json-scada/blob/master/src/svg-display-editor/README.md)
@@ -164,7 +165,6 @@ Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See 
 - [x] Modbus Client (native) TCP/TLS/RTU/RTU-over-TCP, all byte orders
 - [x] Modbus Server (native) TCP/TLS/RTU/RTU-over-TCP, all byte orders
 - [x] SunSpec Client (native) TCP/TLS/RTU/RTU-over-TCP, model discovery and automatic tags
-- [x] IEC 61131-3 soft-PLC (ST, LD, FBD, SFC)
 - [x] ICCP Client TCP/TLS
 - [x] ICCP Server TCP/TLS
 - [x] Telegraf Client (many data sources available such as MQTT, MODBUS, SNMP, ...)
@@ -176,6 +176,7 @@ Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See 
 - [x] OPC DA Client (Windows)
 - [x] OPC DA Server (Windows)
 - [x] ONVIF Camera control and streaming
+- [x] IEC 61131-3 soft-PLC (ST, LD, FBD, SFC)
 
 ## Features Roadmap
 
@@ -213,15 +214,16 @@ Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See 
 - [x] Example templates/API for fast AI-assisted custom app developments
 - [ ] InfluxDB Integration
 - [ ] Kafka/Redpanda/Benthos Integration
-- [ ] Alerta Integration (https://alerta.io/)
+- [ ] target/GoAlert, keephq/Keep, robusta-dev/Robusta Integration
 
 ## Enterprise Services (available on request)
 
 - [x] Customizations 
-- [x] Linux Image / VM
+- [x] Linux Image / VM / Docker / Podman
 - [x] Managed Cloud Service
 - [x] Supported LTS versions
-- [x] Commercial Redistribution License (Dual Licensing)
+- [x] Commercial Redistribution License (Dual Licensing, GPL Waiver)
+- [X] Professional support, training
 
 ## Online Demo (substations simulation)
 

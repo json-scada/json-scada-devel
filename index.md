@@ -23,7 +23,6 @@ A portable and scalable SCADA/EMS/IIoT-I4.0 platform centered on the MongoDB dat
 ![](https://img.shields.io/badge/IEC61850-green 'IEC61850')
 ![](https://img.shields.io/badge/ICCP-green 'ICCP')
 ![](https://img.shields.io/badge/IEC60870--5--104-green 'IEC60870-5-104')
-![](https://img.shields.io/badge/IEC60870--5--103-green 'IEC60870-5-103')
 ![](https://img.shields.io/badge/IEC60870--5--101-green 'IEC60870-5-101')
 ![](https://img.shields.io/badge/DNP3-green 'DNP3')
 ![](https://img.shields.io/badge/MQTT-green 'MQTT')
@@ -110,6 +109,7 @@ Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See 
 - [Schema Documentation](docs/schema.md)
 - [Security Events](docs/schema.md#secevents-collection)
 - [Developer Guide](docs/DEVELOPER_GUIDE.md)
+- [Realtime Data Path Benchmark](src/benchmark/README.md)
 - [Windows Build Instructions](docs/build_windows.md)
 - [Config File](conf/README.md)
 - [SVG Synoptic Display Editor](src/svg-display-editor/README.md)
@@ -166,7 +166,6 @@ Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See 
 - [x] Modbus Client (native) TCP/TLS/RTU/RTU-over-TCP, all byte orders
 - [x] Modbus Server (native) TCP/TLS/RTU/RTU-over-TCP, all byte orders
 - [x] SunSpec Client (native) TCP/TLS/RTU/RTU-over-TCP, model discovery and automatic tags
-- [x] IEC 61131-3 soft-PLC (ST, LD, FBD, SFC)
 - [x] ICCP Client TCP/TLS
 - [x] ICCP Server TCP/TLS
 - [x] Telegraf Client (many data sources available such as MQTT, MODBUS, SNMP, ...)
@@ -178,6 +177,7 @@ Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See 
 - [x] OPC DA Client (Windows)
 - [x] OPC DA Server (Windows)
 - [x] ONVIF Camera control and streaming
+- [x] IEC 61131-3 soft-PLC (ST, LD, FBD, SFC)
 
 ## Features Roadmap
 
@@ -215,15 +215,16 @@ Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See 
 - [x] Example templates/API for fast AI-assisted custom app developments
 - [ ] InfluxDB Integration
 - [ ] Kafka/Redpanda/Benthos Integration
-- [ ] Alerta Integration (https://alerta.io/)
+- [ ] target/GoAlert, keephq/Keep, robusta-dev/Robusta Integration
 
 ## Enterprise Services (available on request)
 
 - [x] Customizations 
-- [x] Linux Image / VM
+- [x] Linux Image / VM / Docker / Podman
 - [x] Managed Cloud Service
 - [x] Supported LTS versions
-- [x] Commercial Redistribution License (Dual Licensing)
+- [x] Commercial Redistribution License (Dual Licensing, GPL Waiver)
+- [X] Professional support, training
 
 ## Online Demo (substations simulation)
 
