@@ -89,6 +89,14 @@ func (e *Engine) drainLoop(ctx context.Context, db *mongo.Database) {
 			// Only a closed queue drains empty.
 			return
 		}
+		if e.standby() {
+			// Values a session pushed while stopping, or a batch requeued
+			// before this node lost the active role: the active node owns
+			// these tags now, and its values are newer.
+			jslog.Log(jslog.LevelDetailed,
+				"processMongo: %d value(s) discarded, this node is on standby", len(batch))
+			continue
+		}
 		if squashed > 0 {
 			// The queue was over its threshold, so this many event values were
 			// folded into the entry already held for their point. The points
@@ -108,6 +116,9 @@ func (e *Engine) drainLoop(ctx context.Context, db *mongo.Database) {
 		}
 		written := 0
 		for chunk := range slices.Chunk(batch, mongoBatchSize) {
+			if e.standby() {
+				break
+			}
 			if err := e.writeBatch(ctx, rtd, chunk); err != nil {
 				jslog.Log(jslog.LevelNoLog, "Exception Mongo: %v", err)
 				e.queue.Requeue(batch[written:])

@@ -143,7 +143,7 @@ func Run(args jsconfig.Args, cfg jsconfig.Config) {
 		DriverName:     ProtocolDriverName,
 		InstanceNumber: args.InstanceNumber,
 		OnActivate:     func() { e.startSessions(ctx) },
-		OnDeactivate:   e.stopSessions,
+		OnDeactivate:   e.deactivate,
 		OnTick:         func(db *mongo.Database) { e.writeStats(ctx, db) },
 		// parity: the C++ driver defaults to active when there is no instance
 		// document, so a single-node system with an incomplete configuration
@@ -273,6 +273,24 @@ func (e *Engine) stopSessions() {
 	for _, conn := range e.conns {
 		conn.stopSession()
 	}
+}
+
+// deactivate stops the sessions when this node goes to standby and drops the
+// values not yet written. The node now active polls the same devices and
+// writes the same tags: values held back here, by a MongoDB outage for
+// instance, are older than its own and must not be written over them.
+func (e *Engine) deactivate() {
+	e.stopSessions()
+	if n := e.queue.Discard(); n > 0 {
+		jslog.Log(jslog.LevelBasic,
+			"Redundancy - %d value(s) not yet written discarded on going to standby", n)
+	}
+}
+
+// standby reports whether this node is not the active one, and so must not
+// write measurements.
+func (e *Engine) standby() bool {
+	return e.redundancy != nil && !e.redundancy.Active()
 }
 
 // connByNumber finds a connection by its protocolConnectionNumber.

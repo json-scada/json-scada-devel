@@ -427,7 +427,9 @@ When a connection's link goes down, the driver marks **every tag of the connecti
 true` with the current `timeTag`. Valid data returns with the first values after reconnection.
 
 Going to standby stops the sessions but invalidates nothing: a node is deactivated because the
-other node has become active, and that node is writing the same tags.
+other node has become active, and that node is writing the same tags. For the same reason, values
+not yet written to MongoDB (held back by a database outage, for instance) are discarded, and a
+standby node writes no measurements: they would be older than the active node's.
 
 ## Automatic tag creation
 
@@ -480,9 +482,14 @@ An operator action (or any application) inserts a document into `commandsQueue`.
 3. Sends it to the outstation and waits for the result.
 4. Writes the outcome back to the document.
 
+The commands of one connection are sent one at a time, in the order they were queued, so two
+commands to the same point leave it in the state of the second. A command that expires while
+waiting behind another is cancelled as `expired` rather than sent. Connections do not wait for
+each other.
+
 Commands are watched with a change stream that resumes from where it left off, so a command
-inserted while the database connection was down is not lost. Only when MongoDB reports that the
-stream cannot resume (its oplog entry has aged out) does it restart from the present.
+inserted while the database connection was down is not lost; the resume point is kept up to
+date while no commands arrive too. Only when MongoDB reports that the stream cannot resume (its oplog entry has aged out) does it restart from the present.
 
 ### Command document
 

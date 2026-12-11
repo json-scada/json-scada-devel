@@ -562,7 +562,7 @@ the master's choice.
 
 | Field | Value |
 | --- | --- |
-| `protocolSourceConnectionNumber`, `protocolSourceCommonAddress`, `protocolSourceObjectAddress`, `protocolSourceASDU`, `protocolSourceCommandDuration`, `protocolSourceCommandUseSBO` | Copied from the **command tag's source fields**, so the command is routed to whatever acquires that tag |
+| `protocolSourceConnectionNumber`, `protocolSourceCommonAddress`, `protocolSourceObjectAddress`, `protocolSourceASDU`, `protocolSourceCommandDuration`, `protocolSourceCommandUseSBO` | Copied unchanged (text addresses included) from the **command tag's source fields**, so the command is routed to whatever acquires that tag. A command tag without `protocolSourceObjectAddress` is not queued and the control fails |
 | `pointKey` | The tag's `_id` |
 | `tag` | The tag name |
 | `value`, `valueString` | The command value; text of an analog setpoint (empty for a relay output) |

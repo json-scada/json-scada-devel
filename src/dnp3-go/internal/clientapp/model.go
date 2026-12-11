@@ -136,6 +136,9 @@ type Connection struct {
 	identifiedConn    uint64
 	identifiedSession *master.Session
 
+	// commands runs the connection's commands in order, one at a time.
+	commands commandRunner
+
 	// Touched only by the MongoDB writer goroutine, after the initial preload.
 	// tagKeys allocates _id values inside this connection's partition.
 	tagKeys           jstags.KeyAllocator
@@ -361,6 +364,16 @@ func (q *ValueQueue) Requeue(batch []Dnp3Value) {
 	}
 	q.mu.Unlock()
 	q.cond.Signal()
+}
+
+// Discard drops everything queued, reporting how many values it dropped.
+func (q *ValueQueue) Discard() int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	n := len(q.values)
+	q.values, q.squashed = nil, 0
+	clear(q.coalesceAt)
+	return n
 }
 
 // Len reports how many values are waiting.

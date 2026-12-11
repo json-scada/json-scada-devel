@@ -23,6 +23,7 @@ package serverapp
 
 import (
 	"context"
+	"errors"
 	"strconv"
 
 	"dnp3-go/internal/dnp3util"
@@ -295,6 +296,10 @@ func (e *Engine) createOutputStatus(ctx context.Context, rtd *mongo.Collection,
 
 	var twin bson.M
 	if err := rtd.FindOne(ctx, bson.M{"_id": twinID}).Decode(&twin); err != nil {
+		if !errors.Is(err, mongo.ErrNoDocuments) {
+			// Not knowing is not absence: fail the pass, to be retried.
+			return err
+		}
 		jslog.Log(jslog.LevelBasic,
 			"%s - Command %s names supervised tag %s, which does not exist; no group %d status created.",
 			conn.Name, cmdTag, jsmongo.FormatID(twinID), p.statusGroup)
@@ -320,6 +325,9 @@ func (e *Engine) createOutputStatus(ctx context.Context, rtd *mongo.Collection,
 			"protocolDestinationObjectAddress":    address,
 		}},
 	}).Decode(&clash)
+	if err != nil && !errors.Is(err, mongo.ErrNoDocuments) {
+		return err
+	}
 	if err == nil {
 		jslog.Log(jslog.LevelBasic,
 			"%s - Group %d address %d is already taken by tag %s; no status created for command %s.",

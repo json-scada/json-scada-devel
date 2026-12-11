@@ -329,6 +329,14 @@ func (h *commandHandler) queue(tag bson.M, value float64, valueString string) bo
 	if db == nil {
 		return false
 	}
+	// Without an object address the destination driver would read 0 and
+	// operate whatever sits there: refuse instead.
+	if v, ok := tag["protocolSourceObjectAddress"]; !ok || v == nil {
+		jslog.Log(jslog.LevelNoLog, "%s - Command tag %s has no protocolSourceObjectAddress; command not queued",
+			h.conn.Name, jsmongo.GetString(tag, "tag", ""))
+		return false
+	}
+
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 
