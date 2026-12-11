@@ -76,16 +76,20 @@ func TestDecodeSelectConfirmations(t *testing.T) {
 			}
 		},
 	}
+	wantVal := map[asdu.TypeID]float64{asdu.C_SC_NA_1: 1, asdu.C_SE_NA_1: 100, asdu.C_SE_TB_1: -5, asdu.C_SE_NC_1: 1.5}
 	for typ, b := range builders {
+		want := SelectConfirm{Ca: ca, Ioa: ioa, Type: typ, Value: wantVal[typ]}
 		// positive select confirmation: chases the execute, no ack yet
 		res := Decode(confirmation(t, false, b(true)), 3)
-		if len(res.Selects) != 1 || res.Selects[0] != (SelectConfirm{Ca: ca, Ioa: ioa, Type: typ}) || len(res.Acks) != 0 {
+		if len(res.Selects) != 1 || res.Selects[0] != want || len(res.Acks) != 0 {
 			t.Fatalf("%v positive select: selects %v acks %v", typ, res.Selects, res.Acks)
 		}
-		// negative select confirmation: the command failed
+		// negative select confirmation: the command failed, the pending
+		// execute is dropped
 		res = Decode(confirmation(t, true, b(true)), 3)
-		if len(res.Selects) != 0 || len(res.Acks) != 1 || res.Acks[0].Ack {
-			t.Fatalf("%v negative select: selects %v acks %v", typ, res.Selects, res.Acks)
+		if len(res.Selects) != 0 || len(res.SelectsRefused) != 1 || res.SelectsRefused[0] != want ||
+			len(res.Acks) != 1 || res.Acks[0].Ack {
+			t.Fatalf("%v negative select: selects %v refused %v acks %v", typ, res.Selects, res.SelectsRefused, res.Acks)
 		}
 		// execute confirmation: acknowledged with its full address and type
 		res = Decode(confirmation(t, false, b(false)), 3)
@@ -93,8 +97,19 @@ func TestDecodeSelectConfirmations(t *testing.T) {
 			t.Fatalf("%v execute: selects %v acks %v", typ, res.Selects, res.Acks)
 		}
 		a := res.Acks[0]
-		if !a.Ack || a.ConnNumber != 3 || a.CommonAddress != ca || a.ObjectAddress != ioa || a.TypeID != int(typ) {
+		if !a.Ack || a.Term || a.ConnNumber != 3 || a.CommonAddress != ca || a.ObjectAddress != ioa || a.TypeID != int(typ) {
 			t.Fatalf("%v execute ack %+v", typ, a)
 		}
+	}
+}
+
+func TestDecodeTermination(t *testing.T) {
+	p := confirmation(t, false, func(c asdu.Connect, coa asdu.CauseOfTransmission) error {
+		return asdu.SingleCmd(c, asdu.C_SC_NA_1, coa, 1, asdu.SingleCommandInfo{Ioa: 10, Value: true})
+	})
+	p.Coa.Cause = asdu.ActivationTerm
+	res := Decode(p, 1)
+	if len(res.Acks) != 1 || !res.Acks[0].Term || !res.Acks[0].Ack {
+		t.Fatalf("termination acks %+v", res.Acks)
 	}
 }

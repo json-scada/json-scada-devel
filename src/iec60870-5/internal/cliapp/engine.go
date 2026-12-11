@@ -72,10 +72,16 @@ type Conn struct {
 	// device's identity (stats.peerIdentity); nil only logs them.
 	Sec *iecsec.Client
 
-	mu             sync.Mutex
-	lastSelected   *conv.InfoObject
-	lastSelectedCa int
-	lastSelectedAt time.Time
+	mu              sync.Mutex
+	lastSelected    *conv.InfoObject
+	lastSelectedCa  int
+	lastSelectedVal float64
+	lastSelectedAt  time.Time
+
+	// commands sent and not yet closed by their confirmation (or by their
+	// termination), oldest first, for the correlation of confirmations
+	pending    []pendingCmd
+	pendingSeq uint64
 
 	inserted   map[[2]int]bool // {CA, IOA} pairs known in realtimeData (autoCreateTags)
 	lastNewKey float64
@@ -85,37 +91,162 @@ type Conn struct {
 
 // SetLastSelected stores the execute twin of an SBO command.
 func (c *Conn) SetLastSelected(obj *conv.InfoObject, ca int) {
+	val, _ := conv.CommandValue(obj.Info)
 	c.mu.Lock()
 	c.lastSelected = obj
 	c.lastSelectedCa = ca
+	c.lastSelectedVal = val
 	c.lastSelectedAt = time.Now()
 	c.mu.Unlock()
+}
+
+// SelectPending reports whether a select is waiting for its confirmation: a
+// new select-before-operate command on the connection is refused meanwhile,
+// so a confirmation can only ever release the execute of its own select.
+func (c *Conn) SelectPending() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lastSelected != nil && time.Since(c.lastSelectedAt) <= SelectTimeout
+}
+
+// DropSelected forgets the pending execute when a negative select
+// confirmation for it arrives.
+func (c *Conn) DropSelected(sel conv.SelectConfirm) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if x := c.lastSelected; x != nil && x.Ioa == sel.Ioa && x.TypeID == sel.Type && c.lastSelectedCa == sel.Ca {
+		c.lastSelected = nil
+	}
 }
 
 // SelectTimeout is how long a sent select waits for its confirmation: a later
 // one is a stale or replayed confirmation and does not trigger the execute.
 const SelectTimeout = 30 * time.Second
 
-// ClearSelected forgets the pending execute (the connection was lost).
+// ClearSelected forgets the pending execute (its select was not sent).
 func (c *Conn) ClearSelected() {
 	c.mu.Lock()
 	c.lastSelected = nil
 	c.mu.Unlock()
 }
 
+// ConnectionLost forgets the pending execute and the commands awaiting
+// confirmation: a new connection does not confirm them.
+func (c *Conn) ConnectionLost() {
+	c.mu.Lock()
+	c.lastSelected = nil
+	c.pending = nil
+	c.mu.Unlock()
+}
+
 // TakeSelected returns the stored execute twin when the confirmed select
-// matches it (common address, object address and command type) and is still
-// within SelectTimeout, and consumes it: one select yields one execute.
+// matches it (common address, object address, command type and value) and is
+// still within SelectTimeout, and consumes it: one select yields one execute.
 func (c *Conn) TakeSelected(sel conv.SelectConfirm) *conv.InfoObject {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	x := c.lastSelected
 	if x == nil || x.Ioa != sel.Ioa || x.TypeID != sel.Type || c.lastSelectedCa != sel.Ca ||
-		time.Since(c.lastSelectedAt) > SelectTimeout {
+		c.lastSelectedVal != sel.Value || time.Since(c.lastSelectedAt) > SelectTimeout {
 		return nil
 	}
 	c.lastSelected = nil
 	return x
+}
+
+// pendingCmd is a command sent to the outstation, awaiting confirmation.
+type pendingCmd struct {
+	seq       uint64
+	id        interface{} // commandsQueue _id
+	ca, ioa   int
+	typ       int
+	at        time.Time
+	confirmed bool // positively confirmed, waiting for its termination
+}
+
+// maxPendingCmds bounds the pending commands kept per connection.
+const maxPendingCmds = 1000
+
+// AddPending records a command about to be sent, with its commandsQueue _id,
+// and returns a token for RemovePending.
+func (c *Conn) AddPending(id interface{}, ca, ioa, typ int) uint64 {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.prunePending(time.Now())
+	if len(c.pending) >= maxPendingCmds {
+		c.pending = c.pending[1:]
+	}
+	c.pendingSeq++
+	c.pending = append(c.pending, pendingCmd{seq: c.pendingSeq, id: id, ca: ca, ioa: ioa, typ: typ, at: time.Now()})
+	return c.pendingSeq
+}
+
+// RemovePending forgets a command that could not be sent.
+func (c *Conn) RemovePending(token uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for i, p := range c.pending {
+		if p.seq == token {
+			c.pending = append(c.pending[:i], c.pending[i+1:]...)
+			return
+		}
+	}
+}
+
+// prunePending drops commands older than AckWindow (mu held).
+func (c *Conn) prunePending(now time.Time) {
+	kept := c.pending[:0]
+	for _, p := range c.pending {
+		if now.Sub(p.at) <= AckWindow {
+			kept = append(kept, p)
+		}
+	}
+	c.pending = kept
+}
+
+// matchAck correlates a confirmation with the oldest sent command of the same
+// common address, object address and type (any type when the confirmation
+// carries none) still open, sent at most AckWindow ago. It returns the _id to
+// record the confirmation on (nil for a termination of a command already
+// confirmed, which only closes it) and false when no command matches.
+func (c *Conn) matchAck(a conv.IecCmdAck) (interface{}, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.prunePending(time.Now())
+	find := func(confirmed bool) int {
+		for i, p := range c.pending {
+			if p.confirmed == confirmed && p.ca == a.CommonAddress && p.ioa == a.ObjectAddress &&
+				(a.TypeID == 0 || p.typ == a.TypeID) {
+				return i
+			}
+		}
+		return -1
+	}
+	remove := func(i int) { c.pending = append(c.pending[:i], c.pending[i+1:]...) }
+	if a.Term {
+		if i := find(true); i >= 0 {
+			remove(i)
+			return nil, true
+		}
+		// termination without a confirmation: it decides
+		if i := find(false); i >= 0 {
+			id := c.pending[i].id
+			remove(i)
+			return id, true
+		}
+		return nil, false
+	}
+	i := find(false)
+	if i < 0 {
+		return nil, false
+	}
+	id := c.pending[i].id
+	if a.Ack {
+		c.pending[i].confirmed = true // closed by its termination or by age
+	} else {
+		remove(i)
+	}
+	return id, true
 }
 
 // Engine is the shared client-driver engine.
@@ -141,6 +272,8 @@ type Engine struct {
 	// carry holds a batch whose write failed on a broken connection, to be
 	// written first after reconnecting (writer goroutine only)
 	carry []conv.IecValue
+	// carryAcks holds confirmations not yet written (writer goroutine only)
+	carryAcks []conv.IecCmdAck
 
 	// sourceQueue inserts values into sourceDataQueue (EXPERIMENTAL, see
 	// sourcequeue.go); pointsLoadedAt is the last address map load
@@ -216,9 +349,31 @@ func (e *Engine) dataRoom() {
 	}
 }
 
-// EnqueueAcks enqueues command confirmations.
+// isActive reports whether this node runs the protocol (true without a
+// redundancy controller).
+func (e *Engine) isActive() bool { return e.Active == nil || e.Active() }
+
+// EnqueueAcks correlates command confirmations with the commands sent (see
+// matchAck) and enqueues them for writing on their commandsQueue entry. A
+// confirmation that matches no command sent is logged and dropped.
 func (e *Engine) EnqueueAcks(acks []conv.IecCmdAck) {
 	for _, a := range acks {
+		if a.ID == nil {
+			c := e.FindConn(a.ConnNumber)
+			if c == nil {
+				continue
+			}
+			id, ok := c.matchAck(a)
+			if !ok {
+				jslog.Log(jslog.LevelBasic, "%s - Confirmation of CA %d OA %d TI %d matches no command sent, ignored",
+					c.Cfg.Name, a.CommonAddress, a.ObjectAddress, a.TypeID)
+				continue
+			}
+			if id == nil {
+				continue // termination of a command already confirmed
+			}
+			a.ID = id
+		}
 		select {
 		case e.ackQ <- a:
 		default:
@@ -267,6 +422,11 @@ func (e *Engine) PreloadInsertedAddresses(db *mongo.Database) {
 // InvalidateConnPoints marks all points of a connection invalid
 // (called on connection loss, port of the C# ConnectionHandler CLOSED case).
 func (e *Engine) InvalidateConnPoints(connNumber int) {
+	if !e.isActive() {
+		// a standby node closes its links on purpose: the active node
+		// owns the points
+		return
+	}
 	client, db, err := jsmongo.ConnectAndPing(e.Cfg)
 	if err != nil {
 		jslog.Log(jslog.LevelBasic, "%s", "Error connecting to MongoDB to invalidate points: "+err.Error())
@@ -360,13 +520,19 @@ func (e *Engine) RunMongoWriter() {
 			defer idle.Stop()
 
 			for {
+				// confirmations left over by a failed write go first
+				if !e.flushAcks(collectionCmd) {
+					time.Sleep(3 * time.Second)
+					return // reconnect
+				}
 				// a batch left over by a failed write goes first
 				pending := e.carry
 				e.carry = nil
 				if len(pending) == 0 {
 					select {
 					case ia := <-e.ackQ:
-						e.writeAck(collectionCmd, ia)
+						e.carryAcks = append(e.carryAcks, ia)
+						continue // written at the top of the loop
 					case iv := <-e.dataQ:
 						pending = append(pending, iv)
 					case <-idle.C:
@@ -384,10 +550,15 @@ func (e *Engine) RunMongoWriter() {
 				for {
 					select {
 					case ia := <-e.ackQ:
-						e.writeAck(collectionCmd, ia)
+						e.carryAcks = append(e.carryAcks, ia)
 					default:
 						break ackLoop
 					}
+				}
+				if !e.flushAcks(collectionCmd) {
+					e.carry = pending
+					time.Sleep(3 * time.Second)
+					return // reconnect
 				}
 
 				// acquired values that are already waiting
@@ -401,6 +572,12 @@ func (e *Engine) RunMongoWriter() {
 					}
 				}
 				if len(pending) == 0 {
+					continue
+				}
+				if !e.isActive() {
+					// demoted to standby: what is still buffered is older
+					// than what the active node writes now
+					jslog.Log(jslog.LevelBasic, "Standby: discarding %d buffered values", len(pending))
 					continue
 				}
 
@@ -428,15 +605,22 @@ func (e *Engine) RunMongoWriter() {
 				}
 
 				// one bulk write per shard of points (one shard unless
-				// JS_IEC104_MONGO_WRITERS asks for more)
-				var shards [][]mongo.WriteModel
+				// JS_IEC104_MONGO_WRITERS asks for more), split in rounds
+				// that update a point at most once each, run in order
+				var shards [][][]mongo.WriteModel
 				var inserts []pendingInsert
 				for _, group := range e.shardValues(rest) {
-					w, ins := e.buildWrites(collection, group)
-					if len(w) > 0 {
-						shards = append(shards, w)
+					var rounds [][]mongo.WriteModel
+					for _, round := range pointRounds(group) {
+						w, ins := e.buildWrites(collection, round)
+						if len(w) > 0 {
+							rounds = append(rounds, w)
+						}
+						inserts = append(inserts, ins...)
 					}
-					inserts = append(inserts, ins...)
+					if len(rounds) > 0 {
+						shards = append(shards, rounds)
+					}
 				}
 
 				// Flush inserts before updates so the update filter finds the new docs
@@ -476,34 +660,61 @@ func (e *Engine) shardValues(vals []conv.IecValue) [][]conv.IecValue {
 	return groups
 }
 
-// writeShards runs the bulk writes of the shards in parallel and waits for
-// all of them, so a point's next batch is only written after this one.
-// Returns false on a connection level error (the batch is retried).
-func (e *Engine) writeShards(collection *mongo.Collection, shards [][]mongo.WriteModel) bool {
+// pointRounds splits values into rounds in which each point (connection,
+// common address, object address) appears at most once, keeping the order:
+// the n-th value of a point goes to round n. An unordered bulk write does
+// not guarantee the order of its operations, so the updates of one point
+// must not share one.
+func pointRounds(vals []conv.IecValue) [][]conv.IecValue {
+	var rounds [][]conv.IecValue
+	seen := make(map[[3]int]int, len(vals))
+	for _, v := range vals {
+		k := [3]int{v.ConnNumber, v.CommonAddress, v.Address}
+		n := seen[k]
+		seen[k] = n + 1
+		if n == len(rounds) {
+			rounds = append(rounds, nil)
+		}
+		rounds[n] = append(rounds[n], v)
+	}
+	return rounds
+}
+
+// writeShards runs the shards in parallel, each one's rounds one after the
+// other as unordered bulk writes, and waits for all of them, so a point's
+// next batch is only written after this one. Returns false on a connection
+// level error (the batch is retried).
+func (e *Engine) writeShards(collection *mongo.Collection, shards [][][]mongo.WriteModel) bool {
 	errs := make([]error, len(shards))
 	var wg sync.WaitGroup
-	for i, writes := range shards {
+	for i, rounds := range shards {
 		wg.Add(1)
-		go func(i int, writes []mongo.WriteModel) {
+		go func(i int, rounds [][]mongo.WriteModel) {
 			defer wg.Done()
-			jslog.Log(jslog.LevelDetailed, "MongoDB - Bulk write %d", len(writes))
-			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-			_, errs[i] = collection.BulkWrite(ctx, writes, options.BulkWrite().SetOrdered(false))
-			cancel()
-		}(i, writes)
+			for _, writes := range rounds {
+				jslog.Log(jslog.LevelDetailed, "MongoDB - Bulk write %d", len(writes))
+				ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+				_, err := collection.BulkWrite(ctx, writes, options.BulkWrite().SetOrdered(false))
+				cancel()
+				if err == nil {
+					continue
+				}
+				var bwe mongo.BulkWriteException
+				if errors.As(err, &bwe) && bwe.WriteConcernError == nil {
+					// per-document errors: the server took the round,
+					// writing it again would fail the same way
+					jslog.Log(jslog.LevelBasic, "%s", "Exception Mongo: "+err.Error())
+					continue
+				}
+				errs[i] = err
+				return
+			}
+		}(i, rounds)
 	}
 	wg.Wait()
 	ok := true
 	for _, err := range errs {
-		if err == nil {
-			continue
-		}
-		var bwe mongo.BulkWriteException
-		if errors.As(err, &bwe) && bwe.WriteConcernError == nil {
-			// per-document errors: the server took the batch,
-			// writing it again would fail the same way
-			jslog.Log(jslog.LevelBasic, "%s", "Exception Mongo: "+err.Error())
-		} else {
+		if err != nil {
 			jslog.Log(jslog.LevelBasic, "%s", "Exception Mongo: "+err.Error()+" (batch kept for retry)")
 			ok = false
 		}
@@ -572,46 +783,65 @@ func (e *Engine) insertTags(collection *mongo.Collection, inserts []pendingInser
 	return true
 }
 
-// AckWindow bounds how old a commandsQueue entry may be to take a received
-// confirmation: a late or replayed confirmation does not acknowledge an old
-// command.
+// AckWindow is how long a command sent waits for its confirmation (and a
+// confirmed one for its termination): a later confirmation matches nothing.
 const AckWindow = 2 * time.Minute
 
-// writeAck records a command confirmation on the latest commandsQueue entry
-// of the same connection, common address, object address and command type
-// that has no acknowledgement yet (the first confirmation of a command, the
-// activation confirmation, decides; a later termination does not move to
-// another command).
-func (e *Engine) writeAck(collectionCmd *mongo.Collection, ia conv.IecCmdAck) {
+// writeAck records a correlated command confirmation on its commandsQueue
+// entry (see EnqueueAcks).
+func (e *Engine) writeAck(collectionCmd *mongo.Collection, ia conv.IecCmdAck) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	filter := bson.M{
-		"protocolSourceConnectionNumber": ia.ConnNumber,
-		"protocolSourceCommonAddress":    jsmongo.AddrMatch(ia.CommonAddress),
-		"protocolSourceObjectAddress":    jsmongo.AddrMatch(ia.ObjectAddress),
-		"ack":                            bson.M{"$exists": false},
-		"timeTag":                        bson.M{"$gte": ia.AckTimeTag.Add(-AckWindow)},
-	}
-	if ia.TypeID != 0 {
-		filter["protocolSourceASDU"] = jsmongo.AddrMatch(ia.TypeID)
-	}
-	_ = collectionCmd.FindOneAndUpdate(ctx, filter,
-		bson.M{"$set": bson.M{"ack": ia.Ack, "ackTimeTag": ia.AckTimeTag}},
-		options.FindOneAndUpdate().SetSort(bson.M{"$natural": -1}),
-	)
+	_, err := collectionCmd.UpdateOne(ctx, bson.M{"_id": ia.ID},
+		bson.M{"$set": bson.M{"ack": ia.Ack, "ackTimeTag": ia.AckTimeTag}})
+	return err
 }
 
-// ExecuteFailed records a negative acknowledgement for an SBO command whose
-// select was confirmed but whose execute could not be sent.
-func (e *Engine) ExecuteFailed(connNumber int, sel conv.SelectConfirm) {
-	e.EnqueueAcks([]conv.IecCmdAck{{
-		Ack:           false,
-		ConnNumber:    connNumber,
-		CommonAddress: sel.Ca,
-		ObjectAddress: sel.Ioa,
-		TypeID:        int(sel.Type),
-		AckTimeTag:    time.Now(),
-	}})
+// flushAcks writes the confirmations waiting in carryAcks, in order. On a
+// database error the rest is kept for after the reconnection and false is
+// returned.
+func (e *Engine) flushAcks(collectionCmd *mongo.Collection) bool {
+	for len(e.carryAcks) > 0 {
+		if err := e.writeAck(collectionCmd, e.carryAcks[0]); err != nil {
+			jslog.Log(jslog.LevelBasic, "Exception Mongo writing a command ack: %s (kept for retry)", err.Error())
+			return false
+		}
+		e.carryAcks = e.carryAcks[1:]
+	}
+	e.carryAcks = nil
+	return true
+}
+
+// ChaseSelects reacts to the select confirmations of a decoded ASDU: a
+// positive one that matches the pending select sends its execute twin with
+// send (a failure records a negative acknowledgement), a negative one drops
+// the pending execute (its acknowledgement comes with the decoded acks).
+func (e *Engine) ChaseSelects(c *Conn, res conv.DecodeResult, send func(exec *conv.InfoObject, ca int) error) {
+	for _, sel := range res.SelectsRefused {
+		c.DropSelected(sel)
+	}
+	for _, sel := range res.Selects {
+		exec := c.TakeSelected(sel)
+		if exec == nil {
+			jslog.Log(jslog.LevelBasic, "%s - Select confirmation of CA %d OA %d TI %d matches no pending select, ignored",
+				c.Cfg.Name, sel.Ca, sel.Ioa, sel.Type)
+			continue
+		}
+		if err := send(exec, sel.Ca); err != nil {
+			jslog.Log(jslog.LevelBasic, "%s - Error sending execute after select: %s", c.Cfg.Name, err.Error())
+			e.EnqueueAcks([]conv.IecCmdAck{{
+				Ack:           false,
+				ConnNumber:    int(c.Cfg.ProtocolConnectionNumber),
+				CommonAddress: sel.Ca,
+				ObjectAddress: sel.Ioa,
+				TypeID:        int(sel.Type),
+				AckTimeTag:    time.Now(),
+			}})
+			continue
+		}
+		jslog.Log(jslog.LevelDetailed, "%s - Sending command execute after select confirmed, Object Address %d",
+			c.Cfg.Name, sel.Ioa)
+	}
 }
 
 // buildWrites turns acquired values into realtimeData updates, plus the tag
@@ -752,7 +982,9 @@ func (e *Engine) processCommand(collection *mongo.Collection, doc bson.M) {
 			return
 		}
 		srv.Sec.Command(rt, doc, value, true, asduNum, commonAddr, objAddr) // IEC 103 general command: ON/OFF
+		token := srv.AddPending(id, commonAddr, objAddr, asduNum)
 		if err := srv.RawCmd(asduNum, objAddr, commonAddr, value, duration); err != nil {
+			srv.RemovePending(token)
 			jslog.Log(jslog.LevelBasic, "MongoDB CMD CS - %s - Error sending command: %s", srv.Cfg.Name, err.Error())
 			setResult("cancelReason", "not connected")
 			return
@@ -788,12 +1020,22 @@ func (e *Engine) processCommand(collection *mongo.Collection, doc bson.M) {
 	}
 
 	if useSbo {
+		if srv.SelectPending() {
+			// one select at a time per connection: its confirmation must
+			// release its own execute only
+			jslog.Log(jslog.LevelBasic, "MongoDB CMD CS - %s OA %d value %s refused: another select is pending",
+				srv.Cfg.Name, objAddr, formatValue(value))
+			setResult("cancelReason", "select pending")
+			return
+		}
 		// store the execute twin, to be sent when the select is confirmed
 		exec := conv.BuildInfoObj(asduNum, objAddr, value, false, duration, conv.Quality{}, nil, 1, 0, false)
 		srv.SetLastSelected(exec, commonAddr)
 	}
 	// execute or select
+	token := srv.AddPending(id, commonAddr, objAddr, asduNum)
 	if err := srv.SendCmd(sc, commonAddr); err != nil {
+		srv.RemovePending(token)
 		jslog.Log(jslog.LevelBasic, "MongoDB CMD CS - %s - Error sending command: %s", srv.Cfg.Name, err.Error())
 		if useSbo {
 			srv.ClearSelected() // the select never left: no execute may follow

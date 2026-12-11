@@ -138,18 +138,9 @@ func (h *cliHandler) ASDUHandler(cn asdu.Connect, pack *asdu.ASDU, _ *cs104.Serv
 	h.e.EnqueueAcks(res.Acks)
 	h.c.engConn.Sec.Answer(pack)
 	// SBO: send the stored execute twin when the select is confirmed
-	for _, sel := range res.Selects {
-		if exec := h.c.engConn.TakeSelected(sel); exec != nil {
-			coa := asdu.CauseOfTransmission{Cause: asdu.Activation}
-			if err := conv.SendCommand(cn, coa, asdu.CommonAddr(sel.Ca), exec); err != nil {
-				jslog.Log(jslog.LevelBasic, "%s - Error sending execute after select: %s", h.c.cfg.Name, err.Error())
-				h.e.ExecuteFailed(connNumber, sel)
-			} else {
-				jslog.Log(jslog.LevelDetailed, "%s - Sending command execute after select confirmed, Object Address %d",
-					h.c.cfg.Name, sel.Ioa)
-			}
-		}
-	}
+	h.e.ChaseSelects(h.c.engConn, res, func(exec *conv.InfoObject, ca int) error {
+		return conv.SendCommand(cn, asdu.CauseOfTransmission{Cause: asdu.Activation}, asdu.CommonAddr(ca), exec)
+	})
 	return nil
 }
 
@@ -202,7 +193,7 @@ func startClient(c *conn104, e *cliapp.Engine) error {
 	cli.SetConnectionLostHandler(func(cl *cs104.Client) {
 		c.connecting.Store(false)
 		wasConnected := c.connected.Swap(false)
-		c.engConn.ClearSelected()
+		c.engConn.ConnectionLost()
 		jslog.Log(jslog.LevelBasic, "%s", c.cfg.Name+" - Connection closed")
 		if wasConnected {
 			go e.InvalidateConnPoints(int(c.cfg.ProtocolConnectionNumber))

@@ -52,13 +52,17 @@ func (c *Conn) selectPoint(link asdu.Connect, key float64, typ asdu.TypeID, val 
 	c.selMu.Unlock()
 }
 
-// clearSelect drops the selection made by link, if any.
-func (c *Conn) clearSelect(link asdu.Connect) {
+// clearSelect drops the selection made by link, if any, and reports whether
+// there was one.
+func (c *Conn) clearSelect(link asdu.Connect) bool {
 	c.selMu.Lock()
+	defer c.selMu.Unlock()
 	if c.selLink == link {
+		held := c.selKey != 0 && time.Since(c.selAt) < selectTimeout
 		c.selLink, c.selKey = nil, 0
+		return held
 	}
-	c.selMu.Unlock()
+	return false
 }
 
 // takeSelect reports whether link selected the point key, with the same
@@ -213,6 +217,28 @@ func (e *Engine) HandleCommandASDU(srv *Conn, replyTo asdu.Connect, pack *asdu.A
 		req.dur = int(cmd.Qpa)
 	default:
 		return false
+	}
+	switch pack.Coa.Cause {
+	case asdu.Activation:
+	case asdu.Deactivation:
+		// a deactivation cancels a held select; a command already executed
+		// (queued) cannot be cancelled. Nothing is forwarded.
+		cancelled := srv.clearSelect(replyTo)
+		pack.Coa.IsNegative = !cancelled
+		_ = pack.SendReplyMirror(e.reply(replyTo), asdu.DeactivationCon)
+		pack.Coa.IsNegative = false
+		jslog.Log(jslog.LevelBasic, "%s  %s Obj Address %d deactivation, select cancelled: %v",
+			conName, pack.Type.String(), req.objAddr, cancelled)
+		return true
+	default:
+		// a process command or parameter must be an activation
+		pack.Coa.IsNegative = true
+		_ = pack.SendReplyMirror(e.reply(replyTo), asdu.UnknownCOT)
+		pack.Coa.IsNegative = false
+		jslog.Log(jslog.LevelBasic, "%s  %s Obj Address %d with unexpected cause %v refused",
+			conName, pack.Type.String(), req.objAddr, pack.Coa.Cause)
+		srv.Sec.Refused(replyTo, pack, req.objAddr, "", fmt.Sprintf("unexpected cause of transmission %v", pack.Coa.Cause))
+		return true
 	}
 	jslog.Log(jslog.LevelBasic, "%s  %s Obj Address %d", conName, pack.Type.String(), req.objAddr)
 	e.forwardCommand(srv, replyTo, pack, req)
