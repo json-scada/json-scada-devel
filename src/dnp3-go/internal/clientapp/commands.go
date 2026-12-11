@@ -74,7 +74,11 @@ func (e *Engine) commandsLoop(ctx context.Context) {
 			_ = cli.Disconnect(context.Background())
 			// A resume token can go stale once its oplog entry ages out; drop
 			// it so the next attempt starts fresh rather than failing forever.
-			resumeToken = nil
+			// Any other failure (the server unreachable, an election) keeps it,
+			// so the commands inserted meanwhile are still delivered.
+			if resumeTokenLost(err) {
+				resumeToken = nil
+			}
 			sleepCtx(ctx, 3*time.Second)
 			continue
 		}
@@ -94,11 +98,33 @@ func (e *Engine) commandsLoop(ctx context.Context) {
 		}
 		if err := stream.Err(); err != nil && ctx.Err() == nil {
 			jslog.Log(jslog.LevelNoLog, "Exception Mongo CMD: %v", err)
+			if resumeTokenLost(err) {
+				resumeToken = nil
+			}
 		}
 		_ = stream.Close(context.Background())
 		_ = cli.Disconnect(context.Background())
 		sleepCtx(ctx, 3*time.Second)
 	}
+}
+
+// MongoDB error codes meaning a change stream cannot resume from its token:
+// ChangeStreamHistoryLost and ChangeStreamFatalError.
+const (
+	codeChangeStreamHistoryLost = 286
+	codeChangeStreamFatalError  = 280
+)
+
+// resumeTokenLost reports whether a change stream error means its resume token
+// can no longer be used, as opposed to a transient failure to reach MongoDB.
+func resumeTokenLost(err error) bool {
+	var se mongo.ServerError
+	if !errors.As(err, &se) {
+		return false
+	}
+	return se.HasErrorCode(codeChangeStreamHistoryLost) ||
+		se.HasErrorCode(codeChangeStreamFatalError) ||
+		se.HasErrorLabel("NonResumableChangeStreamError")
 }
 
 // executeCommand validates a queued command and issues it. rt is the
@@ -123,7 +149,7 @@ func (e *Engine) executeCommand(ctx context.Context, coll, rt *mongo.Collection,
 	}
 	group := jsmongo.GetInt(cmd, "protocolSourceCommonAddress", 0)
 	variation := jsmongo.GetInt(cmd, "protocolSourceASDU", 0)
-	address := jsmongo.GetInt(cmd, "protocolSourceObjectAddress", 0)
+	address, addressOK := commandAddress(cmd)
 	// refuse cancels a command the driver does not send and reports why.
 	refuse := func(reason, kind, why string) {
 		conn.Sec.Refused(kind, cmd, why, group, variation, address)
@@ -148,10 +174,12 @@ func (e *Engine) executeCommand(ctx context.Context, coll, rt *mongo.Collection,
 		return
 	}
 
-	if !validPointIndex(address) {
+	if !addressOK {
 		// Narrowing to 16 bits would wrap onto a different point: a command
-		// for 65541 would operate point 5.
-		refuse("invalid_address", dnp3sec.KindCmdRejected, "object address outside 0..65535")
+		// for 65541 would operate point 5. A missing, non-numeric or
+		// fractional address would likewise land on point 0 or a neighbour.
+		refuse("invalid_address", dnp3sec.KindCmdRejected,
+			"object address missing, not an integer or outside 0..65535")
 		return
 	}
 	index := uint16(address)
@@ -244,6 +272,22 @@ func analogOutput(index uint16, variation int, value float64) (master.Command, b
 // index the requests this driver sends carry.
 func validPointIndex(address int) bool {
 	return address >= 0 && address <= 0xFFFF
+}
+
+// commandAddress reads a command's protocolSourceObjectAddress, reporting
+// false unless it is present, numeric, integral and a valid point index. The
+// int returned is for reporting only when the address is not valid.
+func commandAddress(cmd bson.M) (int, bool) {
+	v, ok := cmd["protocolSourceObjectAddress"]
+	if !ok || v == nil {
+		return -1, false
+	}
+	f := jsmongo.ToFloat(v, math.NaN())
+	if math.IsNaN(f) || math.IsInf(f, 0) || f != math.Trunc(f) || f < 0 || f > 0xFFFF {
+		return -1, false
+	}
+	address := int(f)
+	return address, validPointIndex(address)
 }
 
 // describeResult maps a command outcome onto the result vocabulary the C++

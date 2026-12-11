@@ -131,8 +131,10 @@ type Connection struct {
 	wasConnected bool
 	// identifiedConn is the session connection count (master.Stats
 	// .Connections) last identified: a reconnection between two polls of
-	// Connected() is still a new connection to identify.
-	identifiedConn uint64
+	// Connected() is still a new connection to identify. identifiedSession is
+	// the session that count belongs to: each session counts from 1.
+	identifiedConn    uint64
+	identifiedSession *master.Session
 
 	// Touched only by the MongoDB writer goroutine, after the initial preload.
 	// tagKeys allocates _id values inside this connection's partition.

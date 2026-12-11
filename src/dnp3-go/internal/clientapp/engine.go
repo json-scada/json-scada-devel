@@ -327,7 +327,10 @@ func (e *Engine) observeLink(conn *Connection) bool {
 		jslog.Log(jslog.LevelBasic, "%s - Channel state: OPEN", conn.Name)
 	}
 	if now {
-		if n := session.Stats().Connections; n != conn.identifiedConn {
+		// A session built on reactivation counts from 1 again, so the count
+		// alone would match the previous session's and skip identification.
+		if n := session.Stats().Connections; session != conn.identifiedSession || n != conn.identifiedConn {
+			conn.identifiedSession = session
 			conn.identifiedConn = n
 			go identify(conn, session, n)
 		}

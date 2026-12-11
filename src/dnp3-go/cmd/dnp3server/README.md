@@ -497,8 +497,10 @@ Within a pass:
 * Tags are taken in `_id` order, skipping tags whose `group1` does not match `topics` (when
   `topics` is not empty).
 * Each family has its **own** address space. Addresses continue after the highest one already used
-  for that family on this connection, so a tag at group 30 does not push the next group 12
-  address along.
+  for that family on this connection, by any tag, so a tag at group 30 does not push the next
+  group 12 address along. The static and event groups of a family share one address space:
+  a tag already at group 32 index 0 keeps group 30 index 0 from being assigned again.
+  The command groups 12 and 41 each have their own.
 * A tag that already has a destination on this connection is skipped, whichever family it is in.
 * The addresses stop at 65535; beyond that a message is logged and no more are assigned.
 

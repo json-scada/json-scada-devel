@@ -122,24 +122,20 @@ func autoCreatePasses(conn *Connection) []autoCreatePass {
 
 // autoCreatePass assigns addresses for one group.
 //
-// Addresses continue from the highest already assigned on this connection *for
-// this group*: every group has its own address space, so a tag distributed at
-// group 30 must not push the next group 12 address along.
+// Addresses continue from the highest already assigned on this connection *in
+// this group's address space*: every point family has its own, so a tag
+// distributed at group 30 must not push the next group 12 address along. The
+// static and event groups of a family share one (group 30 index 0 and group 32
+// index 0 are the same analog point), so both count, whatever the type or
+// origin of the tag that holds them.
 func (e *Engine) autoCreatePass(ctx context.Context, db *mongo.Database, conn *Connection, p autoCreatePass) error {
 	rtd := db.Collection(jsmongo.RealtimeDataCollectionName)
 
-	// The conditions are combined with $elemMatch so they hold for one entry of
-	// the array, and the entry is checked again when walking it: as separate
-	// dotted paths, a destination of another group or another connection would
-	// contribute its address to this group's maximum.
+	// Every tag distributed on this connection; each entry is checked again
+	// when walking it, as a tag can carry destinations of other connections.
 	assigned, err := jsmongo.FindAll(ctx, rtd, bson.M{
-		"type":   p.tagType,
-		"origin": p.origin,
-		"protocolDestinations": bson.M{"$elemMatch": bson.M{
-			"protocolDestinationConnectionNumber": conn.ProtocolConnectionNumber,
-			"protocolDestinationCommonAddress":    p.group,
-		}},
-	})
+		"protocolDestinations.protocolDestinationConnectionNumber": conn.ProtocolConnectionNumber,
+	}, options.Find().SetProjection(bson.M{"protocolDestinations": 1}))
 	if err != nil {
 		return err
 	}
@@ -147,7 +143,7 @@ func (e *Engine) autoCreatePass(ctx context.Context, db *mongo.Database, conn *C
 	lastAddr := -1
 	for _, doc := range assigned {
 		for _, d := range DestinationsOf(doc) {
-			if d.ConnectionNumber != conn.ProtocolConnectionNumber || d.CommonAddress != p.group {
+			if d.ConnectionNumber != conn.ProtocolConnectionNumber || !sameAddressSpace(d.CommonAddress, p.group) {
 				continue
 			}
 			if d.ObjectAddress > lastAddr {
@@ -204,6 +200,37 @@ func (e *Engine) autoCreatePass(ctx context.Context, db *mongo.Database, conn *C
 		}
 	}
 	return nil
+}
+
+// isCommandGroup reports whether a common address is a command group, which
+// the outstation serves as a control rather than as a point.
+func isCommandGroup(group int) bool {
+	return group == dnp3util.GroupCROBCommand || group == dnp3util.GroupAnalogOutputBlock
+}
+
+// sameAddressSpace reports whether two common addresses index the same points:
+// the static and event groups of one family do, each command group only itself.
+func sameAddressSpace(a, b int) bool {
+	if isCommandGroup(a) || isCommandGroup(b) {
+		return a == b
+	}
+	return familyOf(a) == familyOf(b)
+}
+
+// familyGroups lists the common addresses that share a group's address space,
+// for a query. Groups outside the known families map onto the analog family,
+// as familyOf does, but are not listed here.
+func familyGroups(group int) []int {
+	if isCommandGroup(group) {
+		return []int{group}
+	}
+	groups := []int{}
+	for _, g := range []int{1, 2, 3, 4, 10, 11, 20, 21, 22, 23, 30, 32, 40, 42, 50, 52, 110, 111} {
+		if familyOf(g) == familyOf(group) {
+			groups = append(groups, g)
+		}
+	}
+	return groups
 }
 
 // destination is one protocolDestinations entry to append.
@@ -276,7 +303,7 @@ func (e *Engine) createOutputStatus(ctx context.Context, rtd *mongo.Collection,
 
 	// Already published there by an earlier run or by hand.
 	for _, d := range DestinationsOf(twin) {
-		if d.ConnectionNumber == conn.ProtocolConnectionNumber && d.CommonAddress == p.statusGroup {
+		if d.ConnectionNumber == conn.ProtocolConnectionNumber && sameAddressSpace(d.CommonAddress, p.statusGroup) {
 			return nil
 		}
 	}
@@ -289,7 +316,7 @@ func (e *Engine) createOutputStatus(ctx context.Context, rtd *mongo.Collection,
 	err := rtd.FindOne(ctx, bson.M{
 		"protocolDestinations": bson.M{"$elemMatch": bson.M{
 			"protocolDestinationConnectionNumber": conn.ProtocolConnectionNumber,
-			"protocolDestinationCommonAddress":    p.statusGroup,
+			"protocolDestinationCommonAddress":    bson.M{"$in": familyGroups(p.statusGroup)},
 			"protocolDestinationObjectAddress":    address,
 		}},
 	}).Decode(&clash)

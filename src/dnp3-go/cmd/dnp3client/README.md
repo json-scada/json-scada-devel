@@ -481,7 +481,8 @@ An operator action (or any application) inserts a document into `commandsQueue`.
 4. Writes the outcome back to the document.
 
 Commands are watched with a change stream that resumes from where it left off, so a command
-inserted while the database connection was down is not lost.
+inserted while the database connection was down is not lost. Only when MongoDB reports that the
+stream cannot resume (its oplog entry has aged out) does it restart from the present.
 
 ### Command document
 
@@ -518,7 +519,7 @@ When the command is **cancelled** instead (never sent), `cancelReason` is set:
 | `cmds_disabled` | The connection has `commandsEnabled: false`. |
 | `expired` | The command is more than 10 seconds old. |
 | `unsupported_group` | `protocolSourceCommonAddress` is neither `12` nor `41`. |
-| `invalid_address` | The object address is outside `0` to `65535`. |
+| `invalid_address` | The object address is missing, not an integer, or outside `0` to `65535`. |
 | `value_out_of_range` | An analog setpoint the selected encoding cannot carry (below). |
 
 `resultDescription` on a sent command:
