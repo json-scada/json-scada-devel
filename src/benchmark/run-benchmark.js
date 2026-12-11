@@ -43,6 +43,7 @@ const DNP3_STATION_POINTS = 50000
 const PROTOCOLS = {
   iec104: { driver: 'IEC60870-5-104', dir: 'iec60870-5', client: 'iec104client', loadgen: 'iec104loadgen' },
   dnp3: { driver: 'DNP3', dir: 'dnp3-go', client: 'dnp3-client', loadgen: 'dnp3loadgen' },
+  opcua: { driver: 'OPC-UA', dir: 'OPC-UA-Client-Go', client: 'opcua-client', loadgen: 'opcualoadgen' },
 }
 const MODES = { changestream: 'change stream', queue: 'TTL source queue' }
 // --mongo-image shortcuts; IMAGE#inMemory selects Percona's in-memory engine
@@ -78,6 +79,7 @@ const defaults = {
   inmemoryGb: 8,
   iecPort: 2406,
   dnp3Port: 20000,
+  opcuaPort: 4842,
   controlPort: 2407,
   metricsPort: 8091,
   settleTimeout: 900,
@@ -114,13 +116,13 @@ function parseArgs(argv) {
   o.rates = list(o.rates).map(Number)
   o.protocols = [...new Set(list(o.protocols))]
   if (!o.protocols.length || o.protocols.some((p) => !Object.hasOwn(PROTOCOLS, p)))
-    usage(1, '--protocols must contain iec104, dnp3, or both')
+    usage(1, '--protocols must contain iec104, dnp3, or opcua')
   o.modes = list(o.modes)
   for (const m of o.modes)
     if (!Object.hasOwn(MODES, m)) usage(1, 'unknown mode ' + m + ' (changestream, queue)')
   if (!o.modes.length) usage(1, '--modes is empty')
-  if (o.protocols.includes('dnp3') && !o.modes.includes('changestream'))
-    usage(1, 'DNP3 requires changestream mode; queue mode is available for IEC104')
+  if (o.protocols.some((p) => p !== 'iec104') && !o.modes.includes('changestream'))
+    usage(1, 'DNP3 and OPC UA require changestream mode; queue mode is available for IEC104')
   if (!['go', 'node'].includes(o.processor))
     usage(1, '--processor must be go or node')
   if (!o.sizes.length || o.sizes.some((n) => !Number.isInteger(n) || n < 1 || n >= 1000000))
@@ -128,11 +130,17 @@ function parseArgs(argv) {
   if (!o.rates.length || o.rates.some((n) => !Number.isSafeInteger(n) || n < 1))
     usage(1, '--rates must be positive integers')
   if (o.digitalPct < 0 || o.digitalPct > 100) usage(1, '--digital-pct must be between 0 and 100')
+  const reserved = [o.controlPort, o.metricsPort, ...(o.mongoUrl ? [] : [o.mongoPort])]
+  if (o.protocols.includes('opcua')) {
+    if (!Number.isInteger(o.opcuaPort) || o.opcuaPort < 1 || o.opcuaPort > 65535)
+      usage(1, 'OPC UA server port must be in 1..65535')
+    if (reserved.includes(o.opcuaPort))
+      usage(1, 'OPC UA server port overlaps a benchmark service port')
+  }
   if (o.protocols.includes('dnp3')) {
     const lastPort = o.dnp3Port + Math.ceil(Math.max(...o.sizes) / DNP3_STATION_POINTS) - 1
     if (!Number.isInteger(o.dnp3Port) || o.dnp3Port < 1 || lastPort > 65535)
       usage(1, 'DNP3 outstation ports must be in 1..65535')
-    const reserved = [o.controlPort, o.metricsPort, ...(o.mongoUrl ? [] : [o.mongoPort])]
     if (reserved.some((port) => port >= o.dnp3Port && port <= lastPort))
       usage(1, 'DNP3 outstation ports overlap a benchmark service port')
   }
@@ -153,7 +161,7 @@ function usage(code, msg) {
   console.log(`usage: node run-benchmark.js [options]
 
   --sizes LIST          tag counts, one fresh database each   (${defaults.sizes})
-  --protocols LIST      iec104, dnp3                          (${defaults.protocols})
+  --protocols LIST      iec104, dnp3, opcua                   (${defaults.protocols})
   --modes LIST          changestream, queue (IEC104 only)                   (${defaults.modes})
   --rates LIST          values/s sent by the load generator   (${defaults.rates})
   --duration SEC        measured window per rate              (${defaults.duration})
@@ -180,6 +188,7 @@ function usage(code, msg) {
                         --mongo-url (default: not sampled)
   --iec-port PORT       load generator IEC 104 port           (${defaults.iecPort})
   --dnp3-port PORT      first DNP3 outstation port            (${defaults.dnp3Port})
+  --opcua-port PORT     OPC UA server port                    (${defaults.opcuaPort})
   --control-port PORT   load generator HTTP control port      (${defaults.controlPort})
   --metrics-port PORT   processor metrics port                (${defaults.metricsPort})
   --settle-timeout SEC  max wait for the processor to go idle (${defaults.settleTimeout})
@@ -244,10 +253,8 @@ async function build() {
   const bin = path.join(opts.workdir, 'bin')
   const targets = opts.protocols.flatMap((id) => {
     const { dir, client, loadgen } = PROTOCOLS[id]
-    return [
-      [dir, id === 'dnp3' ? './cmd/dnp3client' : './cmd/iec104client', client],
-      [dir, './cmd/' + loadgen, loadgen],
-    ]
+    const clientPackage = { iec104: './cmd/iec104client', dnp3: './cmd/dnp3client', opcua: '.' }[id]
+    return [[dir, clientPackage, client], [dir, './cmd/' + loadgen, loadgen]]
   })
   if (opts.processor === 'go')
     targets.push(['cs_data_processor-go', '.', 'cs_data_processor'])
@@ -392,18 +399,19 @@ async function mongoshQuiet(script, db) {
 function tagDoc(id, ioa, digital, station, protocol) {
   const { name: conn, number } = station
   const dnp3 = protocol === 'dnp3'
-  const group = dnp3 && !digital ? 30 : 1
+  const opcua = protocol === 'opcua'
+  const group = opcua ? '' : dnp3 && !digital ? 30 : 1
   const desc = digital ? 'Single Point' : 'Measured Float'
   const big = Number.MAX_VALUE
   return {
     _id: id, tag: `${conn};${group};${ioa}`, type: digital ? 'digital' : 'analog',
     origin: 'supervised', description: `${conn}~${desc}~${ioa}`,
-    ungroupedDescription: `${desc} ${ioa}`, group1: conn, group2: dnp3 ? `Group ${group}` : 'CA 1', group3: '',
+    ungroupedDescription: `${desc} ${ioa}`, group1: conn, group2: opcua ? 'Variables' : dnp3 ? `Group ${group}` : 'CA 1', group3: '',
     protocolSourceConnectionNumber: number, protocolSourceCommonAddress: group,
-    protocolSourceObjectAddress: ioa, protocolSourceASDU: dnp3 ? 0 : digital ? 1 : 13,
+    protocolSourceObjectAddress: ioa, protocolSourceASDU: opcua ? (digital ? 'boolean' : 'double') : dnp3 ? 0 : digital ? 1 : 13,
     protocolSourceCommandDuration: 0, protocolSourceCommandUseSBO: false,
-    protocolSourcePublishingInterval: 0, protocolSourceSamplingInterval: 0,
-    protocolSourceQueueSize: 0, protocolSourceDiscardOldest: false,
+    protocolSourcePublishingInterval: opcua ? 0.1 : 0, protocolSourceSamplingInterval: 0,
+    protocolSourceQueueSize: opcua ? 1 : 0, protocolSourceDiscardOldest: false,
     protocolSourceAccessLevel: 0, commandOfSupervised: 0, supervisedOfCommand: 0,
     kconv1: 1, kconv2: 0, alarmState: digital ? 2 : -1,
     stateTextFalse: digital ? 'FALSE' : '', stateTextTrue: digital ? 'TRUE' : '',
@@ -436,7 +444,7 @@ function stationLayout(size, protocol) {
     const binary = Math.round(end * digital / size) - Math.round(first * digital / size)
     return {
       number: CONN_NUMBER + i, name: i === 0 ? 'BENCH' : `BENCH-${i + 1}`,
-      port: protocol === 'dnp3' ? opts.dnp3Port + i : opts.iecPort,
+      port: protocol === 'dnp3' ? opts.dnp3Port + i : protocol === 'opcua' ? opts.opcuaPort : opts.iecPort,
       first, analog: end - first - binary, digital: binary,
     }
   })
@@ -449,19 +457,29 @@ async function seedTags(db, stations, protocol) {
     enabled: true, logLevel: 1, nodeNames: ['mainNode'], activeNodeName: 'mainNode',
     activeNodeKeepAliveTimeTag: new Date(), keepProtocolRunningWhileInactive: false,
   })
-  const protocolConfig = protocol === 'dnp3'
-    ? { giInterval: 0, enableUnsolicited: true, peerIdentification: false }
-    : {
-        giInterval: 86400, testCommandInterval: 0, timeSyncInterval: 0,
-        sizeOfCOT: 2, sizeOfCA: 2, sizeOfIOA: 3, k: 12, w: 8, t0: 10, t1: 15, t2: 10, t3: 20,
+  await db.collection('protocolConnections').insertMany(stations.map(({ number, name, port }) => {
+    const address = `127.0.0.1:${port}`
+    let protocolConfig
+    if (protocol === 'opcua') {
+      protocolConfig = {
+        endpointURLs: [`opc.tcp://${address}`], useSecurity: false, peerIdentification: false, giInterval: 0,
       }
-  await db.collection('protocolConnections').insertMany(stations.map(({ number, name, port }) => ({
-    protocolDriver, protocolDriverInstanceNumber: DRIVER_INSTANCE,
-    protocolConnectionNumber: number, name, description: 'benchmark load generator',
-    enabled: true, commandsEnabled: true, autoCreateTags: false, ipAddressLocalBind: '',
-    ipAddresses: [`127.0.0.1:${port}`], localLinkAddress: 1, remoteLinkAddress: 1,
-    ...protocolConfig, stats: null,
-  })))
+    } else {
+      protocolConfig = { ipAddresses: [address], localLinkAddress: 1, remoteLinkAddress: 1 }
+      Object.assign(protocolConfig, protocol === 'dnp3'
+        ? { giInterval: 0, enableUnsolicited: true, peerIdentification: false }
+        : {
+            giInterval: 86400, testCommandInterval: 0, timeSyncInterval: 0,
+            sizeOfCOT: 2, sizeOfCA: 2, sizeOfIOA: 3, k: 12, w: 8, t0: 10, t1: 15, t2: 10, t3: 20,
+          })
+    }
+    return {
+      protocolDriver, protocolDriverInstanceNumber: DRIVER_INSTANCE,
+      protocolConnectionNumber: number, name, description: 'benchmark load generator',
+      enabled: true, commandsEnabled: true, autoCreateTags: false, ipAddressLocalBind: '',
+      ...protocolConfig, stats: null,
+    }
+  }))
   const base = CONN_NUMBER * 1000000
   const batch = 5000
   for (const station of stations) {
@@ -470,7 +488,9 @@ async function seedTags(db, stations, protocol) {
       const docs = []
       for (let i = start; i < Math.min(start + batch, analog + digital); i++) {
         const isDigital = i >= analog
-        const address = protocol === 'dnp3' ? i - (isDigital ? analog : 0) : i + 1
+        // Match the generator's numeric node IDs for the OPC UA variables.
+        const address = protocol === 'opcua' ? `ns=1;i=${1000 + i}`
+          : protocol === 'dnp3' ? i - (isDigital ? analog : 0) : i + 1
         docs.push(tagDoc(base + first + i + 1, address, isDigital, station, protocol))
       }
       await db.collection('realtimeData').insertMany(docs, { ordered: false })
@@ -617,9 +637,15 @@ async function runMode(db, size, stations, protocol, mode, results, interrogatio
   const bin = path.join(opts.workdir, 'bin')
   const cfg = path.join(opts.workdir, 'json-scada.json')
   const tag = `${protocol}-${size}-${mode}`
-  const generatorArgs = protocol === 'dnp3'
-    ? ['-port', String(opts.dnp3Port), '-stations', stations.map((s) => `${s.analog}:${s.digital}`).join(',')]
-    : ['-listen', `127.0.0.1:${opts.iecPort}`, '-analog', String(analog), '-digital', String(digital)]
+  let generatorArgs
+  if (protocol === 'dnp3') {
+    generatorArgs = ['-port', String(opts.dnp3Port), '-stations', stations.map((s) => `${s.analog}:${s.digital}`).join(',')]
+  } else {
+    generatorArgs = protocol === 'opcua'
+      ? ['-port', String(opts.opcuaPort)]
+      : ['-listen', `127.0.0.1:${opts.iecPort}`]
+    generatorArgs.push('-analog', String(analog), '-digital', String(digital))
+  }
   const pGen = start(`loadgen-${tag}`, path.join(bin, generator), [
     '-control', `127.0.0.1:${opts.controlPort}`, ...generatorArgs,
   ])
@@ -648,9 +674,10 @@ async function runMode(db, size, stations, protocol, mode, results, interrogatio
   })
   const procs = [pDrv, pProc, pGen]
   try {
-    await waitFor('general interrogation', async () => (await loadgen('/stats')).giDone, 300)
+    const startup = protocol === 'opcua' ? 'initial subscriptions' : 'general interrogation'
+    await waitFor(startup, async () => (await loadgen('/stats')).giDone, 300)
     const giSec = await settle(opts.settleTimeout, size)
-    const gi = await checkFinal(db, stations, `${tag}-interrogation`, undefined, queue ? undefined : startedAt)
+    const gi = await checkFinal(db, stations, `${tag}-startup`, undefined, queue ? undefined : startedAt)
     if (gi.checked !== size) throw new Error(`load generator reported ${gi.checked} of ${size} expected points`)
     const giMetrics = await metrics()
     interrogations.push({
@@ -658,8 +685,8 @@ async function runMode(db, size, stations, protocol, mode, results, interrogatio
       settleSec: Math.round(giSec * 10) / 10, dropped: giMetrics.counters.droppedOnBackpressure,
     })
     console.log(
-      `  ${MODES[mode]}: interrogation of ${size} points processed ${giSec.toFixed(0)} s after it ended, ` +
-        `${gi.wrong} points without their interrogated value, ${giMetrics.counters.droppedOnBackpressure} dropped on backpressure`
+      `  ${MODES[mode]}: ${startup} for ${size} points processed ${giSec.toFixed(0)} s after setup, ` +
+        `${gi.wrong} points without their initial value, ${giMetrics.counters.droppedOnBackpressure} dropped on backpressure`
     )
     for (const rate of opts.rates) {
       for (const p of procs)
@@ -725,9 +752,9 @@ function report(results, interrogations, meta) {
     `- Window: ${meta.duration} s measured after ${meta.warmup} s at each rate; ${meta.digitalPct}% digital points`,
     `- Pass-through settings: ${meta.env.length ? meta.env.join(', ') : 'none'}`,
     '',
-    '## General interrogation',
+    '## Initial acquisition',
     '',
-    '| Server | Protocol | Tags | Mode | Processed s after it ended | Points without their interrogated value | Dropped |',
+    '| Server | Protocol | Tags | Mode | Settle s after startup | Points without their initial value | Dropped |',
     '|---|---|---:|---|---:|---|---:|',
     ...interrogations.map(
       (g) => `| ${g.server} | ${g.protocol} | ${g.size} | ${MODES[g.mode]} | ${g.settleSec} | ${g.wrong} of ${g.points} | ${g.dropped} |`
@@ -798,7 +825,7 @@ async function main() {
         const st = await db.command({ collStats: 'realtimeData' }).catch(() => null)
         if (st) console.log(`  realtimeData: ${st.count} documents, ${(st.size / 2 ** 20).toFixed(0)} MB`)
         for (const mode of opts.modes) {
-          if (protocol === 'dnp3' && mode === 'queue') continue
+          if (protocol !== 'iec104' && mode === 'queue') continue
           await runMode(db, size, stations, protocol, mode, results, interrogations)
         }
         if (server.kind === 'url' && !(opts.keep && last)) await db.dropDatabase()
