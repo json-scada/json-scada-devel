@@ -59,6 +59,14 @@ class FakeCam extends EventEmitter {
     this.options = options
     this.pendingConnects = []
     this.pendingSnapshotUris = [] // resolve with the URI to return
+    this.media = {
+      getStreamUri: this.getStreamUri.bind(this),
+      getSnapshotUri: this.getSnapshotUri.bind(this),
+    }
+    this.ptz = Object.fromEntries([
+      'relativeMove', 'absoluteMove', 'continuousMove', 'stop', 'gotoHomePosition',
+      'setHomePosition', 'gotoPreset', 'setPreset', 'removePreset', 'request',
+    ].map((method) => [method, async (arg) => ptzCalls.push([method, arg])]))
     cams.push(this)
   }
   connect() {
@@ -75,15 +83,9 @@ class FakeCam extends EventEmitter {
     return { uri: camBehavior.snapshotUri }
   }
 }
-for (const m of ['relativeMove', 'absoluteMove', 'continuousMove', 'stop', 'gotoHomePosition',
-  'setHomePosition', 'gotoPreset', 'setPreset', 'removePreset'])
-  FakeCam.prototype[m] = async function (arg) {
-    ptzCalls.push([m, arg])
-  }
-
 const redundancy = { active: true }
 fake('./stream-server', FakeStream)
-fake('onvif/promises', { Cam: FakeCam })
+fake('onvif', { Onvif: FakeCam })
 fake('./redundancy', { Start() {}, ProcessStateIsActive: () => redundancy.active })
 
 const Log = require('../simple-logger')
@@ -321,27 +323,46 @@ test('commands', async (t) => {
     const ack = await send(conn, { tag: '$$CAM001$$relativeMove$$x', value: 0.1 })
     assert.equal(ack.ack, true)
     assert.equal(ack.delivered, true)
-    assert.deepEqual(ptzCalls, [['relativeMove', { x: 0.1 }]])
+    assert.deepEqual(ptzCalls, [['relativeMove', {
+      profileToken: undefined, speed: undefined,
+      translation: { panTilt: { x: 0.1, y: 0, space: undefined }, zoom: { x: 0, space: undefined } },
+    }]])
   })
-  await t.test('JSON valueString objects are XML-escaped', async () => {
+  await t.test('JSON preset tokens are passed to the library without pre-escaping', async () => {
     const conn = await onvifConn()
     await send(conn, { tag: '$$CAM001$$gotoPreset', value: 0, valueString: '{"preset": "a<b&\\"c"}' })
-    assert.deepEqual(ptzCalls, [['gotoPreset', { preset: 'a&lt;b&amp;&quot;c' }]])
+    assert.deepEqual(ptzCalls, [['gotoPreset', {
+      profileToken: undefined, presetToken: 'a<b&"c',
+    }]])
   })
   await t.test('preset commands use the command value', async () => {
     const conn = await onvifConn()
     const cases = [
-      ['gotoPreset', 3, { preset: '3' }],
+      ['gotoPreset', 3, { profileToken: undefined, presetToken: '3' }],
       ['setPreset', 4, { presetName: '4' }],
       ['removePreset', 5, { presetToken: '5' }],
-      ['stop', 0, { panTilt: true, zoom: true }],
-      ['gotoHomePosition', 0, {}],
+      ['stop', 0, { profileToken: undefined, panTilt: true, zoom: true }],
+      ['gotoHomePosition', 0, { profileToken: undefined }],
     ]
     for (const [command, value, arg] of cases) {
       const ack = await send(conn, { tag: `$$CAM001$$${command}`, value, valueString: String(value) })
       assert.equal(ack.ack, true, command)
       assert.deepEqual(ptzCalls, [[command, arg]])
     }
+  })
+  await t.test('goto uses the ONVIF Speed element and keeps coordinate spaces', async () => {
+    const conn = await onvifConn()
+    const ack = await send(conn, {
+      tag: '$$CAM001$$gotoPreset',
+      value: 0,
+      valueString: JSON.stringify({ preset: '1', profileToken: 'P1', speed: { x: 0.2, y: 0.3, xyspace: 'space' } }),
+    })
+    assert.equal(ack.ack, true)
+    assert.deepEqual(ptzCalls, [['request', { GotoPreset: {
+      ProfileToken: 'P1',
+      PresetToken: '1',
+      Speed: { PanTilt: { $: { xmlns: 'http://www.onvif.org/ver10/schema', x: 0.2, y: 0.3, space: 'space' } }, Zoom: undefined },
+    } }]])
   })
   await t.test('expired commands are discarded with a negative ack', async () => {
     const conn = await onvifConn()
@@ -414,7 +435,7 @@ test('snapshot command fetches and saves the camera image', async () => {
 test('ONVIF endpoints use TLS for https:// URLs', async () => {
   const cases = [
     ['https://cam.local/onvif/device_service', true, 443],
-    ['https://cam.local:8443/onvif/device_service', true, '8443'],
+    ['https://cam.local:8443/onvif/device_service', true, 8443],
     ['http://cam.local/onvif/device_service', false, 80],
   ]
   for (const [url, useSecure, port] of cases) {

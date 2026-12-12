@@ -28,7 +28,7 @@
 const fs = require('fs')
 const path = require('path')
 const { MongoClient } = require('mongodb')
-const { Cam } = require('onvif/promises')
+const { Onvif } = require('onvif')
 const StreamServer = require('./stream-server')
 const AppDefs = require('./app-defs')
 const Log = require('./simple-logger')
@@ -38,8 +38,6 @@ const {
   fetchWithAuth,
   injectCredentials,
   maskUrl,
-  escapeXml,
-  escapeXmlDeep,
   parseLocalBind,
   parseFfmpegOptions,
 } = require('./camera-utils')
@@ -265,6 +263,36 @@ async function processCommand(cmd, cmdColl) {
   }
 }
 
+// Translate the command queue's flat axes and optional coordinate spaces.
+function ptzVector(options, fillMissingAxes = false) {
+  const { x, y, zoom, xyspace, zoomspace, onlySendPanTilt, onlySendZoom } = options
+  return {
+    ...(!onlySendZoom && (fillMissingAxes || (x != null && y != null)) && {
+      panTilt: { x: x || 0, y: y || 0, space: xyspace },
+    }),
+    ...(!onlySendPanTilt && (fillMissingAxes || zoom != null) && {
+      zoom: { x: zoom || 0, space: zoomspace },
+    }),
+  }
+}
+
+// ONVIF 1.1.1 emits a lowercase speed element for the two goto operations.
+// Use the service's SOAP builder when a speed is specified.
+async function gotoWithSpeed(cam, operation, { profileToken, speed }, presetToken) {
+  const { panTilt, zoom } = ptzVector(speed)
+  const xmlns = 'http://www.onvif.org/ver10/schema'
+  await cam.ptz.request({
+    [operation]: {
+      ProfileToken: profileToken || cam.activeMediaProfile.profileToken,
+      PresetToken: presetToken,
+      Speed: {
+        PanTilt: panTilt && { $: { xmlns, ...panTilt } },
+        Zoom: zoom && { $: { xmlns, ...zoom } },
+      },
+    },
+  })
+}
+
 // dispatch a PTZ/snapshot command to the camera
 async function execCameraCommand(conn, command, variable, cmd) {
   if (command === 'snapshot') {
@@ -292,15 +320,15 @@ async function execCameraCommand(conn, command, variable, cmd) {
     )
 
   const value = typeof cmd.value === 'object' ? parseFloat(cmd.value) : cmd.value
-  // when valueString carries a JSON object it is passed to the ONVIF call as-is
-  // (the onvif library does not escape values inserted in the SOAP XML)
+  // The ONVIF library escapes tokens and coordinate spaces when building XML.
   let objArg = null
   try {
     const parsed = JSON.parse(cmd.valueString)
     if (parsed !== null && typeof parsed === 'object' && !Array.isArray(parsed))
-      objArg = escapeXmlDeep(parsed)
+      objArg = parsed
   } catch (e) {}
-  const strValue = escapeXml(String(value))
+  const strValue = String(value)
+  const { ptz } = conn.cam
 
   switch (command) {
     case 'relativeMove':
@@ -314,26 +342,44 @@ async function execCameraCommand(conn, command, variable, cmd) {
             'Move command requires a x/y/zoom variable or a JSON object value'
           )
       }
-      await conn.cam[command](arg)
+      const { speed, timeout } = arg
+      const profileToken = arg.profileToken || undefined
+      const vector = ptzVector(arg, true)
+      if (command === 'continuousMove')
+        await ptz.continuousMove({ profileToken, velocity: vector, timeout })
+      else {
+        const axis = command === 'relativeMove' ? 'translation' : 'position'
+        await ptz[command]({ profileToken, [axis]: vector, speed: speed && ptzVector(speed) })
+      }
       return true
     }
     case 'stop':
-      await conn.cam.stop(objArg || { panTilt: true, zoom: true })
+      if (objArg?.panTilt != null || objArg?.zoom != null) {
+        await ptz.stop({ ...objArg, panTilt: objArg.panTilt ?? false, zoom: objArg.zoom ?? false })
+      } else {
+        await ptz.stop({ profileToken: objArg?.profileToken, panTilt: true, zoom: true })
+      }
       return true
     case 'gotoHomePosition':
-      await conn.cam.gotoHomePosition(objArg || {})
+      if (objArg?.speed) await gotoWithSpeed(conn.cam, 'GotoHomePosition', objArg)
+      else await ptz.gotoHomePosition({ profileToken: objArg?.profileToken || undefined })
       return true
     case 'setHomePosition':
-      await conn.cam.setHomePosition(objArg || {})
+      await ptz.setHomePosition(objArg || {})
       return true
-    case 'gotoPreset':
-      await conn.cam.gotoPreset(objArg || { preset: strValue })
+    case 'gotoPreset': {
+      const presetToken = objArg ? objArg.preset : strValue
+      if (objArg?.speed)
+        await gotoWithSpeed(conn.cam, 'GotoPreset', objArg, presetToken)
+      else
+        await ptz.gotoPreset({ profileToken: objArg?.profileToken || undefined, presetToken })
       return true
+    }
     case 'setPreset':
-      await conn.cam.setPreset(objArg || { presetName: strValue })
+      await ptz.setPreset(objArg || { presetName: strValue })
       return true
     case 'removePreset':
-      await conn.cam.removePreset(objArg || { presetToken: strValue })
+      await ptz.removePreset(objArg || { presetToken: strValue })
       return true
     default:
       throw new Error('Unknown command: ' + command)
@@ -445,18 +491,14 @@ async function startCamera(conn) {
 
     // ONVIF device service endpoint
     if (conn.cam === null) {
-      let camPath = url.pathname
-      if (camPath === '/') camPath = '' // let the onvif lib apply its default path
-      let port = url.protocol === 'https:' ? 443 : 80
-      port = url.port || port
-      conn.cam = new Cam({
-        path: camPath,
+      const useSecure = url.protocol === 'https:'
+      conn.cam = new Onvif({
+        path: url.pathname === '/' ? undefined : url.pathname,
         username: conn.username,
         password: conn.password,
         hostname: url.hostname,
-        port: port,
-        useSecure: url.protocol === 'https:',
-        autoconnect: false,
+        port: url.port ? Number(url.port) : useSecure ? 443 : 80,
+        useSecure,
         timeout: conn.timeoutMs || DEFAULT_TIMEOUT_MS,
       })
     }
@@ -474,7 +516,7 @@ async function startCamera(conn) {
       )
     })
 
-    const streamUri = (await conn.cam.getStreamUri({ protocol: 'RTSP' })).uri
+    const streamUri = (await conn.cam.media.getStreamUri({ protocol: 'RTSP' })).uri
     if (superseded()) return
     conn.input = injectCredentials(streamUri, conn)
     Log.log(`${conn.name} - Stream URI: ${maskUrl(conn.input)}`)
@@ -482,7 +524,7 @@ async function startCamera(conn) {
     // a superseded start must not replace the current snapshot URI
     let snapshotUri = null
     try {
-      snapshotUri = (await conn.cam.getSnapshotUri()).uri
+      snapshotUri = (await conn.cam.media.getSnapshotUri()).uri
     } catch (e) {
       if (superseded()) return
       Log.log(`${conn.name} - Snapshot service not available: ${e.message || e}`)

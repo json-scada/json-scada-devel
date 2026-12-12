@@ -93,7 +93,7 @@ To send commands to the camera, use command tags with the following naming conve
 
 Commands: relativeMove, absoluteMove, continuousMove, stop, setHomePosition, gotoHomePosition, setPreset, removePreset, gotoPreset, snapshot.
 
-For the move commands, the _Variable_ suffix can be `x`, `y` or `zoom`, and the command value is the amount to move. Alternatively, the command's _valueString_ can carry a JSON object that is passed directly to the ONVIF PTZ call (e.g. `{"x": 0.1, "y": -0.1, "zoom": 0.2}`), in which case the variable suffix is not needed.
+For the move commands, the _Variable_ suffix can be `x`, `y` or `zoom`, and the command value is the amount to move. To supply multiple axes, put a JSON object such as `{"x": 0.1, "y": -0.1, "zoom": 0.2}` in the command's _valueString_ and omit the suffix.
 
 Examples:
 
@@ -146,7 +146,7 @@ The provided nginx configuration templates ([conf-templates/nginx_http.conf](../
 
 ## Run
 
-Requires Node.js and `ffmpeg` (see `JS_ONVIF_FFMPEG_PATH` below).
+Requires Node.js 20.19.0 or newer and `ffmpeg` (see `JS_ONVIF_FFMPEG_PATH` below).
 
     cd src/camera-onvif
     npm install
@@ -161,7 +161,7 @@ The optional arguments default to instance `1`, log level `1` and
     npm install
     npm test
 
-The tests need no MongoDB or camera: the camera lifecycle is tested with fakes, and the stream server tests run a real ffmpeg on a synthetic test pattern (skipped when ffmpeg is not found). Node.js 20.4 or later is required to run the tests.
+The tests need no MongoDB or camera. The camera lifecycle uses fakes, and the stream server tests run ffmpeg on a synthetic test pattern when ffmpeg is available.
 
 ## Environment Variables
 

@@ -81,13 +81,6 @@ test('injectCredentials and maskUrl', async (t) => {
   })
 })
 
-test('escapeXml and escapeXmlDeep', () => {
-  assert.equal(U.escapeXml(`a<b>&'"`), 'a&lt;b&gt;&amp;&apos;&quot;')
-  assert.deepEqual(
-    U.escapeXmlDeep({ preset: 'x&y', n: 1, b: true, z: null, list: ['<', 2], o: { s: '"' } }),
-    { preset: 'x&amp;y', n: 1, b: true, z: null, list: ['&lt;', 2], o: { s: '&quot;' } })
-})
-
 test('parseAuthChallenges', () => {
   const c = U.parseAuthChallenges(
     'Digest realm="cam, one", qop="auth,auth-int", algorithm=SHA-256, nonce="n1", ' +

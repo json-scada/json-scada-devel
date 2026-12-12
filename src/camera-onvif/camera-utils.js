@@ -136,26 +136,6 @@ function maskUrl(uri) {
   }
 }
 
-// escape a value inserted in the SOAP XML built by the onvif library
-function escapeXml(s) {
-  return s.replace(
-    /[<>&'"]/g,
-    (c) =>
-      ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]
-  )
-}
-
-function escapeXmlDeep(v) {
-  if (typeof v === 'string') return escapeXml(v)
-  if (Array.isArray(v)) return v.map(escapeXmlDeep)
-  if (v !== null && typeof v === 'object') {
-    const r = {}
-    for (const k of Object.keys(v)) r[k] = escapeXmlDeep(v[k])
-    return r
-  }
-  return v
-}
-
 // WebSocket listen address from ipAddressLocalBind: "ip:port", "[ipv6]:port"
 // or "port"; a bare port or 0.0.0.0 listens on all interfaces
 function parseLocalBind(conn) {
@@ -254,8 +234,6 @@ module.exports = {
   parseAuthChallenges,
   injectCredentials,
   maskUrl,
-  escapeXml,
-  escapeXmlDeep,
   parseLocalBind,
   parseFfmpegOptions,
 }

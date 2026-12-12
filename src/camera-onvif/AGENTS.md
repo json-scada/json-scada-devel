@@ -10,12 +10,12 @@ Node.js protocol driver for ONVIF-compatible IP cameras and plain RTSP sources. 
 
 ## Local Contracts
 
-- **Language:** Node.js (>=18, uses global fetch)
+- **Language:** Node.js 20.19.0 or newer
 - **Main entry:** `index.js`
 - **Structure:**
   - `index.js` — main application logic (Mongo reconnect loop, camera lifecycle with retry and stall watchdog, command handling with acks, snapshot fetch with basic/digest auth)
   - `stream-server.js` — per-connection ffmpeg process + `ws` WebSocket server broadcasting MPEG1-TS to JSMpeg clients (replaces the unmaintained node-rtsp-stream)
-  - `camera-utils.js` — pure helpers: bind/ffmpeg option parsing, URL credentials, XML escaping, basic/digest HTTP auth
+  - `camera-utils.js` — helpers for bind and ffmpeg options, URL credentials and basic/digest HTTP auth
   - `test/` — `node --test` suites: helpers, camera lifecycle (fake stream/camera, mocked timers), redundancy (several nodes on an in-memory instance collection), stream server with real ffmpeg (skipped when ffmpeg is missing)
   - `redundancy.js` — active/standby redundancy control derived from the other Node drivers' module, with conditional ownership updates (it no longer matches the `n8n-client` copy)
   - `app-defs.js` — driver name (`ONVIF`), env prefix (`JS_ONVIF_`), version
@@ -41,14 +41,14 @@ Node.js protocol driver for ONVIF-compatible IP cameras and plain RTSP sources. 
 
 - Supports ONVIF Profile S cameras for PTZ control and media streaming; `rtsp://` endpoints are streaming-only (no PTZ/snapshots)
 - Streams via `stream-server.js`: ffmpeg transcodes RTSP to MPEG1-TS pushed over a WebSocket per connection (address from `ipAddressLocalBind`); nginx templates proxy `/camNNN` → `127.0.0.1:9NNN`
-- Values inserted into ONVIF SOAP calls must be XML-escaped (the onvif library does not escape them)
+- The ONVIF client serializes and escapes SOAP values. The driver maps flat command axes and coordinate spaces to the PTZ vector fields, with omitted move axes defaulting to zero
 - PTZ commands mapped from commandsQueue tags; acks written back (`delivered`/`ack`/`resultDescription`)
 - Supports multiple cameras simultaneously; only the redundancy-active node runs streams
 
 ## Verification
 
 - `npm install` — dependencies install cleanly
-- `npm test` — unit, lifecycle and stream server tests (Node.js >= 20.4 for mocked timers; ffmpeg on the PATH or `JS_ONVIF_FFMPEG_PATH` for the stream server tests); every reviewed defect (restart loop, superseded starts and snapshot URI, credential redaction, HTTPS, failover race, shutdown wait, snapshot ordering) has a regression test
+- `npm test` — unit, lifecycle and stream server tests (ffmpeg on the PATH or `JS_ONVIF_FFMPEG_PATH` for the stream server tests)
 - `node --check index.js` — syntax check
 - Test with an ONVIF-compatible camera on the network (or any RTSP URL for the streaming path)
 - Verify camera.html loads in browser and displays video
