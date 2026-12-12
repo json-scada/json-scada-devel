@@ -170,3 +170,62 @@ func TestLoopbackBRCBReservationAcrossReconnect(t *testing.T) {
 		t.Errorf("after a clean shutdown = %+v, want free", occ)
 	}
 }
+
+// A block skipped because another client held it is tried again later on
+// the same association (retryRCBs), and taken once the holder lets it go.
+func TestLoopbackSkippedRCBIsRetried(t *testing.T) {
+	addr, _ := startTestIED(t)
+	redundancy.ForceActive(true)
+	defer redundancy.ForceActive(false)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	other, err := client.Dial(ctx, addr, client.WithTimeout(5*time.Second))
+	if err != nil {
+		t.Fatalf("dial the other client: %v", err)
+	}
+	defer other.Close()
+	held, err := other.GetRCB(ctx, sampleBRCB)
+	if err != nil {
+		t.Fatalf("GetRCB: %v", err)
+	}
+	held.Buffered = true
+	sub, err := other.EnableReporting(ctx, held, func(*client.Report) {})
+	if err != nil {
+		t.Fatalf("the other client could not take the block: %v", err)
+	}
+
+	conn := newTestConnection(addr)
+	connectTest(t, conn)
+	conn.localIP = netip.MustParseAddr("192.0.2.1")
+	drainQueue()
+	defer drainQueue()
+	enableRCB(ctx, conn, sampleBRCB, true)
+	if len(conn.Subs) != 0 || !conn.retryRCBs[string(sampleBRCB)] {
+		t.Fatalf("held block: subscriptions = %d, retry = %v; want none and a retry", len(conn.Subs), conn.retryRCBs)
+	}
+
+	// Still held: the retry leaves it alone and keeps it pending.
+	retryRCBs(ctx, conn)
+	if len(conn.Subs) != 0 || !conn.retryRCBs[string(sampleBRCB)] {
+		t.Fatalf("still held: subscriptions = %d, retry = %v", len(conn.Subs), conn.retryRCBs)
+	}
+
+	// The other client stops cleanly (disable and release): the next
+	// retry takes the block.
+	if err := sub.Disable(ctx); err != nil {
+		t.Fatalf("the other client could not release the block: %v", err)
+	}
+	_ = other.Close()
+	time.Sleep(100 * time.Millisecond)
+	retryRCBs(ctx, conn)
+	if len(conn.Subs) != 1 {
+		t.Fatalf("after the release: subscriptions = %d, want the block taken", len(conn.Subs))
+	}
+	if len(conn.retryRCBs) != 0 {
+		t.Errorf("retry still pending after enabling: %v", conn.retryRCBs)
+	}
+	if n := len(conn.Brcb); n != 1 {
+		t.Errorf("Brcb lists the block %d times, want once", n)
+	}
+}

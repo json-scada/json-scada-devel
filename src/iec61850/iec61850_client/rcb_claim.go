@@ -38,6 +38,7 @@ type rcbOccupancy struct {
 	enabledKnown bool // RptEna could be read
 	enabled      bool // RptEna
 	reserved     bool // URCB Resv, or BRCB ResvTms != 0
+	hasResvTms   bool // a BRCB whose ResvTms could be read (Edition 2)
 	// owner is the Owner attribute (IEC 61850-8-1: the holder's IP
 	// address), nil when the IED has none or it is all zeros.
 	owner []byte
@@ -65,6 +66,7 @@ func readRCBOccupancy(ctx context.Context, cli *client.Client, domain, item stri
 	if len(vals) > 1 {
 		if _, isErr := vals[1].AccessError(); !isErr {
 			if buffered {
+				occ.hasResvTms = true
 				occ.reserved = vals[1].Int64() != 0
 			} else {
 				occ.reserved = vals[1].Bool()

@@ -135,6 +135,9 @@ type Iec61850Connection struct {
 	// localIP is this host's address towards the IED, compared with a
 	// report control block's Owner (rcb_claim.go).
 	localIP netip.Addr
+	// retryRCBs are the report blocks skipped on this association, to try
+	// again every rcbRetryInterval: reference -> buffered.
+	retryRCBs map[string]bool
 }
 
 // SetLastReportID records a buffered report's EntryID for resync.
