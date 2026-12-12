@@ -100,6 +100,21 @@ func enableRCB(ctx context.Context, conn *Iec61850Connection, ref model.ObjectRe
 
 	domain, item := rcbToMMS(ref)
 
+	// Leave alone a block another client holds: on an Edition 1 IED
+	// nothing stops this driver from taking it, and the other client would
+	// silently stop receiving reports (#430). Checked before the data set is
+	// claimed, so another instance over it can be tried instead.
+	_, resumed := conn.LastReportID(rpname)
+	claim := claimRCB(readRCBOccupancy(ctx, cli, domain, item, buffered), conn.localIP,
+		containsString(conn.Topics, rpname), buffered && resumed)
+	if !claim.use {
+		jslog.Log(jslog.LevelBasic, "%s %s: %s %s - not activated", conn.Name, kind, rpname, claim.reason)
+		return
+	}
+	if claim.mayDisable {
+		jslog.Log(jslog.LevelDetailed, "%s %s: %s may be reconfigured (%s)", conn.Name, kind, rpname, claim.reason)
+	}
+
 	// A report is matched to its subscription by RptID. When the IED leaves
 	// RptID empty it reports the RCB reference instead, so adopt that here;
 	// EnableReporting never writes RptID, this only fixes the matching.
@@ -189,11 +204,13 @@ func enableRCB(ctx context.Context, conn *Iec61850Connection, ref model.ObjectRe
 		return sub, err
 	}
 	sub, err := enable()
-	if err != nil {
-		// An RCB left enabled by a previous association refuses
-		// configuration writes; disable it and try once more. A block
-		// another client still holds refuses the disable too, and then a
-		// retry cannot succeed.
+	if err != nil && claim.mayDisable {
+		// A block this client left enabled in a previous association
+		// refuses configuration writes; disable it and try once more. Only
+		// a block claimRCB found to be this client's own is disabled: an
+		// Edition 1 IED lets any client do it. If the IED refuses the
+		// disable, another client holds the block and a retry cannot
+		// succeed.
 		if derr := disableRCB(ctx, cli, domain, item); derr != nil {
 			jslog.Log(jslog.LevelBasic, "%s %s: %s is held by another client (RptEna=false refused - %v)",
 				conn.Name, kind, rpname, derr)

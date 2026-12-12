@@ -26,6 +26,7 @@ MongoDB semantics, no native library dependency.
   - `discovery.go` — ACSI browse of devices, data sets and report control blocks, and the
     registration of browsed points when autoCreateTags is on
   - `reports.go` — report control block activation, RptID hygiene
+  - `rcb_claim.go` — who holds a report control block, and whether the driver may use or disable it
   - `report_handler.go` — report reception and value extraction (← `reportHandler`)
   - `mmsconv.go` — MMS value conversions (← the `MMSGet*` helpers)
   - `mongo_update.go` — acquired-value queue and bulk writer (← `MongoUpdate.cs`)
@@ -90,7 +91,15 @@ MongoDB semantics, no native library dependency.
   refuses (`entryIDRefused`, e.g. after an IED restart) is forgotten and the block is enabled
   without resync; retrying the same ID would never succeed.
 - An MMS write answers per item: check the item results of `MMS().Write`, not only the call error
-  (`disableRCB`). A block another client holds refuses even `RptEna=false`.
+  (`disableRCB`). An Edition 2 IED refuses `RptEna=false` from a client that does not hold the
+  block; an Edition 1 BRCB has no reservation and accepts it from anyone.
+- Never take a report block from another client (JSON-SCADA often runs beside an existing SCADA).
+  `enableRCB` reads `RptEna`, `Resv`/`ResvTms` and `Owner` first (`readRCBOccupancy`) and
+  `claimRCB` decides: an enabled or reserved block whose `Owner` is another address is skipped;
+  without `Owner` (Edition 1) it is used only with evidence it is this client's own — listed
+  explicitly in `topics`, or a saved `lastReportIds` EntryID. `disableRCB` runs only when
+  `claimRCB` allows it (`mayDisable`); `Owner` is compared with `routeLocalIP`, this host's
+  address towards the IED.
 - Stop the driver gracefully (SIGINT/SIGTERM, Ctrl+C/Ctrl+Break): it disables its report blocks on
   the way out. Each `connectionLoop` closes its own association (one disable budget per block) and
   `main` waits for them, up to `shutdownTimeout`; never close an association from `main` while its
@@ -106,7 +115,7 @@ MongoDB semantics, no native library dependency.
 
 - `go test ./...` — security events and identification against the loopback IED (`secevents_test.go`), conversions, value/quality extraction and composite objects
   (`review_fixes_test.go`), tag documents, connection documents decoded from BSON, report block
-  recovery (stale EntryID, block held by another client), and a loopback run against an
+  recovery (stale EntryID, block held by another client), report block ownership (`rcb_claim_test.go`), and a loopback run against an
   in-process IEC 61850 server from `testdata/simpleIO_direct_control.cid` (no MongoDB or device
   needed)
 - `go test -race ./...`

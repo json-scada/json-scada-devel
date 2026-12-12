@@ -118,6 +118,7 @@ func runConnection(ctx context.Context, conn *Iec61850Connection) error {
 		return fmt.Errorf("%s Connection error: %w", conn.Name, err)
 	}
 	conn.SetClient(cli)
+	conn.localIP = routeLocalIP(addr)
 
 	// MMS Identify is part of the peer identification: with it off the
 	// driver sends no identification request at all.

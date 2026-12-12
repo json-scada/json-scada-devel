@@ -19,6 +19,7 @@
 package main
 
 import (
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -131,6 +132,9 @@ type Iec61850Connection struct {
 	Urcb         []string
 	Datasets     []string
 	BrcbCount    int
+	// localIP is this host's address towards the IED, compared with a
+	// report control block's Owner (rcb_claim.go).
+	localIP netip.Addr
 }
 
 // SetLastReportID records a buffered report's EntryID for resync.
