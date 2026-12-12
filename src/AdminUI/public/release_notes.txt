@@ -165,11 +165,17 @@ Other changes:
 * Modbus and SunSpec clients cap dial timeouts at 10 minutes. Updated dependencies include the Modbus library, DNP3 0.9.1, OPC UA client library 0.9.4 with an updated security-events fork, and SVG-Edit 7.5.0.
 * CIM-EMS rebuilds study cycles when the active model or bindings change, routes rerun requests to ready connections on the active node, and improves cache resync, result publication and failover during long-running studies.
 * MCP disables admin and CIM-EMS tools when it cannot read saved service settings, blocks collection queries that refer to credential fields and reports the ID of a queued command even if auditing or delivery confirmation fails. Project ZIP exports cover configuration and displays. CIM-EMS data, soft-PLC projects, history and sequence-of-events records require separate backups.
-* IEC 61850 client: on Edition 2 IEDs buffered report blocks stay reserved for the host after a lost connection. The class0ScanInterval parameter (report integrity period) now accepts 0 to 3600 seconds. 0 keeps the IED's own period; 300 is used if omitted. Installations not upgraded by a platform installer must update the protocolConnections validator (see mongo_seed/b_create-db.js). Library go-iec61850 updated to 0.9.1.
+* IEC 61850 client: on Edition 2 IEDs buffered report blocks stay reserved for the host after a lost connection. The class0ScanInterval parameter (report integrity period) now accepts 0 to 3600 seconds. 0 keeps the IED's own period; 300 is used if omitted. Installations not upgraded by a platform installer must update the protocolConnections validator (see mongo_seed/b_create-db.js).
+* Both IEC 61850 drivers use go-iec61850 0.9.2. The client can enable a buffered report block if the IED rejects the reservation-time (ResvTms) write with a type mismatch.
 * IEC 60870-5 drivers: command confirmations are matched to the command actually sent, select-before-operate executes must match the selected type and value, and servers refuse causes of transmission other than activation or deactivation. Library go-iecp5 updated to 0.5.1.
 * DNP3 drivers: commands of a connection are sent one at a time in queued order, command change stream resume points survive idle periods and MongoDB outages, a standby node writes no measurements, malformed command addresses are rejected, and auto-created tags no longer reuse an address between static and event groups.
 * ICCP drivers: TASE.2 library updated to 0.5.4.
 * AdminUI: quick navigation (Ctrl/Cmd+K), shared appearance controls, a new dashboard with previous sign-in time, latest alarms and searchable, pinnable displays, and improved responsive layout and session handling.
+* In the AdminUI, clicking outside the point information or command dialog closes the topmost dialog without a click animation. Escape still follows the Display Viewer's close order.
+* On narrow screens, the Display Viewer moves toolbar controls into a More menu as space runs out.
+* The ONVIF camera driver uses an updated ONVIF library for camera connections, stream and snapshot URLs, and pan, tilt and zoom commands. The driver requires Node.js 20.19.0 or later.
+* Updated JavaScript dependencies across the AdminUI and Node.js services. The OPC UA server now uses node-opcua 2.194.0 and updated MongoDB and PostgreSQL clients.
+* Updated Go dependencies across drivers and services, including the MongoDB driver to 2.11.0, the IEC 61131-3 Nautilus runtime to 0.23.2, and the Modbus and SunSpec serial dependency to go-serial 0.7.0.
 * New read-only 3D view of the KOR1 substation with live SCADA values in Custom Developments. It requires a browser with WebGL 2.
 
 -------------------------------------------------------------------
