@@ -36,6 +36,9 @@ import (
 	"github.com/dscsystems/go-iec61850/model"
 )
 
+// topicsAll in a connection's topics activates every report control block.
+const topicsAll = "*"
+
 // rcbState is what the report callback needs to know about the control
 // block that produced a report.
 type rcbState struct {
@@ -79,8 +82,16 @@ func enableRCB(ctx context.Context, conn *Iec61850Connection, ref model.ObjectRe
 	rpname := string(ref)
 	jslog.Log(jslog.LevelBasic, "%s %s: %s", conn.Name, kind, rpname)
 
-	if len(conn.Topics) > 0 && !containsString(conn.Topics, rpname) {
-		jslog.Log(jslog.LevelBasic, "%s Report will not be activated! not in topics list.", conn.Name)
+	// Only the blocks listed in topics are activated, or every block with
+	// "*". Empty topics means no reports (polling only): enabling every
+	// block of an IED by default would compete with an existing SCADA or
+	// gateway for its blocks (#431).
+	if !containsString(conn.Topics, topicsAll) && !containsString(conn.Topics, rpname) {
+		if len(conn.Topics) == 0 {
+			jslog.Log(jslog.LevelBasic, "%s Report will not be activated! topics is empty (use \"*\" to activate all blocks).", conn.Name)
+		} else {
+			jslog.Log(jslog.LevelBasic, "%s Report will not be activated! not in topics list.", conn.Name)
+		}
 		return
 	}
 	if buffered {

@@ -93,6 +93,8 @@ MongoDB semantics, no native library dependency.
 - An MMS write answers per item: check the item results of `MMS().Write`, not only the call error
   (`disableRCB`). An Edition 2 IED refuses `RptEna=false` from a client that does not hold the
   block; an Edition 1 BRCB has no reservation and accepts it from anyone.
+- `topics` selects the report blocks: listed references, or every block with `"*"` (`topicsAll`).
+  Empty `topics` activates none (polling only); never fall back to enabling every block.
 - Never take a report block from another client (JSON-SCADA often runs beside an existing SCADA).
   `enableRCB` reads `RptEna`, `Resv`/`ResvTms` and `Owner` first (`readRCBOccupancy`) and
   `claimRCB` decides: an enabled or reserved block whose `Owner` is another address is skipped;
@@ -115,7 +117,7 @@ MongoDB semantics, no native library dependency.
 
 - `go test ./...` — security events and identification against the loopback IED (`secevents_test.go`), conversions, value/quality extraction and composite objects
   (`review_fixes_test.go`), tag documents, connection documents decoded from BSON, report block
-  recovery (stale EntryID, block held by another client), report block ownership (`rcb_claim_test.go`), and a loopback run against an
+  recovery (stale EntryID, block held by another client), report block ownership (`rcb_claim_test.go`), `topics` selection, and a loopback run against an
   in-process IEC 61850 server from `testdata/simpleIO_direct_control.cid` (no MongoDB or device
   needed)
 - `go test -race ./...`

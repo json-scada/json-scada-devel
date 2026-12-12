@@ -71,7 +71,7 @@ Parameters for communication with IEC61850 servers.
 - _**enabled**_ [Boolean] - Controls the enabling of the connection. Use false here to disable the connection. **Mandatory parameter**.
 - _**commandsEnabled**_ [Boolean] - Allows to disable commands (messages in control direction) for a connection. Use false here to disable commands. **Mandatory parameter**.
 - _**ipAddresses**_ [Array of Strings] - Array of server IP addresses (or hostnames) and TCP ports (only the first server is currently supported). **Mandatory parameter**.
-- _**topics**_ [Array of Strings] - Array of report names to be activated (will activate all if none was specified). \*Mandatory parameter\*\*.
+- _**topics**_ [Array of Strings] - Report control blocks to activate, by reference (e.g. `"LD/LLN0.BR.brcb01"`). Use `["*"]` to activate every block the IED offers (one per data set, buffered first). Empty means no reports: every point is polled every _giInterval_. Activating every block is risky beside another SCADA or gateway that uses the IED's blocks, so list the blocks reserved for JSON-SCADA where possible. **Mandatory parameter**.
 - _**autoCreateTags**_ [Boolean] - When true the driver will auto create tags for every data point found in activated reports in the server. When false, only preconfigured tags will be updated. **Mandatory parameter**.
 - _**giInterval**_ [Double] - Scan interval in seconds for data not in reports. **Mandatory parameter**.
 - _**class0ScanInterval**_ [Double] - Integrity period (IntgPd) in seconds written to the report control blocks, 0 to 3600 (the `protocolConnections` validator rejects other values for IEC61850). 0 keeps the IED's own integrity period; if omitted, 300 is used. **Mandatory parameter**.
