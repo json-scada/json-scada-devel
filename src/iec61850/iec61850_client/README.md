@@ -74,7 +74,7 @@ Parameters for communication with IEC61850 servers.
 - _**topics**_ [Array of Strings] - Array of report names to be activated (will activate all if none was specified). \*Mandatory parameter\*\*.
 - _**autoCreateTags**_ [Boolean] - When true the driver will auto create tags for every data point found in activated reports in the server. When false, only preconfigured tags will be updated. **Mandatory parameter**.
 - _**giInterval**_ [Double] - Scan interval in seconds for data not in reports. **Mandatory parameter**.
-- _**class0ScanInterval**_ [Double] - Integrity interval in seconds for data in reports. **Mandatory parameter**.
+- _**class0ScanInterval**_ [Double] - Integrity period (IntgPd) in seconds written to the report control blocks, 0 to 3600 (the `protocolConnections` validator rejects other values for IEC61850). 0 keeps the IED's own integrity period; if omitted, 300 is used. **Mandatory parameter**.
 - _**useSecurity**_ [Boolean] - Use (true) or not (false) secure encrypted connection. **Mandatory parameter**.
 - _**localCertFilePath**_ [String], _**privateKeyFilePath**_ [String] - Client certificate and its private key (PEM or DER), presented to the IED when _useSecurity_ is true. **Optional parameter**.
 - _**password**_ [String] - MMS authentication password sent to the server in the association request (not a private key passphrase). **Optional parameter**.
