@@ -50,7 +50,7 @@ To provide an easy to use, fully-featured, scalable, and portable SCADA/EMS/IIoT
 
 ## Running Via Docker
 
-    sudo docker run -p 80:80 -p 9000:9000 -p 4840:4840 -p 2404:2404 -p 20000:20000 -d --name=json_scada ricardolo/json-scada:latest
+    sudo docker run -p 80:80 -p 9000:9000 -p 4840:4840 -p 2404:2404 -p 20000:20000 -p 6001:6001 -d --name=json_scada ricardolo/json-scada:latest
 
 Open http://127.0.0.1 on a browser (user="admin" and password="jsonscada"). See details here: [Docker Image](docs/docker_image.md). Other installation options and instructions are available in the [Installation Guide](docs/install.md).
 

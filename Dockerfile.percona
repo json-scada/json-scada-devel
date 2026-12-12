@@ -539,6 +539,8 @@ EXPOSE 4840
 EXPOSE 2404
 # DNP3 Server
 EXPOSE 20000
+# MCP server for AI assistants
+EXPOSE 6001
 
 # ==============================================================================
 # VOLUMES
