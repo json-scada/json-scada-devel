@@ -38,7 +38,7 @@ const (
 	CopyrightMessage   = "{json:scada} IEC61850 Client Driver (Go) - Copyright 2020-2026 Ricardo Olsen"
 	ProtocolDriverName = "IEC61850"
 	DriverVersion      = "0.3.2"
-	LibraryVersion     = "v0.9.1"
+	LibraryVersion     = "v0.9.2"
 )
 
 // Queue and key-allocation limits, same values as the C# driver.

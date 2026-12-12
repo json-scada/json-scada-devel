@@ -22,8 +22,8 @@ over the same go-modbus transports.
 - **Library:** go-modbus (MIT) uses the `github.com/otfabric/go-modbus` module path and a
   `go.mod` replacement pinned to the `github.com/riclolsen/go-modbus` fork for its security
   events API. Keep the upstream requirement aligned with the version merged into the fork
-  and record both pins in `go.mod`. `mbnet` uses the version of `github.com/otfabric/go-serial`
-  required by go-modbus. Before bumping, read the library's `RELEASE.md` and diff the APIs
+  and record both pins in `go.mod`. Go resolves one `github.com/otfabric/go-serial` version
+  for both `mbnet` and go-modbus. Before bumping either library, read its `RELEASE.md` and diff the APIs
   this module uses. Modbus and SunSpec client response timeouts above `modbus.MaxTimeout`
   are rejected. Cap the derived dial timeout at that limit.
 - **SunSpec library:** go-sunspec (MIT) from the fork, untagged: the module path stays
