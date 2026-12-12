@@ -43,6 +43,10 @@ To provide an easy to use, fully-featured, scalable, and portable SCADA/EMS/IIoT
 
 ![screenshots](https://github.com/riclolsen/json-scada/raw/master/docs/screenshots/anim-screenshots.gif '{json:scada} Screenshots')
 
+## Demo Video
+
+[![{json:scada} demo video](https://img.youtube.com/vi/9bEVr504mMA/hqdefault.jpg)](https://www.youtube.com/watch?v=9bEVr504mMA)
+
 ## Running Via Docker
 
     sudo docker run -p 80:80 -p 9000:9000 -p 4840:4840 -p 2404:2404 -p 20000:20000 -d --name=json_scada ricardolo/json-scada:latest
