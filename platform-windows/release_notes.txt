@@ -140,6 +140,15 @@ Inkscape+SAGE:
 
 Notes for version 0.75:
 
+!!! BREAKING CHANGE - IEC 61850 CLIENT CONNECTION CONFIGURATION !!!
+
+* An empty "topics" list no longer activates all report control blocks: it now activates NONE, and every point is only polled each giInterval. Before or right after upgrading, edit each IEC61850 connection that has empty topics:
+  - preferably, list the report control blocks reserved for JSON-SCADA, e.g. ["LD/LLN0.BR.brcb01"];
+  - or use ["*"] to activate every block, as before (this competes with any other SCADA or gateway using the IED).
+* Report control blocks held by another client are no longer taken over: they are skipped (their points are polled) and retried every 60 seconds. On Edition 1 IEDs, which do not report a block owner, an already enabled block is taken over only if it is listed explicitly in topics ("*" is not enough) or the driver has a saved entry ID for it.
+
+Other changes:
+
 * PLC Programs now has its own page in the AdminUI sidebar. Users with the iec61131Deploy role right can edit, save, deploy and roll back projects without administrator access. The Windows installer and the Docker demo deploy the IEC 61131-3 level control example during initial setup.
 * IEC 61131-3 deployments now guard against concurrent saves so the PLC runs the version that passed validation. MCP callers must pass the version returned by the deployment dry run when confirming deployment.
 * The soft PLC refreshes steady outputs to keep their tags valid, validates more project bindings and retained-state initial values, and reports a negative acknowledgment if a setpoint command was written but no scan confirmed it. Disabling a running connection stops its PLC.
@@ -156,6 +165,12 @@ Notes for version 0.75:
 * Modbus and SunSpec clients cap dial timeouts at 10 minutes. Updated dependencies include the Modbus library, DNP3 0.9.1, OPC UA client library 0.9.4 with an updated security-events fork, and SVG-Edit 7.5.0.
 * CIM-EMS rebuilds study cycles when the active model or bindings change, routes rerun requests to ready connections on the active node, and improves cache resync, result publication and failover during long-running studies.
 * MCP disables admin and CIM-EMS tools when it cannot read saved service settings, blocks collection queries that refer to credential fields and reports the ID of a queued command even if auditing or delivery confirmation fails. Project ZIP exports cover configuration and displays. CIM-EMS data, soft-PLC projects, history and sequence-of-events records require separate backups.
+* IEC 61850 client: on Edition 2 IEDs buffered report blocks stay reserved for the host after a lost connection. The class0ScanInterval parameter (report integrity period) now accepts 0 to 3600 seconds. 0 keeps the IED's own period; 300 is used if omitted. Installations not upgraded by a platform installer must update the protocolConnections validator (see mongo_seed/b_create-db.js). Library go-iec61850 updated to 0.9.1.
+* IEC 60870-5 drivers: command confirmations are matched to the command actually sent, select-before-operate executes must match the selected type and value, and servers refuse causes of transmission other than activation or deactivation. Library go-iecp5 updated to 0.5.1.
+* DNP3 drivers: commands of a connection are sent one at a time in queued order, command change stream resume points survive idle periods and MongoDB outages, a standby node writes no measurements, malformed command addresses are rejected, and auto-created tags no longer reuse an address between static and event groups.
+* ICCP drivers: TASE.2 library updated to 0.5.4.
+* AdminUI: quick navigation (Ctrl/Cmd+K), shared appearance controls, a new dashboard with previous sign-in time, latest alarms and searchable, pinnable displays, and improved responsive layout and session handling.
+* New read-only 3D view of the KOR1 substation with live SCADA values in Custom Developments. It requires a browser with WebGL 2.
 
 To quickly run the system after installed, open the JSON-SCADA desktop folder and:
 
