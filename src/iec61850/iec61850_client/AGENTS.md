@@ -102,6 +102,10 @@ MongoDB semantics, no native library dependency.
   explicitly in `topics`, or a saved `lastReportIds` EntryID. `disableRCB` runs only when
   `claimRCB` allows it (`mayDisable`); `Owner` is compared with `routeLocalIP`, this host's
   address towards the IED.
+- go-iec61850 (v0.9.0+) reserves a buffered block with `ResvTms` (`client.DefaultResvTms`, 60 s,
+  when the IED reads 0) and releases it in `ReportSubscription.Disable`. After an abrupt drop the
+  block reads reserved with this host as `Owner`, which `claimRCB` accepts on the next association;
+  another host (e.g. the other redundant node) skips it until the reservation expires.
 - Stop the driver gracefully (SIGINT/SIGTERM, Ctrl+C/Ctrl+Break): it disables its report blocks on
   the way out. Each `connectionLoop` closes its own association (one disable budget per block) and
   `main` waits for them, up to `shutdownTimeout`; never close an association from `main` while its
@@ -117,7 +121,7 @@ MongoDB semantics, no native library dependency.
 
 - `go test ./...` — security events and identification against the loopback IED (`secevents_test.go`), conversions, value/quality extraction and composite objects
   (`review_fixes_test.go`), tag documents, connection documents decoded from BSON, report block
-  recovery (stale EntryID, block held by another client), report block ownership (`rcb_claim_test.go`), `topics` selection, and a loopback run against an
+  recovery (stale EntryID, block held by another client), report block ownership and the `ResvTms` reservation across a reconnect (`rcb_claim_test.go`), `topics` selection, and a loopback run against an
   in-process IEC 61850 server from `testdata/simpleIO_direct_control.cid` (no MongoDB or device
   needed)
 - `go test -race ./...`

@@ -95,3 +95,78 @@ func TestLoopbackRCBOfAnotherHostIsLeftAlone(t *testing.T) {
 		t.Error("the other client's block was disabled")
 	}
 }
+
+// With go-iec61850 v0.9.0 a buffered block is reserved with ResvTms (#432).
+// After an association is lost, the IED keeps the block for this host:
+// it reads reserved, with this host as Owner, and the driver takes it back
+// on the next association. A clean shutdown releases the reservation.
+func TestLoopbackBRCBReservationAcrossReconnect(t *testing.T) {
+	addr, _ := startTestIED(t)
+	redundancy.ForceActive(true)
+	defer redundancy.ForceActive(false)
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	domain, item := rcbToMMS(sampleBRCB)
+	us := netip.MustParseAddr("127.0.0.1")
+
+	first := newTestConnection(addr)
+	connectTest(t, first)
+	first.localIP = us
+	drainQueue()
+	defer drainQueue()
+	enableRCB(ctx, first, sampleBRCB, true)
+	if len(first.Subs) != 1 {
+		t.Fatalf("first association: subscriptions = %d, want 1", len(first.Subs))
+	}
+	occ := readRCBOccupancy(ctx, first.Client(), domain, item, true)
+	if !occ.enabled || !occ.reserved {
+		t.Fatalf("enabled block = %+v, want enabled and reserved (ResvTms written)", occ)
+	}
+
+	// The association drops without disabling anything.
+	_ = first.Client().MMS().Abort()
+	first.TakeSubscriptions()
+	first.SetClient(nil)
+
+	probe := newTestConnection(addr)
+	connectTest(t, probe)
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		occ = readRCBOccupancy(ctx, probe.Client(), domain, item, true)
+		if !occ.enabled || time.Now().After(deadline) {
+			break
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	if occ.enabled || !occ.reserved {
+		t.Fatalf("after the drop = %+v, want disabled and still reserved", occ)
+	}
+	if owner, ok := ownerAddr(occ.owner); !ok || owner != us {
+		t.Fatalf("Owner after the drop = %x, want this host", occ.owner)
+	}
+
+	// Another node of a redundant pair does not take it.
+	other := newTestConnection(addr)
+	connectTest(t, other)
+	other.localIP = netip.MustParseAddr("192.0.2.1")
+	enableRCB(ctx, other, sampleBRCB, true)
+	if len(other.Subs) != 0 {
+		t.Errorf("another host: subscriptions = %d, want none on a block reserved for this host", len(other.Subs))
+	}
+
+	// This host gets it back on its next association.
+	second := newTestConnection(addr)
+	connectTest(t, second)
+	second.localIP = us
+	enableRCB(ctx, second, sampleBRCB, true)
+	if len(second.Subs) != 1 {
+		t.Fatalf("reconnect: subscriptions = %d, want the reserved block back", len(second.Subs))
+	}
+
+	// A clean shutdown disables the block and gives the reservation up.
+	closeConnection(second)
+	occ = readRCBOccupancy(ctx, probe.Client(), domain, item, true)
+	if occ.enabled || occ.reserved || occ.owner != nil {
+		t.Errorf("after a clean shutdown = %+v, want free", occ)
+	}
+}
