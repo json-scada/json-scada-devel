@@ -578,6 +578,9 @@ SetRegView 64
   File /a /r /x node_modules "..\src\custom-developments\basic_bargraph\*.*"
   SetOutPath $INSTDIR\src\custom-developments\advanced_dashboard
   File /a /r /x node_modules "..\src\custom-developments\advanced_dashboard\*.*"
+  SetOutPath $INSTDIR\src\custom-developments\substation-3d-kor1
+  File /a /r /x node_modules "..\src\custom-developments\substation-3d-kor1\*.*"
+
   SetOutPath $INSTDIR\src\custom-developments\transformer_with_command
   File /a /r /x node_modules "..\src\custom-developments\transformer_with_command\*.*"
 
