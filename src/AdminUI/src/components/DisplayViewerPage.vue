@@ -557,6 +557,9 @@ onUnmounted(() => {
 .tm-bar {
   display: flex;
   align-items: center;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  white-space: nowrap;
   background-color: var(--tm-bg, #2e7d32);
   color: #fff;
   height: 40px;
@@ -627,5 +630,15 @@ onUnmounted(() => {
 }
 .display-datetime.tm-clock {
   color: #ffb74d;
+}
+@media (max-width: 720px) {
+  /* Reserve the first row for the fixed alarm box when present. */
+  .display-bar.bar-alarmbox {
+    margin-top: 48px;
+    padding-right: 8px !important;
+  }
+  .display-datetime:not(.dt-no-alarmbox) {
+    display: none;
+  }
 }
 </style>
