@@ -166,27 +166,70 @@ Maintain definition, revision and change-request services in `src/server_realtim
 
 ## G. Run the alarm engine in shadow
 
-If F selects the dedicated service, use the proposed `src/alarm-management-go` module. Separate the pure state transition function, clock and deadline scheduler, input adapters, MongoDB persistence and output publishers. If F selects embedded evaluation, run the same timestamped fixtures in both processors. Keep shadow output isolated in either design.
+The independent `src/alarm-management-go` executable reads only a dedicated non-voting secondary and commits to a separately named evidence replica set. It is opt-in, with no installer changes. Both legacy processors retain full authority. One evidence store owns one frozen manifest of up to 64 supervised bindings. The pilot requires positive numeric point generations and immutable approved revisions.
 
-- [ ] **G1** Implement the selected topology with stable condition IDs, per-point sequencing, versioned bindings, event deduplication and a persisted leadership epoch. Reject stale leader writes.
-- [ ] **G2** Implement analog and digital qualification, hysteresis, delays, quality changes, escalation, independent acknowledgement obligations, momentary events and restart recovery. Use a deterministic clock for boundary tests.
-- [ ] **G3** Persist condition state, immutable decisions, occurrence identity and pending delivery together. Recover incomplete publication idempotently. Expose input and projection lag, pending deadlines and evidence gaps.
-- [ ] **G4** Isolate shadow collections and disable live audio, point writes, operator mutations and notifications. Compare decisions against the original trace and the approved policy. Classify differences as intentional, legacy discrepancy, missing input or defect.
+- [x] **G1** Implement the selected topology with stable condition IDs, per-point sequencing, versioned bindings, event deduplication and a persisted leadership epoch. Reject stale leader writes.
+- [x] **G2** Implement analog and digital qualification, hysteresis, delays, quality changes, escalation, independent acknowledgement obligations, momentary events and restart recovery. Use a deterministic clock for boundary tests.
+- [x] **G3** Persist condition state, immutable decisions, occurrence identity and pending delivery together. Recover incomplete publication idempotently. Expose input and projection lag, pending deadlines and evidence gaps.
+- [x] **G4** Isolate shadow collections and disable live audio, point writes, operator mutations and notifications. Compare decisions against the original trace and the approved policy. Classify differences as intentional, legacy discrepancy, missing input or defect.
 
 **Exit evidence** — QA can replay the same trace after interruption with identical logical results. Every discrepancy has a named disposition. Shadow can be stopped without changing live alarm ownership.
+
+**Verification** — Run `go test ./...` and `go vet ./...` in the engine module, then `npm run alarm-shadow` in `src/benchmark`. The deterministic tests compare replay at every input boundary. The integration trace interrupts the shadow process, checks a second leader, restores pending projection work and rejects a partial source update. The legacy contact creates 16 occurrences. Six valid ON demands match the approved shadow rule. Eight OFF transitions and two invalid ON inputs intentionally create no new shadow demand.
+
+**Performance constraint** — Keep the engine off the processor host and keep the evidence store on independent storage. Review `phase-g-results.json` before expanding coverage. Compare the same processor with the reader stopped and running on the intended topology. A local functional pass does not qualify a site for live ownership.
+
+**Local results** — Two trials with 100 ms pacing showed Go end-to-end p99 increases of 20.68% and 26.69%. The engine now spaces small batches by up to one second. Five new alternating pairs per processor handled all 160,000 measured inputs without errors or drops. The test offered 2,000 updates/s across 100 points with one contact enrolled.
+
+| Processor | Median processed/s off → on | Median end-to-end p99 ms off → on |
+|---|---:|---:|
+| Go | 1,992 → 1,987 | 121.344 → 136.192 |
+| Node.js | 2,000 → 1,994 | 140.288 → 134.144 |
+
+The latest comparison passed the proposed 2% throughput and 20% latency screens. Go p99 still rose 12.24% on shared hardware. The comparison does not demonstrate zero impact, maximum throughput, or performance for larger enrollments. Keep deployments disabled until independent hosts and storage meet site latency and capacity requirements. The experiment keeps the non-voting secondary present in both legs and excludes the cost of adding it.
 
 ## H. Integrate managed operation in a test environment
 
 Integrate `src/server_realtime_auth/index.js`, `graphql-server.js`, both processors, `src/alarm_beep` and AdminUI through an explicit point-ownership contract. Leave existing issue APIs independent. Make alarm actions separately testable from issue actions.
 
-- [ ] **H1** Route managed actions through a common authorization and sequencing service behind the existing realtime and GraphQL interfaces. Cover MCP and custom clients. Reject malformed occurrence IDs, stale versions and expired bulk snapshots. Prevent newly arrived alarms from being included in an earlier bulk request.
-- [ ] **H2** Add managed status, response guidance, priority and position counts to the live viewer. Test the dashboard, Tabular Viewer, point dialogs and SVG alarm box. Preserve existing history and station scoping. Keep issue submission optional.
+- [x] **H1** Route managed actions through a common authorization and sequencing service behind the existing realtime and GraphQL interfaces. Cover MCP and custom clients. Reject malformed occurrence IDs, stale versions and expired bulk snapshots. Prevent newly arrived alarms from being included in an earlier bulk request.
+- [x] **H2** Add managed status, response guidance, priority and position counts to the live viewer. Test the dashboard, Tabular Viewer, point dialogs and SVG alarm box. Preserve existing history and station scoping. Keep issue submission optional.
 - [ ] **H3** Coordinate legacy and managed audio at the position level. Exercise reserved point −1, physical speakers and browser playback. Verify that silencing one generation cannot mute later arrivals or another desk.
 - [ ] **H4** Implement bounded shelving, approved mode-based suppression and tracked out-of-service work as independent reasons. Test overlap, expiry during outage, uncertain mode input, manual restoration, functional testing and shift handover.
 - [ ] **H5** Protect managed configuration across tag editing, Excel, imports, CLI, GraphQL, MCP and automatic point creation. Report drift and require approved activation. Verify that issue closure never releases a revision.
 - [ ] **H6** Exercise ownership transfer in an isolated replica set. Fence stale writers and drain queued updates. Preserve unacknowledged and returned occurrences, timers, shelves and actions that cross the transfer boundary.
 
 **Exit evidence** — The integrated system passes the state table in section 6 of the main plan and the independent workflow scenarios in the walkthrough. Stop integration on any duplicate writer, hidden demand or cross-station effect. Restore the isolated baseline and replay the failure before resuming.
+
+### H1 test boundary
+
+The authenticated HTTP and GraphQL routes and opt-in MCP tool exercise a private acknowledgement ledger only. The fixture binds point generation, station and ownership epoch. Prepare freezes up to 100 exact occurrence versions for 30 seconds. Confirmation rechecks the login, current rights, row versions and owner, then commits point sequences, acknowledgements and one receipt together. A repeated confirmation returns that receipt. The lab cannot write live alarms, processor state, audio or issue records.
+
+Run `npm run build` in `src/mcp-json-scada-db`, then `MANAGED_MCP=1 node --test alarm-regression.js` in `src/server_realtime_auth`. The isolated replica test covers competing confirmations, changed permissions, an expired snapshot, a changed owner, a stale row and a new demand after preparation. The separate legacy tests cover the viewer’s combined ACK and silence and station restrictions for reused point keys.
+
+Keep managed operation disabled. H3–H6 remain open, including audio, suppression, configuration protection and writer transfer. No installed processor, deployment configuration or database migration enables this experiment.
+
+### H2 viewer boundary
+
+The **Managed alarms · Test** panel appears only in realtime Alarms Viewer mode when the server reports `managedAlarmTest`. Opening or refreshing it makes one `overview` request. Counts per position and priority are computed before the 100-row limit in the same snapshot. The panel adds no polling, so processor load is unchanged while it is closed and limited to one bounded read of the private test collection per user action.
+
+Run `npm run build` in `src/AdminUI`, then `MANAGED_UI=1 node --test --test-name-pattern='managed viewer' alarm-regression.js` in `src/server_realtime_auth`. The browser test covers station scoping, the count total beyond visible rows, F8 being inactive while the panel is open, a new arrival excluded from an earlier selection, a dropped acknowledgement response recovered as one receipt, and a reader without `ackAlarms` who gets no controls and a server `403`. It then visits the dashboard, Tabular Viewer, point dialog and SVG alarm box, and asserts they make no managed requests. The Phase A viewer regression (`ALARM_REGRESSION=1 node tools/benchmark-alarms.mjs` in `src/AdminUI`) asserts zero managed requests while the capability is absent.
+
+### H1 processor measurements
+
+Run `ALARM_MANAGED_BENCH=1 node --test --test-name-pattern='managed processor isolation' alarm-regression.js` from `src/server_realtime_auth`. Both legs keep shadow capture running. The loaded leg adds authenticated actions against a separate test replica set on the same computer. Five alternating pairs per processor offer 2,000 updates/s across 100 tags with one contact enrolled. The test records the rate before drain and verifies final values, counters, drops and errors after drain. See the benchmark README for the topology and limits.
+
+- `phase-h-initial-results.json` covers four-second windows and 250 ms polling. All windows met the throughput floor. Node.js median receive p99 rose 23.60%, over the 20% screen. The loaded legs acknowledged 512 occurrences.
+- `phase-h-batched-results.json` covers four-second windows with one-second batches and a sequence watermark. Node.js median receive p99 rose 50.93%. One Go baseline window measured 1,938 updates/s and one loaded Node.js window measured 1,950 updates/s, below the 1,960 floor. The loaded legs acknowledged 464 occurrences.
+
+The eight-second comparison in `phase-h-results.json` kept the one-second batches and the same offered rate. All 320,000 inputs drained with correct final values, no drops and no processor errors. The loaded legs acknowledged 865 occurrences. All windows met the throughput floor. Values below are medians across five windows per condition, without actions → with actions.
+
+| Processor | Processed/s | End-to-end p99 (ms) | Receive p99 (ms) |
+|---|---:|---:|---:|
+| Go | 1,999 → 1,994 | 129.536 → 130.560 | 85.504 → 77.312 |
+| Node.js | 1,993 → 2,000 | 148.480 → 142.336 | 120.320 → 162.816 |
+
+Node.js receive p99 rose 35.32%, failing the latency screen for the third comparison. The test does not isolate the cause within shared CPU, storage, replication or scheduling. Do not enable this workload on a processor host. Run the same comparison on independent compute and storage with the actual site enrollment and peak load before approving any deployment. No test here establishes zero impact or saturation capacity.
 
 ## I. Implement reporting and audit exports
 

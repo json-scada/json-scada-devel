@@ -23,6 +23,10 @@ The [authenticated server guide](../server_realtime_auth/README.md#asynchronous-
 4. The investigator records a baseline, findings, verification criteria and work type. The reviewer approves an external work reference or returns the case with the next action. Work is carried out separately.
 5. Record the result, functional test, baseline end, completed observation interval and review date. The baseline uses the same duration as the observation interval. Inspect both timelines and document continuity, delivery and impairment checks before verifying. A return keeps the reason in history. Administrative closure records a disposition without claiming improvement.
 
+## Managed alarms laboratory
+
+When the server reports the `managedAlarmTest` capability, realtime Alarms Viewer shows **Managed alarms · Test**. It opens a manual snapshot of station-scoped counts by position and priority, with each occurrence's response guidance. Acknowledgement requires reviewing an exact selection before confirming it within 30 seconds. After a lost response, confirm again to fetch the stored receipt. The panel does not affect the legacy grid, history, audio, Tabular Viewer, point dialogs or SVG alarm boxes. See the [laboratory contract](../server_realtime_auth/README.md#managed-acknowledgement-laboratory).
+
 ## Engineering register
 
 The [register service](../server_realtime_auth/README.md#alarm-definition-register) is opt-in. Open **Engineering → Alarm register**, enter an exact station and preview changes. Each condition shows the legacy setting, differences and diagnostics. Import individual candidates with a reason. A missing or ambiguous source binding requires investigation before use.

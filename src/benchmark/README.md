@@ -146,3 +146,25 @@ Run `npm run alarm-capture` here with npm dependencies installed in this directo
 - Recovery drains 2,048 already committed samples in batches of 128. Logical storage excludes indexes, oplog, journal and replication. The hourly extrapolation assumes 1,000 retained samples/s. Batch commit percentiles cover the durable transaction. Live p95 measures from source write acknowledgement to capture commit on a warm cursor for 32 individual inputs. These are local feasibility measurements. They do not measure viewer or API response times.
 
 The reader supports only this fixture's fixed generation and inversion. Never use it to enroll points or publish live alarms.
+
+## Phase G processor isolation check
+
+Use `npm run alarm-shadow` here with the same prerequisites as the capture experiment and Docker host networking. It builds a fresh Go processor and shadow executable, runs the Node.js processor from source and creates three private loopback MongoDB 8 containers. The source primary and non-voting secondary stay up for both legs. A separate replica set holds synthetic evidence. All containers share this development host, so disk and CPU contention remain measurable. The comparison excludes the cost of adding a replica member.
+
+Each processor runs the Phase F contact trace with a shadow restart after input 8. The oracle checks each original source timestamp, corresponding legacy value, invalid quality, expected alarm state and the approved revision. The shadow rule raises six valid ON demands. Legacy generates sixteen rows including OFF and invalid updates. Expected differences are intentional. A missing input, unexpected shadow decision or legacy discrepancy fails the check. The harness restores the journal with one occurrence present and the delivery counter rewound, verifies exact projection recovery, supersedes the running leader and verifies stale writer rejection. A partial source mutation at the end must halt capture without advancing the accepted sample count.
+
+For each processor, five pairs alternate which leg runs first. Each leg warms up for one second, resets metrics and sends 80 bursts of 100 updates spaced 50 ms apart. One inverted contact is enrolled and 99 analog points generate unrelated traffic. Synthetic process instances disable communication-status tags in both legs to keep their periodic writes out of the counts. Source batches use acknowledged writes without waiting for a journal flush. The shadow ledger uses majority transactions.
+
+`work/capture-*/results.json` records each run, median comparisons and dispositions. Rates use the processor count at the end of the offered window. Final handled counts include drain. End-to-end p50 and p99 use processor source-to-realtime-write histograms in milliseconds. Receive p99 covers source-to-processor arrival. Every leg must handle all 8,000 updates with correct final values, zero backpressure drops and zero errors. The local regression checks require at least 1,980 offered and 1,960 processed updates/s in each window. Investigate a median throughput decrease above 2% or latency increase above 20%. These proposed screening thresholds do not establish production equivalence or maximum throughput. Repeat with the intended site enrollment and traffic before considering deployment.
+
+## Phase H acknowledgement load
+
+Install the Phase G prerequisites and the realtime server dependencies. From `src/server_realtime_auth` run the following command alone.
+
+```sh
+ALARM_MANAGED_BENCH=1 node --test --test-name-pattern='managed processor isolation' alarm-regression.js
+```
+
+Both legs run the Phase G reader. A fourth disposable MongoDB container and an authenticated test server stay available throughout. The loaded leg samples up to 20 recent completed shadow occurrences newer than the previous sample once per second. It copies those rows to a private ledger, lists them, prepares a selection and confirms it. This sampling generates load only. It cannot be used for reliable delivery or live migration. The benchmark checks the receipt count and records `managedAcks` per loaded window. No writes go from the acknowledgement service to the source or evidence store.
+
+Each Phase H leg uses 160 bursts over eight seconds, or 16,000 updates, to reduce the share of a window occupied by a pending processor batch. Use the Phase G thresholds and metrics above. The same host still shares CPU and storage across containers. This comparison isolates incremental action traffic at the specified cadence and enrollment. It excludes reader startup, live ownership, viewer refresh traffic and hardware audio.

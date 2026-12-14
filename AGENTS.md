@@ -98,6 +98,7 @@ All protocol drivers, web UI, data processors, and tools. Contains its own child
 - [src/mongowr/](src/mongowr/AGENTS.md) — 1-way replication: MongoDB writer (Node.js)
 - [src/mongofw/](src/mongofw/AGENTS.md) — 1-way replication: MongoDB forwarder (Node.js)
 - [src/cs_custom_processor/](src/cs_custom_processor/AGENTS.md) — Custom processor (TypeScript)
+- `src/alarm-management-go/` — opt-in shadow alarm evaluation on a dedicated MongoDB secondary and separate evidence replica set
 - [src/cs_data_processor/](src/cs_data_processor/AGENTS.md) — Data processor (Node.js)
 - [src/cs_data_processor-go/](src/cs_data_processor-go/AGENTS.md) — Data processor (Go, drop-in alternative)
 - [src/process_pg_sql/](src/process_pg_sql/AGENTS.md) — PostgreSQL loader of the SQL files queued in `sql/` (Node.js)

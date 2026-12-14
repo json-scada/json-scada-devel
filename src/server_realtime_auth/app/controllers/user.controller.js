@@ -1,4 +1,6 @@
 const path = require('path')
+const managed = require('../services/managed-alarms')
+const { mongoose } = require('../models')
 const { capabilities, sessionKey } = require('./alarm-issues.controller')
 
 exports.login = (req, res) => {
@@ -17,7 +19,12 @@ exports.userBoard = (req, res) => {
   res.status(200).send({
     ok: true,
     rights,
-    capabilities: capabilities(),
+    capabilities: {
+      ...capabilities(),
+      ...(managed.enabled && mongoose.connection.db?.databaseName === 'alarm_test'
+        ? { managedAlarmTest: true }
+        : {}),
+    },
     issueSession: sessionKey(req),
   })
 }

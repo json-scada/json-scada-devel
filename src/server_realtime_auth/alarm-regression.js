@@ -164,7 +164,8 @@ async function start(
   uri,
   issues = false,
   readOnly = false,
-  cwd = __dirname
+  cwd = __dirname,
+  managed = false
 ) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'alarm-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -185,6 +186,7 @@ async function start(
     env: {
       PATH: process.env.PATH,
       JS_CONFIG_FILE: config,
+      ...(managed ? { NODE_ENV: 'test', JS_ALARM_MANAGED_TEST: 'true' } : {}),
       JS_IP_BIND: host,
       JS_HTTP_PORT: String(port),
       JS_ALARM_ISSUE_REPORTING: String(issues),
@@ -243,6 +245,8 @@ async function login(base, username) {
   }
   await post('/Invoke/auth/signin', { username, password })
   return {
+    managed: (op, body = {}, error) =>
+      post('/Invoke/auth/managedAlarms/' + op, body, error),
     register: async (op, body, error) =>
       (await post('/Invoke/auth/alarmRegister/' + op, body, error)).result,
     issue: async (op, body, error) =>
@@ -400,6 +404,30 @@ test('legacy alarm contracts on an isolated replica set', async (t) => {
     }
   )
 
+  await t.test(
+    'invalid occurrence never falls back to a broader acknowledgement',
+    async () => {
+      for (const id of [
+        'broken',
+        'abc/1/2',
+        { id: 1 },
+        new ObjectId().toString(),
+      ]) {
+        assert.equal(await north.ack(id), StatusCode.BadNodeIdInvalid)
+      }
+      assert.equal(
+        await north.ack(reference70821, Acknowledge.AckAllAlarms),
+        StatusCode.BadNodeIdInvalid
+      )
+      assert.equal((await point()).value, 1)
+      assert.equal(await alarms.countDocuments({ pointKey: 1, ack: 0 }), 2)
+      const schema = await north.graphql(
+        '{ __type(name: "ManagedTarget") { name } }'
+      )
+      assert.equal(schema.__type, null)
+    }
+  )
+
   await t.test('read-only personas cannot acknowledge', async () => {
     for (const name of ['reporter', 'reviewer']) {
       const user = await login(base, name)
@@ -414,7 +442,13 @@ test('legacy alarm contracts on an isolated replica set', async (t) => {
   await t.test(
     'one occurrence preserves other demands, point ack resets the event',
     async () => {
-      assert.equal(await north.ack(reference70821), StatusCode.GoodNoData)
+      assert.equal(
+        await north.ack(
+          reference70821,
+          Acknowledge.AckOneAlarm | Acknowledge.SilenceBeep
+        ),
+        StatusCode.GoodNoData
+      )
       const row = await alarms.findOne({ _id: reference70821 })
       assert.equal(row.ackUser, 'north')
       assert(row.timeTagAck instanceof Date)
@@ -453,6 +487,26 @@ test('legacy alarm contracts on an isolated replica set', async (t) => {
       assert.equal((await point()).value, 0)
       assert.equal((await point()).alarmed, false)
       assert.equal(await alarms.countDocuments({ group1: 'S02', ack: 0 }), 1)
+    }
+  )
+  await t.test(
+    'point reuse never acknowledges a different station',
+    async () => {
+      const other = await alarms.findOne({ group1: 'S02', ack: 0 })
+      const old = new ObjectId()
+      await alarms.insertOne({ ...other, _id: old, pointKey: 1 })
+      try {
+        assert.equal(await north.ack(old), StatusCode.BadNodeIdInvalid)
+        assert.equal(await north.ack(), StatusCode.GoodNoData)
+        assert.equal((await alarms.findOne({ _id: old })).ack, 0)
+        const result = await north.graphql(
+          'mutation { ackAlarms(action: ACK_ONE_ALARM, tagOrId: "OIL") { ok } }'
+        )
+        assert.equal(result.ackAlarms.ok, true)
+        assert.equal((await alarms.findOne({ _id: old })).ack, 0)
+      } finally {
+        await alarms.deleteOne({ _id: old })
+      }
     }
   )
   if (process.env.ALARM_BASELINE === '1')
@@ -1597,3 +1651,463 @@ test('station register imports, reviews and stages without runtime writes', asyn
   await step(author, 'save', 11, { content }, 'ACTION_NOT_ALLOWED')
   assert.deepEqual(await live(), before)
 })
+
+// A copy of Phase G's private occurrence shape with a separate ownership
+// manifest. Nothing here designates a live point for transfer.
+function managedRow(n, point = 41) {
+  const group1 = point === 42 ? 'S02' : 'N01'
+  const id = '0000000000000000000000' + point
+  const occurrence = id + '/1/' + n
+  return {
+    _id: occurrence,
+    epoch: 7,
+    version: 1,
+    group1,
+    tag: 'TEST-' + point,
+    position: group1 + '-desk',
+    response: 'Inspect the test contact.',
+    active: n % 2 === 0,
+    acknowledged: false,
+    raised: {
+      point,
+      generation: 1,
+      qualifier: n,
+      sequence: n,
+      at: Date.now(),
+      occurrence,
+      rule: { id, revision: 3, priority: 1, policy: 2 },
+    },
+  }
+}
+async function managedSeed(db) {
+  await db.collection('managedAlarmOwners').insertMany(
+    [41, 42, 43].map((_id) => ({
+      _id,
+      group1: _id === 42 ? 'S02' : 'N01',
+      generation: 1,
+      epoch: 7,
+      sequence: 0,
+      mode: 'managed',
+    }))
+  )
+  await db
+    .collection('managedAlarmOccurrences')
+    .insertMany([
+      managedRow(1),
+      managedRow(2),
+      managedRow(3, 42),
+      managedRow(4, 43),
+    ])
+}
+const target = (r) => ({ id: r._id, version: r.version, epoch: r.epoch })
+test('managed acknowledgement laboratory', async (t) => {
+  const { db, uri } = await replica(t)
+  await seed(db)
+  await managedSeed(db)
+  const base = await start(t, uri, false, false, __dirname, true)
+  const north = await login(base, 'north')
+  const all = await login(base, 'all')
+  const observer = await login(base, 'reporter')
+  const rows = db.collection('managedAlarmOccurrences')
+  const owners = db.collection('managedAlarmOwners')
+  const snapshots = db.collection('managedAlarmSnapshots')
+  const audit = db.collection('managedAlarmActions')
+  const live = () =>
+    Promise.all(
+      [
+        'realtimeData',
+        'alarmsData',
+        'soeData',
+        'commandsQueue',
+        'alarmIssues',
+      ].map((n) => db.collection(n).find().sort({ _id: 1 }).toArray())
+    )
+  const before = await live()
+  const one = target(managedRow(1)),
+    two = target(managedRow(2)),
+    south = target(managedRow(3, 42)),
+    four = target(managedRow(4, 43))
+  const freeze = async (...targets) => ({
+    snapshot: (await north.managed('prepare', { targets })).snapshot,
+  })
+  // A limited page must not hide the total, mix stations, or count
+  // returned and acknowledged rows as an outstanding demand.
+  const extra = Array.from({length:103},(_,i) => {
+    const row = managedRow(100+i)
+    row.raised.rule.priority = 2
+    row.position = 'Second desk'
+    row.acknowledged = i < 2
+    return row
+  })
+  await rows.insertMany(extra)
+  const overview = await observer.managed('overview')
+  assert.equal(overview.items.length,100)
+  assert.equal(overview.limited,true)
+  assert.equal(overview.items[0].priority,1)
+  assert.deepEqual(overview.summary,[
+    {position:'N01-desk',priority:1,active:2,returned:1,acknowledged:0},
+    {position:'Second desk',priority:2,active:51,returned:50,acknowledged:1}
+  ])
+  assert.ok(overview.items.every(row=>row.group1==='N01'))
+  await rows.deleteMany({position:'Second desk'})
+  const list = await north.managed('list')
+  assert.equal(list.items.length, 3)
+  assert.ok(list.items.every((r) => r.group1 === 'N01' && r.response))
+  const gql = await north.graphql(
+    '{managedAlarms{items{id group1 version epoch response priority position} limited}}'
+  )
+  assert.deepEqual(
+    gql.managedAlarms.items.map((r) => r.id),
+    list.items.map((r) => r.id)
+  )
+  await observer.managed('prepare', { targets: [one] }, 'FORBIDDEN')
+  await north.managed(
+    'prepare',
+    { targets: [one, south] },
+    'UNAVAILABLE_TARGET'
+  )
+  for (const bad of [
+    null,
+    '',
+    one.id + 'x',
+    one.id + '/1',
+    one.id.replace('/1/', '/0/'),
+    { id: 1 },
+  ]) {
+    await north.managed(
+      'prepare',
+      { targets: [{ ...one, id: bad }] },
+      'INVALID_INPUT'
+    )
+  }
+  await north.managed('prepare', { targets: [one, one] }, 'INVALID_INPUT')
+  await north.managed('prepare', { targets: [] }, 'INVALID_INPUT')
+  await north.managed(
+    'prepare',
+    {
+      targets: Array.from({ length: 101 }, (_, i) => target(managedRow(i + 1))),
+    },
+    'INVALID_INPUT'
+  )
+  await north.managed('ack', { snapshot: one.id }, 'INVALID_INPUT')
+  await north.managed('prepare', { targets: [{ ...one, version: 2 }] }, 'STALE')
+  const expiring = await freeze(one)
+  await snapshots.updateOne(
+    { _id: expiring.snapshot },
+    { $set: { expiresAt: new Date(Date.now() - 100) } }
+  )
+  await north.managed('ack', expiring, 'EXPIRED')
+  const transfer = await freeze(one, four)
+  await owners.updateOne({ _id: 43 }, { $inc: { epoch: 1 } })
+  await north.managed('ack', transfer, 'STALE_OWNER')
+  assert.equal((await owners.findOne({ _id: 41 })).sequence, 0)
+  assert.equal((await rows.findOne({ _id: one.id })).acknowledged, false)
+  const stale = await freeze(one, two)
+  await rows.updateOne({ _id: two.id }, { $inc: { version: 1 } })
+  await north.managed('ack', stale, 'STALE')
+  two.version++
+  const frozen = await freeze(one, two)
+  await north.managed('ack', { ...frozen, targets: [four] }, 'INVALID_INPUT')
+  await all.managed('ack', frozen, 'UNKNOWN_SNAPSHOT')
+  const nextLogin = await login(base, 'north')
+  await nextLogin.managed('ack', frozen, 'UNKNOWN_SNAPSHOT')
+  await rows.insertOne(managedRow(5))
+  const replies = await Promise.all([
+    north.managed('ack', frozen),
+    north
+      .graphql(
+        'mutation { ackManagedAlarms(snapshot:"' +
+          frozen.snapshot +
+          '"){ count snapshot at }}'
+      )
+      .then((r) => r.ackManagedAlarms),
+  ])
+  assert.deepEqual(replies[0], replies[1])
+  assert.equal(replies[0].count, 2)
+  assert.equal(await audit.countDocuments(), 1)
+  assert.equal((await owners.findOne({ _id: 41 })).sequence, 1)
+  assert.equal((await rows.findOne({ _id: one.id })).active, false)
+  assert.equal((await rows.findOne({ _id: two.id })).active, true)
+  assert.equal(
+    (await rows.findOne({ _id: managedRow(5)._id })).acknowledged,
+    false
+  )
+  assert.equal((await rows.findOne({ _id: south.id })).acknowledged, false)
+  const prepared = await north.graphql(
+    'mutation {prepareManagedAck(targets:[{id:"' +
+      managedRow(5)._id +
+      '",epoch:7,version:1}]){snapshot count expiresAt}}'
+  )
+  const last = { snapshot: prepared.prepareManagedAck.snapshot }
+  await db
+    .collection('roles')
+    .updateOne({ name: 'north' }, { $set: { ackAlarms: false } })
+  await north.managed('ack', last, 'FORBIDDEN')
+  await db
+    .collection('roles')
+    .updateOne(
+      { name: 'north' },
+      { $set: { ackAlarms: true, group1List: ['S02'] } }
+    )
+  await north.managed('ack', last, 'UNAVAILABLE_TARGET')
+  await north.managed('ack', frozen, 'FORBIDDEN')
+  if (process.env.MANAGED_MCP === '1') {
+    const { registerManagedAlarmTools } =
+      await import('../mcp-json-scada-db/dist/tools/operator.js')
+    const { AdminApiClient } =
+      await import('../mcp-json-scada-db/dist/jsonscada/admin-api.js')
+    const { isConfidentialCollection } =
+      await import('../mcp-json-scada-db/dist/tools/util.js')
+    for (const coll of [rows, owners, snapshots, audit])
+      assert.ok(isConfidentialCollection(coll.collectionName))
+    const saved = process.env
+    let api, invoke
+    try {
+      process.env = {
+        ...saved,
+        JS_MCPJSDB_ADMIN_URL: base,
+        JS_MCPJSDB_ADMIN_USERNAME: 'all',
+        JS_MCPJSDB_ADMIN_PASSWORD: password,
+      }
+      api = new AdminApiClient()
+    } finally {
+      process.env = saved
+    }
+    registerManagedAlarmTools(
+      {
+        registerTool(name, definition, fn) {
+          assert.equal(name, 'managed_alarm_test')
+          invoke = (args) => fn(definition.inputSchema.parse(args))
+        },
+      },
+      api
+    )
+    const call = async (args) => {
+      const result = await invoke(args)
+      assert.ok(!result.isError, result.content[0].text)
+      return JSON.parse(result.content[0].text)
+    }
+    assert.ok((await invoke({ action: 'ack', targets: [south] })).isError)
+    assert.ok(
+      (await call({ action: 'list' })).items.some((r) => r.id === south.id)
+    )
+    const { snapshot } = await call({ action: 'prepare', targets: [south] })
+    const result = await call({ action: 'ack', snapshot })
+    assert.equal(result.count, 1)
+    assert.deepEqual(await call({ action: 'ack', snapshot }), result)
+    assert.equal(await audit.countDocuments(), 2)
+  }
+  assert.deepEqual(await live(), before)
+})
+
+if (process.env.ALARM_MANAGED_BENCH === '1')
+  test('managed processor isolation benchmark', async (t) => {
+    const { db, uri } = await replica(t)
+    await seed(db)
+    const base = await start(t, uri, false, false, __dirname, true)
+    const actor = await login(base, 'all')
+    const rows = db.collection('managedAlarmOccurrences')
+    const owners = db.collection('managedAlarmOwners')
+    const { run } = require('../benchmark/alarm-shadow')
+    let watermark
+    await run(async (store, lang, pair, durationMs) => {
+      // Import only completed private projections from the real Phase G
+      // engine. Sequences restart in a fresh store for each implementation.
+      if (pair === 0) {
+        watermark = 0
+        await rows.deleteMany({})
+        await owners.replaceOne(
+          { _id: 1 },
+          {
+            _id: 1,
+            mode: 'managed',
+            generation: 1,
+            group1: 'LAB',
+            epoch: 1,
+            sequence: 0,
+          },
+          { upsert: true }
+        )
+      }
+      const since = performance.now()
+      let count = 0
+      do {
+        const completed = await store
+          .collection('occurrences')
+          .find({ active: false, 'raised.sequence': { $gt: watermark } })
+          .sort({ 'raised.sequence': -1 })
+          .limit(20)
+          .toArray()
+        if (completed.length) {
+          await rows.bulkWrite(
+            completed.map((r) => ({
+              updateOne: {
+                filter: { _id: r._id },
+                upsert: true,
+                update: {
+                  $setOnInsert: {
+                    ...r,
+                    tag: 'CONTACT',
+                    group1: 'LAB',
+                    position: 'LAB-1',
+                    response: 'Inspect contact',
+                    epoch: 1,
+                    version: 1,
+                  },
+                },
+              },
+            }))
+          )
+          watermark = completed[0].raised.sequence
+          const { items } = await actor.managed('list')
+          const targets = items
+            .filter((r) => !r.acknowledged)
+            .map(({ id, version, epoch }) => ({ id, version, epoch }))
+          if (targets.length) {
+            const { snapshot } = await actor.managed('prepare', { targets })
+            const receipt = await actor.managed('ack', { snapshot })
+            assert.equal(receipt.count, targets.length)
+            count += receipt.count
+          }
+        }
+        await delay(1000)
+      } while (performance.now() - since < durationMs - 250)
+      assert.ok(count > 0, lang + ' did not exercise the managed action path')
+      return count
+    })
+  })
+
+if (process.env.MANAGED_UI === '1')
+  test('managed viewer has an isolated manual snapshot and legacy displays stay live', async (t) => {
+    const { chromium } = require('playwright-core')
+    const { db, uri } = await replica(t)
+    await seed(db)
+    await managedSeed(db)
+    await db.collection('realtimeData').updateOne({_id:1},{$set:{
+      invalid:false,alarmDisabled:false,description:'Oil contact', ungroupedDescription:'Oil contact', group2:'Bay', priority:1, alarmState:1, timeTag:new Date()
+    }})
+    const base = await start(t, uri, false, false, __dirname, true)
+    const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' })
+    t.after(() => browser.close())
+    const dist = path.resolve(__dirname,'../AdminUI/dist')
+    const context = await browser.newContext({viewport:{width:1536,height:900}})
+    await context.request.post(base+'/Invoke/auth/signin',{data:{username:'north',password}})
+    const calls = [], errors = []
+    let liveReads = 0
+    await context.route('**/*', async route => {
+      const req = route.request()
+      const {origin,pathname} = new URL(req.url())
+      if(origin!==base) return route.abort()
+      if(pathname.includes('/managedAlarms/')) calls.push(pathname.split('/').pop())
+      if(pathname.endsWith('/listAlarms')) liveReads++
+      if(pathname.endsWith('/listDisplays')) return route.fulfill({json:['lab.svg']})
+      if(pathname === '/svg/lab.svg') return route.fulfill({contentType:'image/svg+xml',body:
+        `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="600" height="400" viewBox="0 0 600 400">
+          <rect id="filter" width="10" height="10" inkscape:label='{"attr":"set","tag":"#set_filter","src":"N01"}'/>
+          <text id="live" x="10" y="40" inkscape:label='{"attr":"get","tag":"OIL"}'>value</text></svg>`})
+      if(pathname.startsWith('/Invoke/')) return route.continue()
+      const file = path.resolve(dist,pathname==='/'?'index.html':'.'+pathname)
+      if(!file.startsWith(dist+path.sep)||!require('node:fs').existsSync(file))
+        return route.fulfill({status:404, body:''})
+      return route.fulfill({path:file})
+    })
+    const page = await context.newPage()
+    page.setDefaultTimeout(9000)
+    page.on('pageerror',e=>errors.push(e.message))
+    const go = route => page.goto(base+'/#/'+route)
+    const button = name => page.getByRole('button',{name,exact:true})
+    await go('alarms-viewer')
+    await page.locator('.alarms-grid tbody .qualif').first().waitFor()
+    assert.deepEqual(calls,[])
+    await button('Managed alarms · Test').click()
+    const panel = page.locator('.managed-panel')
+    await panel.getByText('3 / 3').waitFor()
+    assert.equal(await panel.locator('article').count(),3)
+    assert.doesNotMatch(await panel.innerText(),/S02|TEST-42/)
+    assert.match(await panel.innerText(),/Inspect the test contact/)
+    const before = liveReads
+    await page.keyboard.press('F8')
+    await page.waitForResponse(base+'/Invoke/auth/listAlarms')
+    assert.ok(liveReads>before)
+    assert.deepEqual(calls,['overview'])
+    await panel.getByRole('checkbox',{name:'TEST-41 '+managedRow(1)._id,exact:true}).check()
+    await button('Review selection (1)').click()
+    await button('Acknowledge (1)').waitFor()
+    assert.equal(await panel.locator('article').count(),1)
+    const rows=db.collection('managedAlarmOccurrences')
+    await rows.insertOne(managedRow(5))
+    await button('Acknowledge (1)').click()
+    await panel.getByText('3 / 3').waitFor()
+    await panel.locator('article').filter({hasText:managedRow(5)._id}).waitFor()
+    assert.equal((await rows.findOne({_id:managedRow(1)._id})).acknowledged,true)
+    assert.equal((await rows.findOne({_id:managedRow(5)._id})).acknowledged,false)
+    assert.equal(await db.collection('alarmsData').countDocuments({pointKey:1,ack:0}),2)
+    assert.deepEqual(calls,['overview','prepare','ack','overview'])
+    // The server commits but the browser loses the response. The panel keeps
+    // the frozen snapshot, and a retry returns the stored receipt only.
+    let drop = true
+    await page.route('**/managedAlarms/ack', async route => {
+      if (!drop) return route.fallback()
+      drop = false
+      await route.fetch()
+      await route.abort('connectionreset')
+    })
+    await panel.getByRole('checkbox',{name:'TEST-41 '+managedRow(2)._id,exact:true}).check()
+    await button('Review selection (1)').click()
+    await button('Acknowledge (1)').click()
+    await panel.getByRole('alert').waitFor()
+    assert.equal((await rows.findOne({_id:managedRow(2)._id})).acknowledged,true)
+    await button('Acknowledge (1)').click()
+    await panel.getByRole('status').filter({hasText:'✓ · 1'}).waitFor()
+    const actions = db.collection('managedAlarmActions')
+    assert.equal(await actions.countDocuments({targets:{$elemMatch:{id:managedRow(2)._id}}}),1)
+    assert.equal((await rows.findOne({_id:managedRow(2)._id})).version,managedRow(2).version+1)
+    await page.unroute('**/managedAlarms/ack')
+    calls.length = 0
+    await panel.getByRole('button',{name:'Close'}).click()
+    // A station reader without the live acknowledgement right sees the same
+    // counts and guidance with no selection or action controls.
+    const readerContext = await browser.newContext({viewport:{width:1280,height:800}})
+    t.after(() => readerContext.close())
+    await readerContext.request.post(base+'/Invoke/auth/signin',{data:{username:'reviewer',password}})
+    await readerContext.route('**/*', route => {
+      const {origin,pathname} = new URL(route.request().url())
+      if(origin!==base) return route.abort()
+      if(pathname.includes('/managedAlarms/')) calls.push('reader:'+pathname.split('/').pop())
+      if(pathname.startsWith('/Invoke/')) return route.continue()
+      const file = path.resolve(dist,pathname==='/'?'index.html':'.'+pathname)
+      if(!file.startsWith(dist+path.sep)||!require('node:fs').existsSync(file))
+        return route.fulfill({status:404, body:''})
+      return route.fulfill({path:file})
+    })
+    const reader = await readerContext.newPage()
+    reader.setDefaultTimeout(9000)
+    reader.on('pageerror',e=>errors.push(e.message))
+    await reader.goto(base+'/#/alarms-viewer')
+    await reader.getByRole('button',{name:'Managed alarms · Test',exact:true}).click()
+    const readerPanel = reader.locator('.managed-panel')
+    await readerPanel.getByText('3 / 3').waitFor()
+    assert.equal(await readerPanel.getByRole('checkbox').count(),0)
+    assert.equal(await readerPanel.getByRole('button',{name:/Review selection|Acknowledge/}).count(),0)
+    const denied = await readerContext.request.post(base+'/Invoke/auth/managedAlarms/prepare',
+      {data:{targets:[target(await rows.findOne({_id:managedRow(5)._id}))]}})
+    assert.equal(denied.status(),403)
+    assert.equal((await rows.findOne({_id:managedRow(5)._id})).acknowledged,false)
+    assert.deepEqual(calls,['reader:overview'])
+    calls.length = 0
+    await button('Historical').click()
+    await page.locator('.viewer-query').waitFor()
+    assert.equal(await button('Managed alarms · Test').count(),0)
+    await go('dashboard')
+    await page.locator('.alarm.row').filter({hasText:'OIL'}).first().waitFor()
+    await go('tabular-viewer?subst=N01')
+    await page.locator('tbody .descr-cell').filter({hasText:'Oil contact'}).first().click()
+    await page.getByRole('dialog').getByText('1 : OIL').waitFor()
+    await page.keyboard.press('Escape')
+    await go('display-viewer?screen=lab')
+    await page.locator('.sage-alm-row[data-key="1"]').click()
+    await page.getByRole('dialog').getByText('1 : OIL').waitFor()
+    // Legacy displays never call the managed service.
+    assert.deepEqual(calls,[])
+    assert.deepEqual(errors,[])
+  })

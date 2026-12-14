@@ -1,4 +1,17 @@
 {
+  "managed": {
+    "title": "Alarmes gérées · Test",
+    "notice": "Actualisation manuelle. Les actions de test ne modifient pas les alarmes réelles.",
+    "position": "Poste",
+    "active": "Active · non acquittée",
+    "acknowledged": "Active · acquittée",
+    "returned": "Normalisée · non acquittée",
+    "limited": "Les totaux incluent les alarmes au-delà des 100 lignes affichées.",
+    "review": "Vérifier la sélection",
+    "ack": "Acquitter",
+    "expires": "Expiration",
+    "changed": "Sélection expirée ou modifiée. Actualisez et vérifiez à nouveau."
+  },
   "register": {
     "title": "Registre des alarmes",
     "legacy": "Préparation seule. Les alarmes en service restent inchangées.",

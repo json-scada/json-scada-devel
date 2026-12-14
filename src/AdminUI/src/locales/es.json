@@ -1,4 +1,17 @@
 {
+  "managed": {
+    "title": "Alarmas gestionadas · Prueba",
+    "notice": "Actualización manual. Las acciones de prueba no afectan a las alarmas reales.",
+    "position": "Puesto",
+    "active": "Activa · sin reconocer",
+    "acknowledged": "Activa · reconocida",
+    "returned": "Normalizada · sin reconocer",
+    "limited": "Los totales incluyen alarmas fuera de las 100 filas visibles.",
+    "review": "Revisar selección",
+    "ack": "Reconocer",
+    "expires": "Caduca",
+    "changed": "La selección ha caducado o cambiado. Actualice y revise de nuevo."
+  },
   "register": {
     "title": "Registro de alarmas",
     "legacy": "Solo preparación. Las alarmas en operación no cambian.",

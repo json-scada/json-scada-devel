@@ -591,3 +591,24 @@ Usage:
 Username and password arguments are mandatory, email and config file are optional.
 
 If the user is not found in the database it will be created a new user. This new user will not be able to login until an administrator assign him some role.
+
+## Managed acknowledgement laboratory
+
+Use only the disposable replica set from `node --test alarm-regression.js`. The server registers the laboratory routes and schema only with `NODE_ENV=test`, `JS_IP_BIND=127.0.0.1` and `JS_ALARM_MANAGED_TEST=true`. Operations require the database name `alarm_test`. There is no live importer, audio action or change of processor ownership. Stop the test server and discard the fixture to reset it.
+
+Use the same authenticated session for these POST requests under `/Invoke/auth/managedAlarms/` or their GraphQL equivalents.
+
+| POST | GraphQL | Contract |
+| --- | --- | --- |
+| `list` | `managedAlarms` | Send an empty object. Returns up to 100 active or unacknowledged rows in station scope, newest first. Check `limited` before interpreting the result. |
+| `overview` | — | Send an empty object. Adds `summary` (active-unacknowledged, active-acknowledged and returned-unacknowledged counts per position and priority, counted before the row limit) and `asOf`. Rows sort unacknowledged first, then by priority. Called only when a user opens or refreshes the Alarms Viewer panel. |
+| `prepare` | `prepareManagedAck` | Send `targets` with 1–100 distinct reviewed occurrences, each carrying `id`, `version` and `epoch`. The ID contains the definition ObjectId, point generation and qualifying sequence separated by slashes. Returns `snapshot`, `count` and `expiresAt`. |
+| `ack` | `ackManagedAlarms` | Within 30 seconds send the returned `snapshot`. The receipt contains the snapshot, count and commit action time `at`. Retry an uncertain result with the same snapshot and login. |
+
+Both mutations require current `ackAlarms` and station access. Re-read and review after expiry, an ownership change or a version conflict. Never substitute a point-wide legacy action. The server checks expiry independently of TTL cleanup. A majority transaction advances one sequence per selected point, acknowledges the exact versions, consumes the snapshot and stores a receipt. Concurrent confirmations return one result. The service limits concurrent operations to four and returns `BUSY` when saturated.
+
+With the laboratory enabled, the session capability `managedAlarmTest` shows **Managed alarms · Test** in realtime Alarms Viewer mode only. The panel never polls. F8 and other viewer shortcuts are inactive while it is open. Users without `ackAlarms` see counts and response guidance without selection controls.
+
+The fixture supplies `managedAlarmOwners` and `managedAlarmOccurrences`. The service also uses `managedAlarmSnapshots` and `managedAlarmActions`. These collections belong only to the laboratory. The issue workflow, shadow journal, processor state and audio remain independent.
+
+In the legacy API, an explicit `_Properties.alarm_id` must be a 24-digit hexadecimal ObjectId paired with `AckOneAlarm`, optionally combined with `SilenceBeep`. An invalid or unavailable occurrence fails before silence or point reset. Omit the ID only for an intentional point-wide or other legacy action.

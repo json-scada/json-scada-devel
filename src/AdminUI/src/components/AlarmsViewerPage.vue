@@ -19,6 +19,10 @@
         </v-btn>
       </template>
       <template #tools>
+        <v-btn v-if="managed && isRealtime" size="small" variant="tonal" color="primary"
+          prepend-icon="mdi-bell-outline" @click="managedOpen = true">
+          {{ t('managed.title') }}
+        </v-btn>
         <v-btn v-if="resume" variant="tonal" size="small" @click="selection = { grouped:false, rows:[resume] }">
           {{ t('issues.report') }} · {{ resume.tag }} ↻
         </v-btn>
@@ -55,6 +59,9 @@
         <span class="text-body-small fan">{{ fanState }}</span>
       </template>
     </ViewerToolbar>
+
+    <ManagedAlarmPanel v-if="managedOpen && managed && isRealtime" :can-ack="managed.ack"
+      @close="managedOpen = false" />
 
     <!-- Historical query -->
     <div v-if="mode === 'historical'" class="viewer-query bg-surface mb-1 px-2">
@@ -172,6 +179,10 @@ import {
   getUserGroup1List,
 } from '../lib/viewerHelpers'
 
+const managed = inject('managedAlarmTest')
+const ManagedAlarmPanel = defineAsyncComponent(() => import('./ManagedAlarmPanel.vue'))
+const managedOpen = ref(false)
+watch([() => managed.value?.session, () => managed.value?.ack], () => { managedOpen.value = false })
 const access = inject('issueAccess')
 const ReportAlarmIssue = defineAsyncComponent(() => import('./ReportAlarmIssue.vue'))
 const selection = shallowRef(null)
@@ -610,7 +621,7 @@ function copyGrid() {
 
 // --- keyboard ----------------------------------------------------------------
 function onKeydown(e) {
-  if (selection.value) return
+  if (selection.value || managedOpen.value) return
   const tag = (e.target && e.target.tagName) || ''
   const inInput = tag === 'INPUT' || tag === 'TEXTAREA'
   if (e.key === 'F8' && isRealtime.value) {

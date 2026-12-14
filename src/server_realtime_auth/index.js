@@ -422,6 +422,23 @@ function maskConnectionString(cs) {
   if (pool == null) pool = getPgPool() // shared with the GraphQL server
 
   require('./app/routes/auth.routes')(app, OPCAPI_AP)
+  const managed = require('./app/services/managed-alarms')
+  if (managed.enabled) {
+    for (const op of ['list', 'overview', 'prepare', 'ack']) {
+      app.post(
+        OPCAPI_AP + 'auth/managedAlarms/' + op,
+        authJwt.verifyToken,
+        async (req, res, next) => {
+          try {
+            res.send(await managed.execute(db, req.token, op, req.body))
+          } catch (err) {
+            if (!(err instanceof managed.Refusal)) return next(err)
+            res.status(err.status).send({ code: err.message, error: err.message })
+          }
+        }
+      )
+    }
+  }
   require('./app/routes/user.routes')(
     app,
     OPCAPI_AP,
@@ -832,6 +849,23 @@ function maskConnectionString(cs) {
                 // actions on one point or one event need a valid point/event id
                 const ackBits = Number(node.Value.Body) || 0
                 const Ack = opc.Acknowledge
+                // A supplied invalid occurrence must never become a point-wide
+                // acknowledgement or allow another flag to run first.
+                if (
+                  Object.hasOwn(node._Properties || {}, 'alarm_id') &&
+                  ((ackBits !== Ack.AckOneAlarm &&
+                    ackBits !== (Ack.AckOneAlarm | Ack.SilenceBeep)) ||
+                    typeof node._Properties.alarm_id !== 'string' ||
+                    !/^[a-f0-9]{24}$/i.test(node._Properties.alarm_id))
+                ) {
+                  OpcResp.Body.ResponseHeader.ServiceResult =
+                    opc.StatusCode.BadNodeIdInvalid
+                  OpcResp.Body.ResponseHeader.StringTable = [
+                    'Invalid alarm occurrence id or action',
+                  ]
+                  res.send(OpcResp)
+                  return
+                }
                 let eventObjectId = null
                 if (ackBits & (Ack.RemoveOneEvent | Ack.AckOneEvent)) {
                   const ev = node._Properties?.event_id
@@ -1082,21 +1116,34 @@ function maskConnectionString(cs) {
                   const point = await db
                     .collection(COLL_REALTIME)
                     .findOne(findPoint, { projection: { _id: 1 } })
-                  let unackedLeft = 0
+                  let matched = 0
                   if (point) {
-                    await db.collection(COLL_ALARMS).updateMany(
+                    const changed = await db.collection(COLL_ALARMS).updateMany(
                       {
                         pointKey: point._id,
                         ack: 0,
+                        ...group1Restriction,
                         ...(alarmObjectId ? { _id: alarmObjectId } : {}),
                       },
                       alarmAckUpdate(username)
                     )
-                    if (alarmObjectId)
-                      unackedLeft = await db
-                        .collection(COLL_ALARMS)
-                        .countDocuments({ pointKey: point._id, ack: 0 }, { limit: 1 })
+                    matched = changed.matchedCount
                   }
+                  if (alarmObjectId && !matched) {
+                    OpcResp.Body.ResponseHeader.ServiceResult =
+                      opc.StatusCode.BadNodeIdInvalid
+                    OpcResp.Body.ResponseHeader.StringTable = [
+                      'Alarm occurrence unavailable',
+                    ]
+                    res.send(OpcResp)
+                    return
+                  }
+                  const unackedLeft = alarmObjectId
+                    ? await db.collection(COLL_ALARMS).countDocuments(
+                        { pointKey: point._id, ack: 0 },
+                        { limit: 1 }
+                      )
+                    : 0
                   if (unackedLeft > 0) {
                     UserActionsQueue.enqueue({
                       username: username,

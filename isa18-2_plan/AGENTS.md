@@ -23,6 +23,7 @@
 
 ## Verification
 
+- Phase H evidence must distinguish private test acknowledgements from live ownership. Measure both unchanged processors with identical shadow capture in each leg. Keep any latency or throughput regressions visible and leave live activation disabled.
 - `alarm-benchmark.json` records the Phase A reference environment, measurements and proposed comparison tolerances. Reproduce the fixtures and comparison method in phase A before evaluating another build.
 
 - Run `node docs/check-links.mjs` from the root after Markdown changes. Check local plan references separately because the checker covers tracked Markdown only.
@@ -32,5 +33,7 @@
 - Keep `release-1.md` and `phase-d-results.json` together. Use `tools/compare-alarms.mjs` in AdminUI with fresh paired measurements. Keep the Phase A reference separate from candidate results.
 
 - Keep the Phase F decision in `capture-study.md` aligned with `phase-f-results.json` from `npm run alarm-capture` in `src/benchmark`. Separate fixture recovery from production qualification.
+
+- Keep Phase G measurements tied to the tested enrollment and offered load. Report both processor implementations, shadow-off and shadow-on latency and throughput, and any regressions. Never infer zero production impact from a local comparison.
 
 ## Child DOX Index

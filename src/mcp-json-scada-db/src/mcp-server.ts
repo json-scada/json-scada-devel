@@ -49,7 +49,7 @@ import { registerSkillTools } from "./tools/skills.js";
 import { loadSkillCatalog } from "./skill-catalog.js";
 import type { SkillCatalog } from "@modelcontextprotocol/server/ext/skills";
 import { registerHealthTools } from "./tools/health.js";
-import { registerOperatorTools } from "./tools/operator.js";
+import { registerManagedAlarmTools, registerOperatorTools } from "./tools/operator.js";
 import { registerUserTools } from "./tools/users.js";
 import { registerProjectTools } from "./tools/project.js";
 import { registerIec61131Tools } from "./tools/iec61131.js";
@@ -120,6 +120,8 @@ function buildServer(skills: SkillCatalog): McpServer {
     registerSystemTools(server, adminApi);
     registerDisplayAdminTools(server, adminApi, mgr);
     registerOperatorTools(server, adminApi, mgr);
+    if (process.env[ENV_PREFIX + "MANAGED_ALARM_TEST"] === "true")
+      registerManagedAlarmTools(server, adminApi);
     registerUserTools(server, adminApi);
     registerProjectTools(server, adminApi);
     registerCalculationsAdminTools(server, adminApi, mgr);

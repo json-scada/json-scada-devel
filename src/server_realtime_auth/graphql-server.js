@@ -32,6 +32,7 @@ const { getPgPool } = require('./pg-pool') // historian pool shared with /Invoke
 const { authJwt } = require('./app/middlewares')
 const { propertyProblem } = require('./app/services/point-properties')
 const AlarmList = require('./app/services/alarm-list')
+const managed = require('./app/services/managed-alarms')
 const {
   findCommandPoint,
   commandRefusal,
@@ -297,7 +298,19 @@ const typeDefs = `#graphql
   scalar DateTime
   scalar JSONValue
 
+  ${managed.enabled ? `
+    input ManagedTarget { id: String!, version: Int!, epoch: Int! }
+    type ManagedRow {
+      id: String!, version: Int!, epoch: Int!, group1: String!, tag: String!,
+      active: Boolean!, acknowledged: Boolean!, position: String!, priority: Int!,
+      response: String!, raisedAt: Float!
+    }
+    type ManagedList { items: [ManagedRow!]!, limited: Boolean! }
+    type ManagedSnapshot { snapshot: String!, expiresAt: DateTime!, count: Int! }
+    type ManagedReceipt { snapshot: String!, at: DateTime!, count: Int! }
+  ` : ''}
   type Query {
+    ${managed.enabled ? 'managedAlarms: ManagedList!' : ''}
     "Server information and database connectivity status."
     serverInfo: ServerInfo!
     "Information about the authenticated user and its combined role rights."
@@ -384,6 +397,10 @@ const typeDefs = `#graphql
   }
 
   type Mutation {
+    ${managed.enabled ? `
+      prepareManagedAck(targets: [ManagedTarget!]!): ManagedSnapshot!
+      ackManagedAlarms(snapshot: String!): ManagedReceipt!
+    ` : ''}
     """
     Issue a command (control) to a command point, by numeric point key or tag name.
     Requires the sendCommands right and permission for the point's group1 (station).
@@ -1122,6 +1139,18 @@ function toObjectId(id, what) {
 // Resolvers
 // ----------------------------------------------------------------------------
 
+function managedResolver(op) {
+  return async (_, args, ctx) => {
+    if (op === 'list') reserveRows(ctx, 100)
+    try {
+      return await managed.execute(nativeDb(), ctx.token, op, args)
+    } catch (err) {
+      if (!(err instanceof managed.Refusal)) throw err
+      throw gqlError(err.message, err.message)
+    }
+  }
+}
+
 const resolvers = {
   DateTime,
   JSONValue,
@@ -1144,6 +1173,7 @@ const resolvers = {
   },
 
   Query: {
+    ...(managed.enabled ? { managedAlarms: managedResolver('list') } : {}),
     serverInfo: async () => {
       return {
         name: 'JSON-SCADA GraphQL API',
@@ -1501,6 +1531,10 @@ const resolvers = {
   },
 
   Mutation: {
+    ...(managed.enabled ? {
+      prepareManagedAck: managedResolver('prepare'),
+      ackManagedAlarms: managedResolver('ack'),
+    } : {}),
     issueCommand: async (_, { tagOrId, value, valueString }, ctx) => {
       if (typeof value !== 'number' && typeof valueString !== 'string')
         throw gqlError('A value or valueString is required!', 'BAD_USER_INPUT')
@@ -1800,7 +1834,7 @@ const resolvers = {
           if (point)
             await mdb
               .collection(COLL_ALARMS)
-              .updateMany({ pointKey: point._id, ack: 0 }, alarmAckUpdate(ctx.username))
+              .updateMany({ pointKey: point._id, ack: 0, ...gf }, alarmAckUpdate(ctx.username))
           result = await mdb
             .collection(COLL_REALTIME)
             .updateOne(findPoint, { $set: { alarmed: false } })

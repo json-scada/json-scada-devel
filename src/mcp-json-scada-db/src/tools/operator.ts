@@ -227,3 +227,38 @@ export function registerOperatorTools(server: McpServer, api: AdminApiClient, mg
     }
   )
 }
+
+// Phase H uses only the authenticated laboratory routes. Never translate a
+// managed occurrence to legacy point-wide ACK flags.
+export function registerManagedAlarmTools(server: McpServer, api: AdminApiClient) {
+  server.registerTool(
+    'managed_alarm_test',
+    {
+      title: 'Managed alarm test ledger',
+      description:
+        'Test environment only. List managed occurrences, then prepare an exact set of reviewed id, version and epoch triples. ' +
+        'Use ack with the resulting snapshot within 30 seconds to acknowledge that selection. Never changes live alarms.',
+      inputSchema: z.object({
+        action: z.enum(['list', 'prepare', 'ack']),
+        targets: z.array(z.object({
+          id: z.string().max(58),
+          version: z.number().int().positive(),
+          epoch: z.number().int().positive(),
+        })).min(1).max(100).optional(),
+        snapshot: z.string().uuid().optional(),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async ({ action, targets, snapshot }) => {
+      try {
+        if ((action === 'prepare') !== !!targets || (action === 'ack') !== !!snapshot)
+          return textResult('Supply targets only for prepare and a snapshot only for ack.', true)
+        const result = await api.call('managedAlarms/' + action, { targets, snapshot })
+        if (result?.ok === false) return textResult('Managed alarm request refused.', true)
+        return jsonResult(result)
+      } catch (e) {
+        return errorResult('Managed alarm test failed', e)
+      }
+    }
+  )
+}

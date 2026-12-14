@@ -1,4 +1,17 @@
 {
+  "managed": {
+    "title": "Alarmes gerenciados · Teste",
+    "notice": "Atualização manual. As ações de teste não alteram os alarmes reais.",
+    "position": "Posto",
+    "active": "Ativo · não reconhecido",
+    "acknowledged": "Ativo · reconhecido",
+    "returned": "Normalizado · não reconhecido",
+    "limited": "Os totais incluem alarmes além das 100 linhas exibidas.",
+    "review": "Revisar seleção",
+    "ack": "Reconhecer",
+    "expires": "Expira",
+    "changed": "Seleção expirada ou alterada. Atualize e revise novamente."
+  },
   "register": {
     "title": "Cadastro de alarmes",
     "legacy": "Somente preparação. Os alarmes em operação não serão alterados.",

@@ -56,6 +56,7 @@ All source code for the JSON-SCADA platform: protocol drivers, web UI, data proc
 - [mongowr](mongowr/AGENTS.md) — MongoDB writer for one-way UDP replication (Node.js)
 - [mongofw](mongofw/AGENTS.md) — MongoDB forwarder/firewall for one-way air-gap replication (Node.js)
 - [cs_custom_processor](cs_custom_processor/AGENTS.md) — Customizable change stream data processor (TypeScript)
+- `alarm-management-go/AGENTS.md` — independent alarm shadow reader, qualification, recovery and private comparison projections. Keep its processing and writes out of both data processors.
 - [cs_data_processor](cs_data_processor/AGENTS.md) — Change stream data processor (Node.js)
 - [cs_data_processor-go](cs_data_processor-go/AGENTS.md) — Change stream data processor (Go, drop-in alternative)
 - [benchmark](benchmark/AGENTS.md) — Automated realtime data path throughput/latency benchmark on MongoDB in Docker (Node.js; development tool)

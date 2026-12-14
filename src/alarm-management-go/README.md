@@ -1,0 +1,64 @@
+# Alarm management shadow engine
+
+This optional development executable evaluates a frozen group of supervised points for comparison. Both data processors retain full live ownership. No installer, startup service, API, acknowledgement handler, audio, notification or live publisher is included.
+
+## Isolation
+
+Use an existing dedicated, non-voting, priority-zero MongoDB replica member on its own host. Use independent compute and storage for the engine and its evidence replica set. Adding a secondary changes replication traffic and must be assessed separately. Sharing CPU, network or storage with SCADA can introduce contention even when no processor code changes.
+
+The source URI must name one secondary directly. The reader checks its replica configuration and has no primary fallback. Grant only the reads needed for `realtimeData`, its change stream, `alarmDefinitionRevisions`, `alarmPhilosophies` and the topology check (`replSetGetConfig`). Use separate credentials for read/write access to `alarmShadow` on a different replica set with a distinct name. The process verifies both names before writing. Never give the source identity write privileges.
+
+## Running a comparison
+
+For a disposable example run `npm run alarm-shadow` in `../benchmark`. That harness creates the required topology and synthetic approvals. For an isolated test deployment build with `go build -o /tmp/alarm-shadow .` in this directory. Supply the two URIs via `SHADOW_SOURCE_URI` and `SHADOW_STORE_URI`, then run `/tmp/alarm-shadow /path/to/manifest.json`. No default configuration is loaded.
+
+This example names a fictional approved revision. Replace the identifiers with the exact approved records in the test system.
+
+```json
+{
+  "sourceDB": "json_scada",
+  "sourceSet": "telemetry",
+  "storeSet": "evidence",
+  "bindings": [
+    {
+      "key": 1,
+      "generation": 1,
+      "kind": "digital",
+      "scale": -1,
+      "offset": 0,
+      "momentary": false,
+      "onMS": 0,
+      "offMS": 0,
+      "rules": [
+        {
+          "id": "000000000000000000000001",
+          "revision": 3,
+          "policy": 2,
+          "priority": 0,
+          "level": 1,
+          "limit": 1
+        }
+      ]
+    }
+  ]
+}
+```
+
+- Use one partition per evidence store with 1–64 distinct positive point keys. Each point needs a positive integer `pointGeneration`, explicit conversion coefficients, enabled alarms, supervised origin and a corresponding approved definition revision and station policy. The rule ID is the stable definition ObjectId. The revision is the approval version. The engine pins the specified approved snapshot and ignores the effective pointer. Temporary revisions are excluded. Delays are experimental manifest parameters, separate from the register's operator response time.
+- A digital rule has level 1, alarm value 0 or 1 and scale 1 or −1. Momentary points require zero delays. Analog rules use signed levels −3 through −1 and 1 through 3, strictly increasing limits by level and one nonnegative `hysteresis`. Scale and offset convert the source value before qualification. Include all levels to be compared. The service does not infer additional conditions from the live point.
+- The first launch begins after the observed majority boundary. It waits for new samples and never synthesizes prior occurrences. A restart resumes from the private checkpoint. Changing the manifest requires a fresh evidence store. Only one process should be supervised per store. Explicitly launching a successor increments the epoch and fences the old process at commit. Do not put competing processes in a restart loop.
+- Stop with SIGTERM. Neither stopping nor losing the evidence store transfers ownership. Keep source oplog history longer than the planned outage and catch-up interval. Provision and monitor evidence storage independently. The experiment has no automatic evidence retention.
+
+## Semantics and recovery
+
+The reader uses whole `sourceDataUpdate` operation payloads, without a document lookup. Batches contain up to 128 change events. Small input batches allow up to one second between captures under load. This limits write frequency on the evidence store. Source order comes from MongoDB, including when source timestamps repeat. Stream tokens uniquely identify database operations. A producer retry written as a new operation has a new identity.
+
+The engine uses MongoDB operation wall time. Equal-time deadlines fire before the incoming sample, ordered by point key. During quiet periods the engine advances on the secondary's majority timestamp after draining available events. Heartbeats and replication delay can defer observation of a deadline. The decision retains its logical deadline. An operation clock reversal exceeding one second stops comparison. Smaller reversals are clamped to the current evaluation time. Historical samples are recorded without qualifying a new alarm. Invalid, blocked, substituted, transient, overflowing or non-topical values cancel pending qualification and retain active obligations. A bad source timestamp alone leaves value validity unchanged.
+
+A qualified level change returns the previous occurrence. Entering another nonzero level creates an independent obligation, including on de-escalation. A momentary demand starts inactive. Each occurrence remains unacknowledged because shadow accepts no operator mutations.
+
+The evidence store commits `inputs`, immutable `decisions`, condition state and the contiguous cursor in `checkpoint` together. Journal IDs beyond the delivered counter are pending. A second fenced transaction projects them into private `occurrences` and advances that counter. On restart it drains pending work before reading more input. No legacy history is replayed.
+
+Inspect logs for input watermark age, outstanding deadlines, decision count, projection lag and epoch. A retained `checkpoint.gap` blocks automatic continuation. Investigate the last token, input interval and point binding before starting a fresh comparison. Partial updates, replacements, deleted points, configuration drift, invalidated streams and expired resume history must never be treated as normal returns. Queue ingestion, double-point encodings, bitstrings, calculated points and system points are outside this pilot.
+
+Run `go test ./...` and `go vet ./...` here. Use the paired benchmark on the target class of hardware before expanding the enrollment.

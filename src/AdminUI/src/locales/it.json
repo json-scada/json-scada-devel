@@ -1,4 +1,17 @@
 {
+  "managed": {
+    "title": "Allarmi gestiti · Test",
+    "notice": "Aggiornamento manuale. Le azioni di prova non modificano gli allarmi reali.",
+    "position": "Postazione",
+    "active": "Attivo · non riconosciuto",
+    "acknowledged": "Attivo · riconosciuto",
+    "returned": "Rientrato · non riconosciuto",
+    "limited": "I totali includono gli allarmi oltre le 100 righe mostrate.",
+    "review": "Verifica selezione",
+    "ack": "Riconosci",
+    "expires": "Scadenza",
+    "changed": "Selezione scaduta o modificata. Aggiorna e verifica di nuovo."
+  },
   "register": {
     "title": "Registro allarmi",
     "legacy": "Solo preparazione. Gli allarmi in servizio restano invariati.",

@@ -1,4 +1,17 @@
 {
+  "managed": {
+    "title": "受管报警 · 测试",
+    "notice": "手动刷新。测试操作不会更改实时报警。",
+    "position": "操作席",
+    "active": "活动 · 未确认",
+    "acknowledged": "活动 · 已确认",
+    "returned": "已恢复 · 未确认",
+    "limited": "总数包含显示的 100 行以外的报警。",
+    "review": "检查所选项",
+    "ack": "确认报警",
+    "expires": "到期时间",
+    "changed": "选择已过期或已更改。请刷新并重新检查。"
+  },
   "register": {
     "title": "报警台账",
     "legacy": "仅暂存，不更改实时报警设置。",

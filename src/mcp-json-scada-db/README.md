@@ -230,3 +230,9 @@ Changes are study requests executed by the active CIM-EMS driver node: the tools
 
 - `custom-development` (`task`, optional `name`, `template`): starts a custom development task with the development guide and the `scadaOpcApi` reference loaded.
 - `svg-scada-display` (`task`, optional `file`): starts a display creation/editing task with the svg-scada skill loaded and the steps to bind only existing tags and check with `save_display` `dryRun`.
+
+## Managed alarm laboratory
+
+With Admin API credentials configured, `JS_MCPJSDB_MANAGED_ALARM_TEST=true` adds `managed_alarm_test` for the isolated realtime server fixture. It is disabled by default. Use action `list`, then `prepare` with the reviewed `targets` (id, version and epoch for each row), then `ack` with the returned `snapshot` within 30 seconds. Keep the same login. Review the selection again if the token, version or ownership changes. This tool cannot acknowledge live alarms. The generic collection tools exclude all four private ledger collections.
+
+Run `npm run build` here and then `MANAGED_MCP=1 node --test --test-name-pattern='managed acknowledgement' alarm-regression.js` in `src/server_realtime_auth` to exercise the compiled handler with the authenticated test server.

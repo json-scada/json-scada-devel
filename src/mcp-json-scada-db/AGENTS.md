@@ -13,6 +13,7 @@ Model Context Protocol (MCP) server that gives AI assistants (Claude, Cline, Cur
 
 ## Local Contracts
 
+- Register `managed_alarm_test` only with Admin credentials and `JS_MCPJSDB_MANAGED_ALARM_TEST=true`. Use authenticated laboratory routes exclusively. Keep managed owners, occurrences, snapshots and receipts confidential in generic tools.
 - **Language and runtime:** TypeScript on Node.js 20.19.0 or newer
 - **Package manager:** npm
 - **Build:** `npm run build` (TypeScript -> JS in `dist/`)
@@ -84,6 +85,7 @@ Model Context Protocol (MCP) server that gives AI assistants (Claude, Cline, Cur
 
 ## Verification
 
+- After building, run the managed acknowledgement integration test in `src/server_realtime_auth` with `MANAGED_MCP=1` to check the compiled tool, authentication and duplicate confirmation.
 - `npm install` — install dependencies
 - `npm run build` — TypeScript compilation succeeds
 - `npm test` (if tests exist)

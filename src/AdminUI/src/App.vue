@@ -166,6 +166,10 @@ const access = computed(() => {
     register, edit, r.approveAlarmRegister, r.stageAlarmRegister, c.issueReadOnly, r.triageAlarmIssues, r.investigateAlarmIssues, r.reviewAlarmIssues, r.auditAlarmIssues]) }
 })
 provide('issueAccess', access)
+provide('managedAlarmTest', computed(() => {
+  if (!session.value.capabilities?.managedAlarmTest) return null
+  return { session: session.value.issueSession, ack: !!liveRights.value?.ackAlarms }
+}))
 // Browser storage is optional. Remove drafts whenever this tab loses access.
 watch(() => access.value.key, (key, old) => {
   if (!old) return

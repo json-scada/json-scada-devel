@@ -1,4 +1,17 @@
 {
+  "managed": {
+    "title": "Managed alarms · Test",
+    "notice": "Manual snapshot. Test actions leave live alarms unchanged.",
+    "position": "Position",
+    "active": "Active · unacknowledged",
+    "acknowledged": "Active · acknowledged",
+    "returned": "Returned · unacknowledged",
+    "limited": "Totals include alarms outside the 100 rows shown.",
+    "review": "Review selection",
+    "ack": "Acknowledge",
+    "expires": "Expires",
+    "changed": "Selection expired or changed. Refresh and review again."
+  },
   "register": {
     "title": "Alarm register",
     "legacy": "Staging only. Live alarm settings stay unchanged.",

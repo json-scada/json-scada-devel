@@ -1,4 +1,17 @@
 {
+  "managed": {
+    "title": "Verwaltete Alarme · Test",
+    "notice": "Manuelle Aktualisierung. Testaktionen verändern keine Live-Alarme.",
+    "position": "Bedienplatz",
+    "active": "Aktiv · unquittiert",
+    "acknowledged": "Aktiv · quittiert",
+    "returned": "Gegangen · unquittiert",
+    "limited": "Die Summen enthalten auch Alarme außerhalb der 100 sichtbaren Zeilen.",
+    "review": "Auswahl prüfen",
+    "ack": "Quittieren",
+    "expires": "Gültig bis",
+    "changed": "Auswahl abgelaufen oder geändert. Aktualisieren und erneut prüfen."
+  },
   "register": {
     "title": "Alarmregister",
     "legacy": "Nur Vorbereitung. Aktive Alarmeinstellungen bleiben unverändert.",
