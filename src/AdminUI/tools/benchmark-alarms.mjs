@@ -2,6 +2,10 @@
 // npm install --prefix /tmp/viewer-tools playwright-core
 // NODE_PATH=/tmp/viewer-tools/node_modules node tools/benchmark-alarms.mjs [baseline-dist] [dist]
 import { benchmark, origin, scrollGrid, stations } from './benchmark-grid.mjs'
+import assert from 'node:assert/strict'
+
+// Keep interaction tests separate from timing samples.
+const regression = process.env.ALARM_REGRESSION === '1'
 
 function alarms(count, offset, historical) {
   return Array.from({ length: count }, (_, index) => {
@@ -24,28 +28,53 @@ function alarms(count, offset, historical) {
 
 await benchmark('alarms', () => {
   let reads = 0
+  let reconcile = false
+  let hiddenAck = false
+  let issueRequests = 0
+  let writes = 0
   async function respond(route, path, req) {
+    if (/alarmIssues/i.test(path)) {
+      issueRequests++
+      await route.fulfill({ status: 503, json: { unavailable: true } })
+      return true
+    }
     if (path === '/Invoke/auth/listAlarms') {
       const { mode, limit } = req.postDataJSON()
       const historical = mode === 'historical'
-      if (!historical && ++reads > 3) {
+      if (!historical && ++reads > 3 && !reconcile) {
         // Isolate scrolling and mode switching from the next periodic refresh.
         await route.abort()
       } else {
-        await route.fulfill({ json: {
-          alarms: alarms(limit || 5000, reads >= 3 ? 1 : 0, historical), limited: false,
-        } })
+        const rows = alarms(limit || 5000, reads >= 3 ? 1 : 0, historical)
+        if (hiddenAck && !historical)
+          for (const row of rows) if (row.pointKey === 10001) row.ack = 1
+        await route.fulfill({ json: { alarms: rows, limited: regression } })
       }
       return true
     }
     if (path === '/Invoke/') {
       const { ServiceId, Body } = req.postDataJSON()
+      if (ServiceId === 671) {
+        writes++
+        await route.fulfill({ json: { ServiceId: 674, Body: {
+          ResponseHeader: { RequestHandle: Body.RequestHeader.RequestHandle, ServiceResult: 0x00a50000 },
+          Results: [],
+        } } })
+        return true
+      }
       const groups = ServiceId === 100000001
+      const beep = regression && Body.NodesToRead?.[0]?.NodeId.Id === -1
+      const results = groups ? stations.map((Body) => ({ Value: { Body } })) : []
+      if (beep) results.push({
+        NodeId: { IdType: 1, Id: '_System.Status.AlarmBeep' },
+        Value: { Type: 11, Body: 1, Quality: 0 },
+        _Properties: { _id: -1, beepType: 2, beepGroup1List: ['Station 0'] },
+      })
       await route.fulfill({ json: {
         ServiceId: groups ? 100000002 : 632,
         Body: {
           ResponseHeader: { RequestHandle: Body.RequestHeader.RequestHandle, ServiceResult: 0 },
-          Results: groups ? stations.map((Body) => ({ Value: { Body } })) : [],
+          Results: results,
         },
       } })
       return true
@@ -56,6 +85,17 @@ await benchmark('alarms', () => {
     const count = (n) => page.waitForFunction((value) =>
       document.querySelector('.viewer-bar b')?.textContent === String(value), n)
     const modes = page.locator('.viewer-bar .v-btn-toggle button')
+    async function expectAck(trigger, point, action, alarmId) {
+      const pending = page.waitForRequest(req =>
+        req.url() === origin + '/Invoke/' && req.postDataJSON().ServiceId === 671)
+      await trigger()
+      const request = await pending
+      const [node] = request.postDataJSON().Body.NodesToWrite
+      assert.equal(node.NodeId.Id, point)
+      assert.equal(node.Value.Body, action | 0x1000) // SilenceBeep
+      assert.equal(node._Properties?.alarm_id, alarmId)
+      await request.response()
+    }
     const status = () => page.locator('.viewer-bar .fan').evaluate((el) => el.previousElementSibling.textContent)
     async function refresh() {
       const prev = await status()
@@ -70,7 +110,49 @@ await benchmark('alarms', () => {
     }
     const repeatMs = await refresh()
     const updateMs = await refresh()
-    await grid.getByText('Measurement -1', { exact: true }).waitFor()
+    const measurement = n => grid.getByText('Measurement ' + n, { exact: true })
+    await measurement(-1).waitFor()
+    if (regression) {
+      // The third poll moved the former first row down one position.
+      await expectAck(() => measurement(0).click(), 10000, 0x100, 'alarm0')
+      const priority = (n, text) => grid.locator('tbody tr').filter({ has: page.getByText('Measurement ' + n, { exact: true }) })
+        .locator('.qualif').filter({ hasText: text }).waitFor()
+      // The server still has ack=0. The next identical response must
+      // override a local optimistic ACK, even with unchanged raw fields.
+      await priority(0, /^0$/)
+      reconcile = true
+      await priority(0, /^0L$/)
+      await modes.nth(1).click()
+      await count(1000)
+      // Only older occurrences of point 10001 change. The newest row
+      // remains acknowledged and the aggregate must lose its demand.
+      await priority(1, /^1L$/)
+      hiddenAck = true
+      await priority(1, /^1$/)
+      reconcile = false
+      await expectAck(() => measurement(2).click(), 10002, 0x100)
+      const f8 = () => page.keyboard.press('F8')
+      await expectAck(f8, 0, 0x400)
+      await modes.nth(0).click()
+      await expectAck(f8, 0, 0x400)
+      await page.evaluate(() => {
+        window.sounds = []
+        HTMLMediaElement.prototype.play = async function () { window.sounds.push(this.src) }
+      })
+      await page.locator('.viewer-bar button:has(.mdi-volume-off)').click()
+      await page.waitForFunction(() => window.sounds.length >= 2)
+      assert.deepEqual(await page.evaluate(() => window.sounds.slice(0, 2)),
+        [origin + '/sounds/noncritical.wav', origin + '/sounds/critical.wav'])
+      await modes.nth(2).click()
+      await page.locator('.viewer-query button.v-btn').click()
+      await count(2500)
+      await page.locator('.viewer-query .text-warning').waitFor()
+      await f8()
+      await frame()
+      assert.equal(writes, 4)
+      assert.equal(issueRequests, 0)
+      return { writes, issueRequests }
+    }
     const scrollMs = await scrollGrid(grid, frame, taskMs)
     const before = await taskMs()
     await modes.nth(1).click()

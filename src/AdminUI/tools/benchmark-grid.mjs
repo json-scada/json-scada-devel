@@ -1,6 +1,6 @@
 // Shared production-build harness for the virtual grid viewers.
 import { createRequire } from 'node:module'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import assert from 'node:assert/strict'
 
@@ -98,6 +98,9 @@ export async function benchmark(viewer, fixture) {
     for (let i = 0; i < runs; i++)
       for (const build of i % 2 ? [...builds].reverse() : builds)
         samples[build].push(await measure(browser, build, viewer, fixture))
+    if (process.env.GRID_SAMPLES_FILE) {
+      writeFileSync(process.env.GRID_SAMPLES_FILE, JSON.stringify(Object.values(samples), null, 2) + '\n', { flag: 'wx' })
+    }
     for (const [build, rows] of Object.entries(samples)) {
       const median = {}
       for (const key of Object.keys(rows[0])) {

@@ -1,4 +1,5 @@
 const path = require('path')
+const { capabilities, sessionKey } = require('./alarm-issues.controller')
 
 exports.login = (req, res) => {
   res
@@ -13,7 +14,12 @@ exports.userBoard = (req, res) => {
   const rights = {}
   for (const [k, v] of Object.entries(req.rights || {}))
     if (typeof v === 'boolean') rights[k] = v
-  res.status(200).send({ ok: true, rights })
+  res.status(200).send({
+    ok: true,
+    rights,
+    capabilities: capabilities(),
+    issueSession: sessionKey(req),
+  })
 }
 
 exports.adminBoard = (req, res) => {

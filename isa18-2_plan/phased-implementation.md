@@ -1,0 +1,242 @@
+# JSON-SCADA alarm management software development plan
+
+**Start with a single end-to-end feature.** Select an existing alarm occurrence in Alarms Viewer, send a report and retrieve the resulting issue in a separate Alarm Management page. Prove that the report leaves the live alarm untouched. Build assignment, investigation and verification on that foundation.
+
+This backlog is for backend, frontend, database, runtime, test and build engineers. Each checkbox is proposed development work. Each phase ends with a reproducible software check. Site configuration, operator training, commissioning and authorization to change live operation remain in `ISA18_2_ALARM_MANAGEMENT_PLAN.md`, sections 3 and 9–13. Use synthetic inputs and isolated databases throughout development.
+
+## Build order
+
+| Phase | Depends on | Engineering owner | Mergeable result | Main plan package |
+|---|---|---|---|---|
+| A | None | Test and API | Legacy regression fixtures and feature boundaries | 0, 1 |
+| B | A | MongoDB and Node.js | Issue persistence, authorization and API | 1A |
+| C | B contracts | Vue | Report form, queue and issue detail | 1A |
+| D | B and C | Integration | Release 1, asynchronous issue tracking | 1A |
+| E | D | Backend and Vue | Release 2, definition register and revision review | 3, early 8 |
+| F | A | Processor developers | Capture benchmark and architecture decision | 2 |
+| G | E and F | Runtime | Deterministic shadow engine | 4 |
+| H | G | Server, runtime and Vue | Managed actions, viewer projections and audio | 5–7 |
+| I | H | Data engineering | Rebuildable metrics and evidence exports | 8 |
+| J | H | Platform developers | Service packaging, upgrade and recovery tools | 9 |
+| K | I and J | Test automation | Release 3, managed runtime release candidate | 9, test support for 10–11 |
+
+Develop C against the B interface fixtures while persistence is under development. F can run independently of B–E. If capture proves impractical, ship releases 1 and 2 with the existing processors. I and J can proceed in parallel. New identifiers below are proposed names. Existing paths identify integration points.
+
+## A. Protect the existing alarm path
+
+- [x] **A1** Build a disposable MongoDB replica-set fixture from `mongo_seed/b_create-db.js`. Seed two stations, restricted and unrestricted users, a report-only user and a reviewer. Map display reference #70821 to a real BSON ObjectId. Include returned unacknowledged and active acknowledged rows, deleted tags and reused point keys.
+- [x] **A2** Add regression cases around `src/server_realtime_auth/app/services/alarm-list.js`, `index.js` and `graphql-server.js`. Pin active-or-unacknowledged selection, station filtering before limits, historical behavior, occurrence and point acknowledgement and digital event reset.
+- [x] **A3** Extend the AdminUI viewer test harness with a changing row order, a limited result set and an unavailable issue endpoint. Capture current Normal, Aggregated and Historical modes, F8 scope, selection and sound behavior.
+- [x] **A4** Record baseline query plans, request counts, p95 and p99 live read and acknowledgement latency, refresh cost, heap and database load. Store fixture size, test hardware, versions and repeat count. Define regression tolerances in the benchmark configuration before comparing branches.
+- [x] **A5** Specify independent capabilities for issue reporting, management pages, register editing and runtime mode. Default existing installations to legacy behavior. A missing capability on an older server hides the associated controls. Client visibility never grants server access.
+
+**Merge check** — Run the suite against the unmodified legacy paths. With every added feature disabled, the viewer makes no issue requests and existing API responses, processor outputs and audio behavior remain unchanged.
+
+### Reproducing the legacy baseline
+
+1. In `src/server_realtime_auth` with dependencies installed and local Docker available, run `ALARM_BASELINE=1 node --test alarm-regression.js`. The suite starts an isolated MongoDB 8 replica set and authenticated API. The synthetic reporter and reviewer have no live acknowledgement rights. Actual issue permissions belong to B. The digital event fixture uses the #70821 reference to test reset behavior.
+2. In `src/AdminUI`, build with `npm run build`. Use the Playwright and Chromium setup in `tools/benchmark-alarms.mjs`. Run `ALARM_REGRESSION=1 RUNS=1 node tools/benchmark-alarms.mjs` independently. The stub returns 503 for issue requests. Missing capabilities must yield zero such requests. Playback assertions check browser audio calls, not physical speakers.
+3. With regression mode unset, run `RUNS=3 node tools/benchmark-alarms.mjs` and separately `RUNS=3 HEAP_ONLY=1 node tools/benchmark-alarms.mjs`. The viewer figures use simulated responses. API percentiles use real sequential loopback requests over a shrinking list of outstanding occurrences. Database counters cover all activity in the temporary server during the sample.
+4. Use `alarm-benchmark.json` as the comparison configuration. The recorded API run is an initial reference. Before comparing changes, collect at least three runs per build on the same host, alternating order. Compare median per-run percentiles for both read and acknowledgement, and median values for the other metrics. Investigate increases above the configured percentages and any change in query plan, acknowledgement targets or legacy issue traffic. These are proposed engineering tolerances, not production latency guarantees.
+
+### Capability contract for subsequent phases
+
+Keep this contract dormant in Phase A. No production schema, endpoint or feature flag is required to run the baseline. In B, extend the authenticated session check with optional server capabilities separate from user rights. Resolve each independently and deny unknown values. Keep the old session fields compatible.
+
+| Proposed capability | Missing or disabled | When enabled |
+|---|---|---|
+| `issueReporting` | No report control, duplicate lookup or issue request | Allow reporting only with station-scoped report permission, even without management access |
+| `issueManagement` | No navigation, route access or background queue polling | Lazy-load the issue workspace for authorized users. Check each read, transition and evidence request on the server |
+| `registerEditing` | No register mutation controls or writes | Permit authorized draft changes only. Approval and release need separate rights |
+| `runtimeMode` | Legacy detection and acknowledgement | Shadow isolates outputs. Managed mode additionally requires server-confirmed ownership for each point. UI state cannot transfer ownership |
+
+On logout, user change or revocation, invalidate cached permissions and cancel affected queries. During a session outage retain the current live alarm display with a freshness indication. Never switch a managed writer to legacy on a failed browser request. Server-side ownership and the established recovery procedure remain authoritative.
+
+## B. Build the issue service independently of realtime actions
+
+**Primary areas** — `mongo_seed`, `src/server_realtime_auth`, `docs/schema.md` and the MCP schema copies.
+
+### Persistence and API contract
+
+Use the existing server database connection and authenticated route conventions. Keep the issue controller separate from `alarms.controller.js`. Put transition validation in a testable service and database queries in a repository module. The issue repository reads authorized occurrence data and writes only issue-owned records.
+
+| Collection | Data and constraint |
+|---|---|
+| `alarmIssues` | Stable ID, human reference, station, category, status, owner, reviewer, deadlines, version and timestamps. Unique reference and compound indexes supporting station/status/due date and owner/status |
+| `alarmIssueReports` | Original actor, submission key, request fingerprint, receipt, occurrence ID and note. The snapshot lives in `alarmIssueEvidence`. Unique actor plus submission key |
+| `alarmIssueEvidence` | Issue ID, source identity, time window, coverage, provenance and immutable supporting material. Index issue and observation time |
+| `alarmIssueHistory` | Actor, decision, reason, previous and resulting status, issue version and time. Unique issue plus version |
+| `alarmIssueNotifications` | Pending notification, recipient, history reference and retry state. Deduplicate per recipient and transition |
+
+Use the authenticated POST route family under `/Invoke/auth/alarmIssues/`. Keep the existing server error envelope and supply stable machine-readable failure reasons. Return UTC timestamps and serialize ObjectIds consistently with the existing alarm list.
+
+| Operation | Required behavior | Failure case to automate |
+|---|---|---|
+| `report`, `receipt` | Resolve a single authorized occurrence, create or attach a report and return its receipt. Same actor, key and payload returns the original receipt | Reusing the key with changed content fails. Unknown or unauthorized occurrence cannot create a report |
+| `list`, `get` | Apply station restrictions before counts and paging. Sort by requested field with unique ID as tie-breaker. Include version and allowed next operations | A restricted user cannot infer hidden items through totals or duplicate suggestions |
+| `assign`, `comment`, `link` | Check expected version and actor rights, record a new version and reject duplicate cycles | Two competing assignments produce one success and one conflict without overwriting notes |
+| `transition` | Apply the state table in `README.md`. Validate required owner, work references, review evidence and reasons by transition | Reject skipped review, missing evidence, stale version and unauthorized closure |
+| `evidence`, `history` | Page only authorized supporting records. Preserve original evidence if linked source rows expire | Missing evidence yields explicit incomplete coverage and blocks claims of verified improvement |
+
+For the first release, constrain a case to one station. Cross-station analysis can link separately authorized cases later. Use atomic version checks and a transaction for the report, case, history and pending notifications. If an insert races a retry, resolve the unique submission key and compare its fingerprint. Return success only after commit. A notification retry must never repeat the original transition.
+
+### Implementation tasks
+
+- [x] **B1** Define separate records for issues, submitted reports, evidence and append-only issue history. Bind a report to source occurrence ID, station, point generation when known, observation window, reporter and submission key. Keep a bounded immutable snapshot so routine history cleanup cannot erase the basis for a decision.
+- [x] **B2** Add an idempotent upgrade for existing installations and matching fresh-install seeds. Index unique submission keys per principal, station and status by due date, owner and status, and evidence by occurrence. Test migration twice and on a database with older alarm rows.
+- [x] **B3** Define report, search, detail, assign, comment, link duplicate, submit for review, record work, verify, close and reopen operations. Validate expected issue version, actor, allowed transition and required fields. Commit each transition with its audit entry. Return a durable receipt before notifying users.
+- [x] **B4** Extend `app/models/role.model.js`, `app/services/user-rights.js`, role seeds and AdminUI role editing together. Separate report-only, triage, investigation, review and audit permissions. Intersect every read and mutation with current station rights. Check linked evidence, duplicate suggestions, counts, exports and notification recipients. A report-only user can retrieve a receipt without seeing restricted case notes.
+- [x] **B5** Bound result pages, evidence periods, query times and concurrency. Give live reads and acknowledgements priority under contention. Prevent issue operations from invoking alarm acknowledgement, event reset, silence, suppression, configuration release or device commands.
+- [x] **B6** Prepare backup and restoration of issue data and history separately from project configuration import. Expose pending receipt age, failed notifications, concurrency conflicts and unavailable evidence.
+
+**Implementation status** — The service is opt-in. See `src/server_realtime_auth/README.md` for switches, payloads and recovery. The in-app inbox is transactional. Verification uses reviewer attestations. Phase C owns the two UI entry points. B5 has a four-request admission limit, bounded database reads and live-state isolation tests. The contention regression blocks all four issue slots, checks that additional issue work receives `BUSY` and requires a live list and acknowledgement to finish before the blocked reads return. This checks isolation on a disposable replica set. Site capacity testing remains part of rollout.
+
+**Exit evidence** — Server tests show one accepted report after a lost response and retry, a conflict for concurrent owners, rejection after rights revocation and no live document changes from any issue action. Compare fresh and upgraded database indexes.
+
+**Rollback** — Disable issue writes and preserve records for authorized read-only review. Revert application routes if necessary. Leave additive collections intact.
+
+## C. Deliver a complete issue across two UIs
+
+**Primary areas** — `src/AdminUI` viewer, navigation, role editor, locale files and separate Alarm Management pages. Use the five screen designs in this folder as review fixtures.
+
+### Vue component boundaries
+
+| Area under `src/AdminUI/src` | Responsibility |
+|---|---|
+| `components/AlarmsViewerPage.vue` and `ReportAlarmIssue.vue` | Keep live polling in the viewer. Pass a frozen source identity to the form. Stop report-button clicks from triggering row acknowledgement |
+| `router/index.js`, `lib/navItems.js`, `lib/roleRights.js` | Add separate lazy-loaded management routes, sidebar entry and rights checks. Refresh capabilities after identity changes |
+| `lib/alarmIssues.js` | Typed operation contracts in the existing JS style, request cancellation, receipt reconciliation and explicit conflict handling. Keep issue requests independent from `opcClient.js` refreshes |
+| `AlarmIssuesPage.vue` and `AlarmIssueDetailPage.vue` | Own queue filters, paging, activity history, evidence and review actions. Discard stale responses when navigating between cases |
+| `components/RolesManagementTab.vue` and `locales` | Expose only applicable permissions. Supply all new labels, status names and errors in all 13 locales |
+
+- [x] **C1** Preserve the Alarms Viewer route, filters, keyboard behavior and legacy acknowledgement semantics. Add an explicit report control independent of row acknowledgement. In Aggregated mode require selection of a specific occurrence before reporting.
+- [x] **C2** Pin the occurrence identity when the report panel opens. Display the attached snapshot, category, optional note and permitted duplicate matches. Keep audio and incoming rows live. Retain an unconfirmed draft within the authorized session and reconcile a lost receipt before retrying.
+- [x] **C3** Add a separately authorized Alarm Management navigation entry, queue and issue detail route. Persist filters per user. Provide unassigned, mine, overdue and verifying views with server-side counts, cursor paging and visible data age.
+- [x] **C4** Implement assignment, due dates, reassignment history, linked reports, investigation log, source timeline and bounded trend comparison. Preserve the original window when the user adds a new observation. Distinguish unavailable evidence from zero events.
+- [x] **C5** Route corrective work to a maintenance reference, procedure review, training action or controlled change request. For release 1, support existing external reference numbers and evidence without depending on automated integration.
+- [x] **C6** Capture verification criteria before work starts. Compare equivalent intervals, source continuity, delivery and impairments. Require reviewer disposition, preserve failed checks and support return to owner, duplicate linkage and reopening. Distinguish administrative disposition from verified improvement.
+- [x] **C7** Update all supported locales, keyboard focus, right-to-left layout, themes and small screens. Keep the live console open when an authorized user opens an issue in a new tab. Never load investigation queries as a prerequisite for the live list.
+
+**Implementation** — The Alarms Viewer flag opens a report for one occurrence. The authenticated management queue is at `/#/alarm-issues` and case pages at `/#/alarm-issues/<id>`. The report and management switches are independent. The application uses generated case references. AM-142 is the illustrative walkthrough label.
+
+**Reproduce** — Build with `npm run build` in `src/AdminUI`. With Docker, Chromium and Playwright Core available as for Phase A, run `ISSUE_UI=1 node --test alarm-regression.js app/services/ldap.test.js` in `src/server_realtime_auth`. The browser test intercepts static files from the build and drops the first report response after commit. It uses separate investigator and reviewer sessions, verifies receipt recovery, assignment, approval, work recording and closure, then checks the narrow Arabic layout. Run the disabled-feature viewer regression from Phase A separately.
+
+**Exit evidence** — Demonstrate the full AM-142 scenario. The 24-hour report contains 37 occurrences. The later seven-day comparison contains 142 before and 8 after. Show that the reviewer cannot claim improvement from counts alone. A new occurrence remains actionable after AM-142 closes.
+
+**Rollback** — Hide the report entry and engineering pages independently. Preserve access to outstanding work through an authorized export or read-only queue.
+
+## D. Integrate and release asynchronous issue tracking
+
+- [x] **D1** Build a browser test with separate operator and investigator sessions against the seeded server. Select #70821, reorder the grid, submit the pinned occurrence, retrieve AM-142 from another session and verify exact source identity.
+- [x] **D2** Interrupt the response after commit, retry and assert one receipt and one creation event. Try simultaneous assignments, role revocation, duplicate linkage, invalid transitions, missing evidence and reopening. Check version history after every operation.
+- [x] **D3** Snapshot `alarmsData`, `soeData`, `realtimeData` including point −1 and `commandsQueue` with external producers paused. Exercise all issue mutations. Assert no writes to those collections. Then independently acknowledge and normalize the source and assert unchanged issue status.
+- [x] **D4** Run an issue search and evidence query during a simulated flood. Inject slow queries, server errors and unavailable issue storage. Compare live behavior with A4. Verify no unbounded retries or blocking calls on the live refresh path.
+- [x] **D5** Test older server with new UI, new server with older UI, upgrade twice, restore issue history and disable the feature after creation. Confirm no new engine, SQL service or processor upgrade is needed for release 1.
+
+**Release 1 candidate** — The local server and AdminUI package, migration instructions in `release-1.md` and measurements in `phase-d-results.json` cover the software checks. External publication and site activation are separate decisions. A failure in issue storage must leave the existing alarm path usable. A rollback preserves all issue data.
+
+## E. Rationalization, controlled revisions and assessment
+
+Maintain definition, revision and change-request services in `src/server_realtime_auth` and lazy-loaded register and comparison pages in AdminUI. Keep stable definition IDs independent of tag names. Store approved revisions immutably and maintain a separate effective revision pointer. Reuse B permissions and history patterns with distinct editing and approval rights.
+
+- [x] **E1** Import tag settings as draft candidates. Identify duplicates, legacy disables, contradictory thresholds, missing units and deleted or reused point keys. Provide a dry-run difference report and row-level diagnostics.
+- [x] **E2** Build a station-scoped candidate editor and validation service. Capture cause, consequence, response, available time, priority rationale, class, routing, test interval and suppression eligibility per condition. Record rejected candidates and outstanding exceptions.
+- [x] **E3** Version the philosophy, definitions and response instructions. Separate author, reviewer and release roles. Show effective, proposed and approved values together. Invalidate approval when reviewed content changes.
+- [x] **E4** Add a controlled change record linked to the originating issue. Require impact analysis, test evidence, temporary-change expiry where applicable and a restoration plan. Keep approved revisions staged. Prevent writes to legacy point settings from this workflow.
+- [x] **E5** Build frequent, standing, fleeting and recurring alarm assessments from available evidence. Show the calculation window, missing coverage and source. Permit assessment-to-issue handoff with deduplication. Reserve position-level delivery claims for verified presentation records.
+
+**Implementation status** — Enable `JS_ALARM_REGISTER=true` in a test deployment. Use `/#/alarm-register` and `/#/alarm-register/<id>?station=<station>`. The authenticated register service stores a change request as a submitted definition revision. Its decisions refer to that version. The assessment uses retained occurrences and shows unknown coverage. Staging never changes the effective pointer.
+
+**Station philosophy** — Each station keeps append-only policy versions in `alarmPhilosophies`, proposed by an author and decided by a different reviewer. A definition binds an approved version and copies its text. Submission, approval and staging require the binding to match the current approved policy, so a newer policy forces a reviewed redraft.
+
+**Verification** — In `src/server_realtime_auth`, run `node --test --test-name-pattern='station register' alarm-regression.js` against the disposable replica set. The full `ISSUE_UI=1` procedure also checks station preview, draft import and editing in the production browser build. Run the Phase A viewer regression separately. The Phase D package and benchmark results remain the Release 1 reference.
+
+**Release 2 decision** — An engineer and operator can trace a finding to a reviewed definition and reproduce its assessment. Fixtures cover accepted, rejected and incomplete conditions. A stale draft cannot overwrite a newer revision. Publishing to runtime remains disabled. Withdraw an erroneous import by restoring the prior draft or staged revision while retaining review history.
+
+## F. Decide whether durable capture is viable
+
+- [x] **F1** Feed identical traces separately through `src/cs_data_processor` and `src/cs_data_processor-go`. Compare converted input before coalescing with final point values, SOE, occurrence rows and audio. Include multiple transitions within one flush interval.
+- [x] **F2** Compare change-stream, batch lookup and enabled queue paths. Demonstrate recoverable event identity, order, checkpointing and gap detection for each candidate source. Exclude unsupported paths from managed enrollment.
+- [x] **F3** Measure write amplification, storage per retained hour, maximum backlog, recovery speed and added latency. Interrupt capture before and after commit, force a leader change and exhaust the replay window.
+- [x] **F4** Compare a dedicated Go engine with equivalent logic in both processors against A4, support burden and parity cost. Record the decision, rejected options, open risks and revised estimate.
+
+**Exit evidence** — Independent accounting reconciles every expected transition or explicitly identifies an induced unrecoverable gap. No capture work changes legacy outputs. If the design fails, remove the experimental adapter and continue the independent issue and engineering releases.
+
+**Decision** — Use an independent Go service for shadow evaluation of versioned supervised whole-payload updates. See `capture-study.md` and `phase-f-results.json`. Queue enrollment and live ownership remain disabled. Reproduce with `npm run alarm-capture` in `src/benchmark`.
+
+## G. Run the alarm engine in shadow
+
+If F selects the dedicated service, use the proposed `src/alarm-management-go` module. Separate the pure state transition function, clock and deadline scheduler, input adapters, MongoDB persistence and output publishers. If F selects embedded evaluation, run the same timestamped fixtures in both processors. Keep shadow output isolated in either design.
+
+- [ ] **G1** Implement the selected topology with stable condition IDs, per-point sequencing, versioned bindings, event deduplication and a persisted leadership epoch. Reject stale leader writes.
+- [ ] **G2** Implement analog and digital qualification, hysteresis, delays, quality changes, escalation, independent acknowledgement obligations, momentary events and restart recovery. Use a deterministic clock for boundary tests.
+- [ ] **G3** Persist condition state, immutable decisions, occurrence identity and pending delivery together. Recover incomplete publication idempotently. Expose input and projection lag, pending deadlines and evidence gaps.
+- [ ] **G4** Isolate shadow collections and disable live audio, point writes, operator mutations and notifications. Compare decisions against the original trace and the approved policy. Classify differences as intentional, legacy discrepancy, missing input or defect.
+
+**Exit evidence** — QA can replay the same trace after interruption with identical logical results. Every discrepancy has a named disposition. Shadow can be stopped without changing live alarm ownership.
+
+## H. Integrate managed operation in a test environment
+
+Integrate `src/server_realtime_auth/index.js`, `graphql-server.js`, both processors, `src/alarm_beep` and AdminUI through an explicit point-ownership contract. Leave existing issue APIs independent. Make alarm actions separately testable from issue actions.
+
+- [ ] **H1** Route managed actions through a common authorization and sequencing service behind the existing realtime and GraphQL interfaces. Cover MCP and custom clients. Reject malformed occurrence IDs, stale versions and expired bulk snapshots. Prevent newly arrived alarms from being included in an earlier bulk request.
+- [ ] **H2** Add managed status, response guidance, priority and position counts to the live viewer. Test the dashboard, Tabular Viewer, point dialogs and SVG alarm box. Preserve existing history and station scoping. Keep issue submission optional.
+- [ ] **H3** Coordinate legacy and managed audio at the position level. Exercise reserved point −1, physical speakers and browser playback. Verify that silencing one generation cannot mute later arrivals or another desk.
+- [ ] **H4** Implement bounded shelving, approved mode-based suppression and tracked out-of-service work as independent reasons. Test overlap, expiry during outage, uncertain mode input, manual restoration, functional testing and shift handover.
+- [ ] **H5** Protect managed configuration across tag editing, Excel, imports, CLI, GraphQL, MCP and automatic point creation. Report drift and require approved activation. Verify that issue closure never releases a revision.
+- [ ] **H6** Exercise ownership transfer in an isolated replica set. Fence stale writers and drain queued updates. Preserve unacknowledged and returned occurrences, timers, shelves and actions that cross the transfer boundary.
+
+**Exit evidence** — The integrated system passes the state table in section 6 of the main plan and the independent workflow scenarios in the walkthrough. Stop integration on any duplicate writer, hidden demand or cross-station effect. Restore the isolated baseline and replay the failure before resuming.
+
+## I. Implement reporting and audit exports
+
+- [ ] **I1** Build a checkpointed aggregation worker over committed presentation, delivery and suppression events. Count logical demands by position and generation. Keep occurrence counts and delivery failures separate.
+- [ ] **I2** Version formulas for aligned intervals, flood entry and exit, repeat frequency, fleeting and stale alarms, acknowledgement delays and overlapping impairments. Retain coverage, inclusion rules and source watermark per calculation.
+- [ ] **I3** Implement scoped summary, drill-down and export endpoints. Connect the Performance page to issue creation through B. Attach a saved evidence window and calculation version so later recomputation cannot silently change a case.
+- [ ] **I4** Generate an audit bundle with policy revision, configuration differences, change decisions, occurrence timeline, delivery status and linked issue history. Apply access controls before export and bound memory use for large periods.
+
+**Merge check** — Compare independently calculated fixtures with worker output across duplicate deliveries, late events, missing intervals, daylight-saving transitions and two browser sessions. Restart midway through aggregation and compare with a clean rebuild. Unavailable reporting must not interrupt alarm processing.
+
+## J. Package the software and implement upgrade tooling
+
+- [ ] **J1** Add optional runtime build targets, configuration templates and service definitions for the selected topology. Keep both Dockerfiles, compile and demo Compose, Supervisor, Windows and Linux packaging consistent. Verify service-disabled startup without new dependencies.
+- [ ] **J2** Implement schema-version discovery, dry-run migration, restartable index creation and a compatibility report for active and standby writers. Refuse managed ownership when a writer lacks the required capability.
+- [ ] **J3** Implement a scoped ownership transfer tool with preview, checkpoint, pending-write drain, epoch update, reconciliation and an auditable result. Block reversal if open obligations cannot be represented. Never silently discard latches or impairments.
+- [ ] **J4** Extend configuration export for versioned definitions and permissions. Test full runtime restore separately with issue evidence, pending actions, timers, leases and retained input. Document which records each artifact contains.
+- [ ] **J5** Expose readiness, queue age, last committed sequence, timer lag, leader identity, delivery failures and projection drift. Include version and mode in diagnostics. Avoid tag IDs as unbounded metric labels.
+
+**Merge check** — Build each supported target. Install fresh, upgrade from legacy, interrupt and repeat migration, start without the module and reverse a simulated transfer. Verify that only one writer can commit after restart and that stale binaries cannot take over.
+
+## K. Automate regression and release qualification
+
+- [ ] **K1** Add fast per-change checks for the affected modules and a separate replica-set integration job. Use disposable data and synthetic identities. Record the test seed, build revision and exact failing sequence.
+- [ ] **K2** Extend `src/benchmark` to compare the complete expected transition ledger with actual results under burst load. Compare both processor implementations separately. Exercise all supported capture paths and retain latency, memory, storage and backlog measurements.
+- [ ] **K3** Automate failures before capture, between capture and commit, after commit before publication, during leadership transfer and during timer expiry. Check for duplicate effects, silent gaps, stale acknowledgements and lost pending obligations.
+- [ ] **K4** Run older clients against mixed ownership, multiple stations and multiple operating positions. Verify legacy outputs, independent issue failures, cross-position audio isolation and access controls after session changes.
+- [ ] **K5** Assemble a versioned release candidate with binaries, UI assets, migration tooling, compatibility matrix, schema documentation, reproducible test traces, performance comparison and known limitations. Keep managed activation opt-in.
+
+### Verification by repository component
+
+| Working directory | Existing check to retain | New automated coverage |
+|---|---|---|
+| `src/server_realtime_auth` | Node test runner and authenticated route checks | Issue transition matrix, database transaction retries, station scope and live-action isolation |
+| `src/AdminUI` | `npm run build`, `npm run lint` and `node tools/benchmark-alarms.mjs` | Cross-session scenario, focus and keyboard safety, 5,000 live rows and 2,500 historical rows with investigation traffic |
+| `src/cs_data_processor` | `npm test` | Capture, ordered replay, timer fixtures and legacy parity |
+| `src/cs_data_processor-go` | `go vet ./...`, `go test ./...` and `gofmt -l .` | Same trace corpus, BSON type comparison and restart races |
+| Proposed Go service if selected | Introduce unit, integration and race checks with the module | Deterministic clock, transactional journal, fenced leadership and replay |
+| Repository root | `node docs/check-links.mjs` and applicable build jobs | Package smoke tests, upgrade and restore matrix |
+
+**Release 3 check** — Require zero unexplained missing or duplicate demands on the reference corpus, explicit detection of injected unrecoverable gaps, no unauthorized mutations and no breach of the recorded A4 limits. The software artifact is ready for a separate site assessment. Installation and activation are outside this backlog.
+
+## Suggested first pull requests
+
+| Order | Scope | Review proof |
+|---|---|---|
+| 1 | A fixtures, historical query regression and baseline | Results from unchanged runtime and viewer |
+| 2 | B collections, migration and repository tests | Identical indexes after fresh install and repeated upgrade |
+| 3 | B authorization, report submission, receipt and scoped read | Retry after lost response, inaccessible station and audit assertions |
+| 4 | C report panel and read-only issue route | End-to-end report from a row that moves during refresh |
+| 5 | B transition validation and C assignment, evidence and review pages | Two-session conflict, failed verification, closure and reopening |
+| 6 | D regression suite, upgrade compatibility and release documentation | Release 1 runs with both existing processors unchanged |
+
+Keep each change independently buildable. Land feature controls before exposing incomplete routes. For every change, record the task IDs, affected contracts, migration behavior, tests, disabled-mode behavior and recovery steps in its review description. Update owning DOX files when the implementation changes a durable contract.

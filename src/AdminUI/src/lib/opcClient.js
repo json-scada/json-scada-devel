@@ -443,11 +443,26 @@ function alarmFormatter(cfg) {
   }
 }
 
+// Compare raw fields before allocating thousands of Date objects and lazy
+// display getters. Include hidden occurrences and the optimistic local ACK,
+// which may disagree with the stored ack until the next successful refresh.
+function sameAlarm(a, b) {
+  return a._id === b._id && a.pointKey === b.pointKey && a.tag === b.tag &&
+    a.group1 === b.group1 && a.group2 === b.group2 && a.description === b.description &&
+    a.type === b.type && a.priority === (typeof b.priority === 'number' ? b.priority : 9) &&
+    a.value === b.value && a.valueString === b.valueString && a.alarmText === b.alarmText &&
+    a.alarmRange === b.alarmRange && a.active === b.active &&
+    a.ack === b.ack && a.acked === (b.ack !== 0) && a.ackUser === b.ackUser &&
+    a.timeTag === b.timeTag && a.timeTagAtSource === b.timeTagAtSource &&
+    a.timeTagAtSourceOk === b.timeTagAtSourceOk && a.timeTagAck === b.timeTagAck &&
+    a.timeTagNormal === b.timeTagNormal
+}
+
 // Reads the alarm list (server_realtime_auth auth/listAlarms).
 // params: { mode: 'realtime' | 'historical', timeBegin, timeEnd (Date),
 // group1: [station], text, unackedOnly, limit }.
 // Returns { alarms: [row], limited } with rows ready for the grid.
-export async function readAlarms(params, cfg, timeoutMs = 10000) {
+export async function readAlarms(params, cfg, timeoutMs = 10000, previous) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   let json
@@ -471,6 +486,8 @@ export async function readAlarms(params, cfg, timeoutMs = 10000) {
     throw new Error(json.message || 'access denied')
   }
   if (json?.error || !Array.isArray(json?.alarms)) throw new Error(json?.error || 'invalid answer')
+  if (previous?.length === json.alarms.length && json.alarms.every((row, i) => sameAlarm(previous[i], row)))
+    return { limited: !!json.limited, alarms: previous }
   const fmt = alarmFormatter(cfg)
   return {
     limited: !!json.limited,

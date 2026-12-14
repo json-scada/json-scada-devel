@@ -7,7 +7,8 @@
   "scripts": {
     "bench": "node run-benchmark.js",
     "quick": "node run-benchmark.js --sizes 10000 --rates 2000 --duration 15 --warmup 5",
-    "compare-images": "node run-benchmark.js --mongo-image mongo,percona"
+    "compare-images": "node run-benchmark.js --mongo-image mongo,percona",
+    "alarm-capture": "node alarm-capture.js"
   },
   "license": "GPL-3.0",
   "dependencies": {

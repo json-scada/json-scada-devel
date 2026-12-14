@@ -4,6 +4,7 @@ const controller = require('../controllers/auth.controller')
 const processController = require('../controllers/processManagement.controller')
 const cimEmsController = require('../controllers/cimEms.controller')
 const alarmsController = require('../controllers/alarms.controller')
+const issues = require('../controllers/alarm-issues.controller')
 const secEventsController = require('../controllers/secEvents.controller')
 const iec61131Controller = require('../controllers/iec61131.controller')
 
@@ -33,6 +34,20 @@ module.exports = function (app, accessPoint) {
 
   app.post(accessPoint + 'auth/signin', controller.signin)
   app.post(accessPoint + 'auth/signout', controller.signout)
+  for (const op of issues.registerOperations) {
+    app.post(
+      accessPoint + 'auth/alarmRegister/' + op,
+      authJwt.verifyToken,
+      issues.handler(op, true)
+    )
+  }
+  for (const op of issues.operations) {
+    app.post(
+      accessPoint + 'auth/alarmIssues/' + op,
+      authJwt.verifyToken,
+      issues.handler(op)
+    )
+  }
 
   app.use(
     accessPoint + 'auth/listUserActions',

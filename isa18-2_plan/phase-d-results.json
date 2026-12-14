@@ -1,0 +1,382 @@
+{
+  "reference": "74e6e5dc",
+  "environment": {
+    "node": "v26.15.0",
+    "mongo": "8.0.40",
+    "cpu": "Intel(R) Xeon(R) CPU E5-2666 v3 @ 2.90GHz",
+    "cores": 40,
+    "memoryGiB": 94.28,
+    "documents": 107,
+    "chromium": "Chromium 159.0.8154.58 Arch Linux",
+    "playwright": "1.66.0"
+  },
+  "plan": {
+    "isCached": false,
+    "stage": "SORT",
+    "sortPattern": {
+      "timeTag": -1,
+      "_id": -1
+    },
+    "memLimit": 104857600,
+    "type": "simple",
+    "inputStage": {
+      "stage": "FETCH",
+      "filter": {
+        "$or": [
+          {
+            "ack": {
+              "$eq": 0
+            }
+          },
+          {
+            "active": {
+              "$eq": true
+            }
+          }
+        ]
+      },
+      "inputStage": {
+        "stage": "IXSCAN",
+        "keyPattern": {
+          "group1": 1
+        },
+        "indexName": "alarmsGroup1Index",
+        "isMultiKey": false,
+        "multiKeyPaths": {
+          "group1": []
+        },
+        "isUnique": false,
+        "isSparse": false,
+        "isPartial": false,
+        "indexVersion": 2,
+        "direction": "forward",
+        "indexBounds": {
+          "group1": [
+            "[\"N01\", \"N01\"]"
+          ]
+        }
+      }
+    }
+  },
+  "lookup": [
+    "tagIndex"
+  ],
+  "interaction": [
+    {
+      "firstFrameMs": 968.7000000029802,
+      "firstLoadTaskMs": 807.615,
+      "initialJs": 678883,
+      "writes": 4,
+      "issueRequests": 0
+    }
+  ],
+  "results": {
+    "readMs.p95": {
+      "legacy": 49.52,
+      "candidate": 50.32,
+      "changePercent": 1.62,
+      "tolerance": 20,
+      "samples": [
+        [
+          58.16,
+          51.63,
+          42.21,
+          42.65,
+          49.52
+        ],
+        [
+          47.59,
+          44.58,
+          51.59,
+          50.32,
+          54.07
+        ]
+      ]
+    },
+    "readMs.p99": {
+      "legacy": 58.78,
+      "candidate": 59.39,
+      "changePercent": 1.04,
+      "tolerance": 20,
+      "samples": [
+        [
+          63.92,
+          60.12,
+          54.16,
+          56.2,
+          58.78
+        ],
+        [
+          57.06,
+          52.78,
+          61.14,
+          59.39,
+          61.59
+        ]
+      ]
+    },
+    "ackMs.p95": {
+      "legacy": 18.3,
+      "candidate": 17.62,
+      "changePercent": -3.69,
+      "tolerance": 20,
+      "samples": [
+        [
+          24.13,
+          17.29,
+          18.09,
+          18.69,
+          18.3
+        ],
+        [
+          18.65,
+          16.22,
+          17.6,
+          27.84,
+          17.62
+        ]
+      ]
+    },
+    "ackMs.p99": {
+      "legacy": 31.1,
+      "candidate": 20.54,
+      "changePercent": -33.94,
+      "tolerance": 20,
+      "samples": [
+        [
+          34.55,
+          20.75,
+          31.1,
+          34.18,
+          25.68
+        ],
+        [
+          32.38,
+          18.74,
+          18.78,
+          28.61,
+          20.54
+        ]
+      ]
+    },
+    "scanned": {
+      "legacy": 11202,
+      "candidate": 11262,
+      "changePercent": 0.54,
+      "tolerance": 10,
+      "samples": [
+        [
+          11202,
+          11202,
+          11202,
+          11202,
+          11202
+        ],
+        [
+          11264,
+          11262,
+          11262,
+          11262,
+          11262
+        ]
+      ]
+    },
+    "docsExamined": {
+      "legacy": 11102,
+      "candidate": 11157,
+      "changePercent": 0.5,
+      "tolerance": 10,
+      "samples": [
+        [
+          11103,
+          11102,
+          11102,
+          11102,
+          11102
+        ],
+        [
+          11159,
+          11157,
+          11157,
+          11157,
+          11157
+        ]
+      ]
+    },
+    "firstFrameMs": {
+      "legacy": 881.3,
+      "candidate": 895.4,
+      "changePercent": 1.6,
+      "tolerance": 20,
+      "samples": [
+        [
+          1095.4,
+          923.1,
+          992.3,
+          881.3,
+          873.7,
+          817.9,
+          796.5
+        ],
+        [
+          902.9,
+          900.5,
+          885.1,
+          1000.6,
+          895.4,
+          868.5,
+          847
+        ]
+      ]
+    },
+    "repeatMs": {
+      "legacy": 106.07,
+      "candidate": 92.14,
+      "changePercent": -13.13,
+      "tolerance": 20,
+      "samples": [
+        [
+          106.07,
+          118.25,
+          89.43,
+          101.83,
+          129.68,
+          93.29,
+          113.62
+        ],
+        [
+          92.14,
+          93.55,
+          95.27,
+          97.44,
+          61.27,
+          88.2,
+          87.58
+        ]
+      ]
+    },
+    "updateMs": {
+      "legacy": 189.49,
+      "candidate": 178.23,
+      "changePercent": -5.94,
+      "tolerance": 20,
+      "samples": [
+        [
+          206.68,
+          203.06,
+          152.18,
+          189.49,
+          200.52,
+          132.35,
+          170.1
+        ],
+        [
+          169.78,
+          166.53,
+          191.75,
+          195.71,
+          139.58,
+          181.64,
+          178.23
+        ]
+      ]
+    },
+    "scrollMs": {
+      "legacy": 1033.51,
+      "candidate": 1048.63,
+      "changePercent": 1.46,
+      "tolerance": 20,
+      "samples": [
+        [
+          935.59,
+          950.32,
+          1033.51,
+          1090.01,
+          939.52,
+          1034.44,
+          1058.01
+        ],
+        [
+          987.42,
+          1076.52,
+          1048.63,
+          1077.82,
+          1022.16,
+          1039.01,
+          1077.47
+        ]
+      ]
+    },
+    "aggregateMs": {
+      "legacy": 175.59,
+      "candidate": 124.7,
+      "changePercent": -28.98,
+      "tolerance": 20,
+      "samples": [
+        [
+          165.37,
+          177.46,
+          178.64,
+          165.03,
+          175.59,
+          174.74,
+          176.72
+        ],
+        [
+          124.7,
+          131.07,
+          109.57,
+          124.7,
+          105.5,
+          129.07,
+          143
+        ]
+      ]
+    },
+    "historyMs": {
+      "legacy": 238.11,
+      "candidate": 207.1,
+      "changePercent": -13.02,
+      "tolerance": 20,
+      "samples": [
+        [
+          245.61,
+          240.75,
+          238.11,
+          209.98,
+          218.85,
+          213.35,
+          239.33
+        ],
+        [
+          216.44,
+          227.11,
+          207.1,
+          181.8,
+          206.07,
+          222.63,
+          196.15
+        ]
+      ]
+    },
+    "heapMiB": {
+      "legacy": 15.99,
+      "candidate": 16.04,
+      "changePercent": 0.3,
+      "tolerance": 10,
+      "samples": [
+        [
+          15.99,
+          15.99,
+          16.04
+        ],
+        [
+          16.04,
+          16.04,
+          16.04
+        ]
+      ]
+    }
+  },
+  "failures": []
+}

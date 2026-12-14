@@ -1,0 +1,56 @@
+{
+  "comparison": {
+    "sameHostAndVersions": true,
+    "minimumPairedRuns": 3,
+    "medianMaxIncreasePercent": {
+      "readMs": 20,
+      "ackMs": 20,
+      "repeatMs": 20,
+      "updateMs": 20,
+      "firstFrameMs": 20,
+      "aggregateMs": 20,
+      "historyMs": 20,
+      "scrollMs": 20,
+      "heapMiB": 10,
+      "docsExamined": 10,
+      "scanned": 10
+    },
+    "maxExtraLegacyIssueRequests": 0,
+    "allowedAckTargetChanges": 0
+  },
+  "reference": {
+    "baseCommit": "74e6e5dc",
+    "cpu": "Intel Xeon E5-2666 v3 @ 2.90GHz",
+    "logicalCores": 40,
+    "memoryGiB": 94.28,
+    "node": "26.15.0",
+    "server": {
+      "mongo": "8.0.40",
+      "runs": 1,
+      "stations": 2,
+      "alarmDocuments": 107,
+      "readMs": { "requests": 100, "p95": 50.84, "p99": 62.22 },
+      "ackMs": { "requests": 100, "p95": 20.21, "p99": 25.65 },
+      "scanned": 11202,
+      "docsExamined": 11103,
+      "plan": ["IXSCAN alarmsGroup1Index", "FETCH", "SORT timeTag descending and _id descending", "lookup tagIndex"]
+    },
+    "viewer": {
+      "chromium": "159.0.8154.58",
+      "playwrightCore": "1.66.0",
+      "viewport": [1440, 900],
+      "realtimeRows": 5000,
+      "historyRows": 2500,
+      "runs": 3,
+      "heapRuns": 3,
+      "firstFrameMs": 895.4,
+      "repeatMs": 88.86,
+      "updateMs": 178.4,
+      "scrollMs": 1029.04,
+      "aggregateMs": 148.05,
+      "historyMs": 197.02,
+      "heapMiB": 16.04,
+      "interactionRun": { "writes": 4, "issueRequests": 0 }
+    }
+  }
+}

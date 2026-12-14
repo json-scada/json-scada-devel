@@ -19,6 +19,9 @@
         </v-btn>
       </template>
       <template #tools>
+        <v-btn v-if="resume" variant="tonal" size="small" @click="selection = { grouped:false, rows:[resume] }">
+          {{ t('issues.report') }} · {{ resume.tag }} ↻
+        </v-btn>
         <v-menu :close-on-content-click="false" location="bottom end">
           <template #activator="{ props }">
             <v-btn v-bind="props" icon size="small" variant="text" :disabled="!prefsReady"
@@ -111,7 +114,14 @@
         <tr :ref="itemRef" class="v-data-table__tr v-data-table__tr--clickable"
           :style="row.style" @click="row.onClick">
           <td v-for="col in headers" :key="col.key" :class="col.cellProps?.class">
-            <span v-if="col.key === 'descr'" class="d-block text-truncate" :title="item.descr">{{ item.descr }}</span>
+            <button v-if="col.key === 'report'" class="report-issue" type="button"
+              :aria-label="t('issues.report') + ' ' + item.tag" :title="t('issues.report')"
+              @click.stop="report(item)" @dblclick.stop>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path d="M5 22V3c5-4 9 4 15 0v11c-6 4-10-4-15 0"/>
+              </svg>
+            </button>
+            <span v-else-if="col.key === 'descr'" class="d-block text-truncate" :title="item.descr">{{ item.descr }}</span>
             <span v-else-if="col.key === 'displayValue'" class="d-inline-block text-truncate"
               :title="String(item.displayValue)" style="max-width: 240px">{{ item.displayValue }}</span>
             <span v-else-if="col.key === 'text'" class="d-inline-block text-truncate"
@@ -129,6 +139,7 @@
       </template>
     </v-data-table-virtual>
 
+    <ReportAlarmIssue v-if="access.report && selection" :selection="selection" @close="selection = null" />
     <!-- Point Info + Command dialogs (shared component) -->
     <PointInfoDialog v-if="infoOpen" v-model="infoOpen" :point-key="infoKey" />
 
@@ -145,7 +156,7 @@ import ViewerToolbar from './ViewerToolbar.vue'
 // A click acknowledges one occurrence in Normal and the whole point in
 // Aggregated. F8 acknowledges all realtime alarms.
 // Shift/Alt click opens the point.
-import { ref, shallowRef, defineAsyncComponent, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
+import { inject, ref, shallowRef, defineAsyncComponent, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { useRouter } from 'vue-router'
 import { useTheme } from 'vuetify'
@@ -161,6 +172,24 @@ import {
   getUserGroup1List,
 } from '../lib/viewerHelpers'
 
+const access = inject('issueAccess')
+const ReportAlarmIssue = defineAsyncComponent(() => import('./ReportAlarmIssue.vue'))
+const selection = shallowRef(null)
+watch(() => access.value.key, () => { selection.value = null })
+const resume = computed(() => {
+  if (!access.value.report || selection.value) return null
+  try {
+    const prefix = 'issue-draft:' + access.value.key + ':'
+    const key = Object.keys(sessionStorage).find(k => k.startsWith(prefix))
+    return key ? JSON.parse(sessionStorage.getItem(key)).source : null
+  } catch { return null }
+})
+function report(item) {
+  const grouped = mode.value === 'aggregated'
+  const list = grouped ? rows.value.filter(r => r.pointKey === item.pointKey && r.station === item.station && r.tag === item.tag) : [item]
+  selection.value = { grouped, rows: list.map(({ _id, tag, station, timeTag, displayValue, text }) =>
+    Object.freeze({ _id, tag, station, timeTag, displayValue, text })) }
+}
 const PointInfoDialog = defineAsyncComponent(() => import('./PointInfoDialog.vue'))
 const { t } = useI18n()
 const activeLabel = computed(() => t('alarmsViewer.state.active'))
@@ -238,9 +267,13 @@ const selectedColumns = ref(null)
 const visibleColumns = computed(() =>
   selectedColumns.value ?? (isRealtime.value ? realtimeColumns : historicalColumns)
 )
-const headers = computed(() =>
+const dataHeaders = computed(() =>
   allHeaders.value.filter((header) => !header.optional || visibleColumns.value.includes(header.key))
 )
+
+const headers = computed(() => access.value.report
+  ? [{ title: t('issues.report'), key: 'report', sortable: false, width: 48 }, ...dataHeaders.value]
+  : dataHeaders.value)
 
 function toggleColumn(key) {
   const columns = visibleColumns.value
@@ -360,28 +393,14 @@ const rootStyle = computed(() => ({
 }))
 
 // --- realtime feed -----------------------------------------------------------
-// Compare the complete grid snapshot, including optional columns and hidden
-// occurrences that affect aggregated acknowledgements. An ID can stay the
-// same when an alarm returns to normal or another operator acknowledges it.
-function sameAlarm(a, b) {
-  return a.rowId === b.rowId && a.pointKey === b.pointKey && a.tag === b.tag &&
-    a.station === b.station && a.descr === b.descr && a.displayValue === b.displayValue &&
-    a.text === b.text && a.active === b.active && a.priority === b.priority &&
-    a.acked === b.acked && a.ackUser === b.ackUser && a.timeTag === b.timeTag &&
-    a.timeTagAtSource === b.timeTagAtSource && a.timeTagAck === b.timeTagAck &&
-    a.timeTagNormal === b.timeTagNormal
-}
-
 async function pollTick() {
   if (disposed || !isRealtime.value) return
   const id = ++requestId
   fanState.value = '.'
   try {
-    const r = await opc.readAlarms({ mode: 'realtime' }, cfg.value)
+    const r = await opc.readAlarms({ mode: 'realtime' }, cfg.value, undefined, rows.value)
     if (disposed || id !== requestId) return
-    const prev = rows.value
-    if (prev.length !== r.alarms.length || !r.alarms.every((row, i) => sameAlarm(row, prev[i])))
-      rows.value = r.alarms
+    rows.value = r.alarms
     lastSuccess = Date.now()
     failed.value = false
     lastUpdate.value = new Date().toLocaleTimeString()
@@ -586,11 +605,12 @@ function fontInc(dir) {
   }
 }
 function copyGrid() {
-  copyRowsToClipboard(headers.value, visibleRows.value)
+  copyRowsToClipboard(dataHeaders.value, visibleRows.value)
 }
 
 // --- keyboard ----------------------------------------------------------------
 function onKeydown(e) {
+  if (selection.value) return
   const tag = (e.target && e.target.tagName) || ''
   const inInput = tag === 'INPUT' || tag === 'TEXTAREA'
   if (e.key === 'F8' && isRealtime.value) {
@@ -661,6 +681,8 @@ onUnmounted(() => {
 
 <style scoped src="../styles/alarmFilters.css"></style>
 <style scoped>
+.report-issue { display: grid; place-items: center; width: 100%; height: 100%; cursor: pointer; }
+.report-issue:hover { outline: 1px solid currentColor; }
 .alarms-root {
   height: 100vh;
   display: flex;

@@ -8,6 +8,8 @@ The JSON-SCADA MongoDB database is comprised of the following collections.
 * _commandsQueue_ - Queue for commands.
 * _soeData_ - Sequence of Events data. Normal collection; events older than the SOE retention are removed once a day. See [_soeData_ collection](#soedata-collection).
 * _alarmsData_ - Alarm list: one document per alarm occurrence, acknowledged by the operators. See [_alarmsData_ collection](#alarmsdata-collection).
+* _alarmPhilosophies_, _alarmDefinitions_, _alarmDefinitionRevisions_ and _alarmAssessments_ - Engineering register: station alarm philosophy versions, definitions, revision history and saved assessment handoffs.
+* _alarmIssues_ and four supporting collections - Station-scoped investigations, reports, evidence, decisions and inbox items.
 * _secEvents_ - Cyber-security events reported by the protocol drivers. See [_secEvents_ collection](#secevents-collection).
 * _processInstances_ - Configuration and information about JSON-SCADA instances of processes.
 * _hist_ - MongoDB time series historian (secondary to the PostgreSQL historian). See [_hist_ collection](#hist-collection).
@@ -30,6 +32,15 @@ Collections, validation and indexes are created by [mongo_seed/b_create-db.js](.
 | commandsQueue | normal, no automatic expiry | none | none (watched by change streams) |
 | soeData | normal, `soeRetentionDays` (60) | none | `timeTag`; `timeTagAtSource`; `group1`; `ack` |
 | alarmsData | normal, `alarmsRetentionDays` (60), acknowledged and inactive alarms only | none | `timeTag` (`alarmsTimeTagIndex`); `pointKey + active` (`alarmsPointActiveIndex`); `ack + timeTag` (`alarmsAckIndex`); `active + timeTag` (`alarmsActiveIndex`); `group1` (`alarmsGroup1Index`) |
+| alarmPhilosophies | normal, no expiry | application | unique `group1 + version` |
+| alarmDefinitions | normal, no expiry | application | unique `group1 + pointKey + condition` |
+| alarmDefinitionRevisions | normal, no expiry | application | unique `definitionId + version`, `group1 + content.issueRef` |
+| alarmAssessments | normal, no expiry | application | `group1 + definitionId + at` |
+| alarmIssues | normal, no expiry | application | unique `ref`, `group1 + status + dueAt`, `owner + status`, `group1 + updatedAt + _id` |
+| alarmIssueReports | normal, no expiry | application | unique `actor + submissionKey`, `issueId` |
+| alarmIssueEvidence | normal, no expiry | application | `issueId + observedAt + _id`, `occurrenceId` |
+| alarmIssueHistory | normal, no expiry | application | unique `issueId + version` |
+| alarmIssueNotifications | normal, no expiry | application | unique `recipient + historyId`, `recipient + state + at + _id`, `group1 + state` |
 | secEvents | normal, `secEventsRetentionDays` (60) | none | `timeTag` (`secEventsTimeTagIndex`); `severityLevel + timeTag` (`secEventsSeverityIndex`); `kind + timeTag` (`secEventsKindIndex`); `protocolConnectionNumber + timeTag` (`secEventsConnectionIndex`) |
 | hist | time series (`timeField: timeTag`, `metaField: tag`, 1 h buckets), `expireAfterSeconds` = `histRetentionDays` (60) | none | none created by the seed |
 | users | normal | none (mongoose model in _server_realtime_auth_) | `username` (unique, `userNameIndex`) |
@@ -482,6 +493,21 @@ The alarm list. _cs_data_processor_ (and _cs_data_processor-go_) insert one docu
 * _**_timeTagNormal_**_ [Date] - Time the alarm became inactive (null while active).
 * _**_alarmRange_**_ [Double] - Analog only: the violated range, as in _realtimeData_ `alarmRange`.
 
+## Alarm definition register
+
+- `alarmPhilosophies` is an append-only stream per station. Each entry has `version`, `state` (`review`, `approved` or `rejected`), the policy text, `author`, the decided `proposal` version, actor, time and reason. A decision copies the reviewed text. The newest approved entry is the station's current policy.
+- `alarmDefinitions` keeps an ObjectId independent of tag text, a station and condition binding, source snapshot and diagnostics, engineering content, state and current version. The approved, staged and effective pointers are independent. The engineering service never advances the effective pointer.
+- `alarmDefinitionRevisions` records each version once, atomically with the head. Each entry includes actor, timestamp, reason, action and the full definition. `philosophyVersion` is the bound station policy version, whose approved text is copied into `content.philosophy`. `responseVersion` identifies the definition version where the response last changed. The submitted version identifies the change request, including origin issue ID, impact, tests, optional expiry and restoration. Decisions keep the same `changeVersion`.
+- `alarmAssessments` records the server-calculated results used for issue creation. The deterministic key includes definition ID, version, observation window and duration thresholds. The receipt links to the case. The corresponding issue evidence preserves the finding and source occurrence even after alarm retention runs. Back up register and issue collections together.
+
+## Alarm issue collections
+
+The authenticated issue API owns these five collections. Each record carries the station (`group1`). Child records reference the case ObjectId through `issueId`. User references are lowercase ObjectId strings. Keep the collections together during backup and restore, independently of project configuration and alarm retention.
+
+- `alarmIssues` holds the current workflow status, reference, version, assignment, due date, findings, review and resolution. Each accepted change increments the version and appends an `alarmIssueHistory` entry with actor, time, action, reason, changed fields and old and new status in the same transaction.
+- `alarmIssueReports` retains the original category, note, occurrence ObjectId, actor, submission key, request fingerprint and receipt. Each report adds one immutable `alarmIssueEvidence` snapshot with source event time, capture time, optional observation window and selected source fields including point generation when available. The case tracks the evidence count and latest evidence ID. The case retains its original source evidence ID across later attachments. The optional observation and case comparison summaries contain 24 equal-duration bins, start, exclusive end and total. These count retained occurrences only. Missing source identity yields no summary. A zero count alone cannot establish continuous coverage. Verified and administrative closure are distinguished by `disposition`.
+- `alarmIssueNotifications` links an inbox recipient to a history entry. Pending entries become read on recipient confirmation. Ineligible recipients produce failed entries. No change in these collections acknowledges an alarm or edits the source occurrence.
+
 ## _secEvents_ collection
 
 Cyber-security events: unexpected or suspicious conditions seen by the protocol drivers (the IEC 61850, Modbus, IEC 60870-5-101/103/104, ICCP and DNP3 client and server drivers the SunSpec and OPC UA clients and the IEC61131 soft-PLC, through `src/go-common/jssecevents`, and the OPC UA server, through its `secevents.js`, which writes the same documents). One document per event; repeats of an event within a second may be folded into one with a `count`. The events come from the protocol library (`source: "library"`, the `secevent` channel of go-iec61850, go-modbus, go-iecp5, tase2, go-dnp3 and opcua: connections, TLS handshakes, associations, malformed PDUs, MBAP headers and APDUs, sequence numbers, link addresses) and from the drivers' own checks (`source: "driver"`). The Security Events viewer (Admin UI `/sec-events-viewer`, `POST /Invoke/auth/listSecEvents`) lists them for users whose roles grant _viewSecEvents_. _cs_data_processor_ removes them after `secEventsRetentionDays` (see [Data retention](#data-retention)); nothing else changes them.
@@ -695,6 +721,8 @@ RBAC roles (model `app/models/role.model.js`); seed in `mongo_seed/roles.json`. 
 * _**_displayList_**_ [Array of String] - Display files (e.g. `kaw2.svg`) the role can open; enforced for the `.svg` files under `/svg` and for the display editing routes of a non-admin _editDisplays_ role. Empty = all; admins open any display.
 * _**_cimEngineering_**_ [Boolean] - CIM-EMS engineering: upload and activate network models, approve binding revisions, download CIM-EMS artifacts. Checked in addition to _isAdmin_. Default false.
 * _**_iec61131Deploy_**_ [Boolean] - Full rights on IEC61131 soft-PLC projects: read, edit, check, save, delete, deploy and roll back (`auth/iec61131/*`). _isAdmin_ alone can do all but deploy and roll back; the deploy right is not implied by _isAdmin_. Default false; the seeded `admin` role grants it.
+* `editAlarmRegister`, `approveAlarmRegister` and `stageAlarmRegister` grant station-scoped authoring, independent approval and staging respectively. All default false. Issue audit rights also grant register inspection.
+* `reportAlarmIssues` allows reports and retrieval of the caller's receipts. `triageAlarmIssues` grants assignment, duplicate linking and reopening. `investigateAlarmIssues` allows assigned work. `reviewAlarmIssues` allows independent review. `auditAlarmIssues` grants inspection and health access. All five are independent booleans, default false, subject to station rights. The seeded admin role grants all five.
 * _**_viewSecEvents_**_ [Boolean] - May open the Security Events viewer (_secEvents_). Not implied by _isAdmin_. Default false; the seeded `admin` and `security` roles grant it.
 * _**_editDisplays_**_ [Boolean] - May list, open and save the SVG displays (SVG Editor, `auth/listDisplays`, `auth/openDisplay`, `auth/saveDisplay`); limited to the _displayList_ when it is not empty. _isAdmin_ also allows it. Default false; the seeded `admin` role grants it.
 * _**_maxSessionDays_**_ [Double] - Session (JWT) lifetime in days. Default 3.

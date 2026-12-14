@@ -16,6 +16,14 @@ export const ROLE_RIGHTS = [
   { key: 'cimEngineering', label: 'cimEngineering', icon: 'mdi-transmission-tower' },
   { key: 'iec61131Deploy', label: 'iec61131Deploy', icon: 'mdi-chip' },
   { key: 'viewSecEvents', label: 'viewSecEvents', icon: 'mdi-shield-alert-outline' },
+  { key: 'reportAlarmIssues', label: 'reportAlarmIssues', icon: 'mdi-flag-outline' },
+  { key: 'triageAlarmIssues', label: 'triageAlarmIssues', icon: 'mdi-clipboard-list-outline' },
+  { key: 'investigateAlarmIssues', label: 'investigateAlarmIssues', icon: 'mdi-magnify' },
+  { key: 'reviewAlarmIssues', label: 'reviewAlarmIssues', icon: 'mdi-check-circle-outline' },
+  { key: 'auditAlarmIssues', label: 'auditAlarmIssues', icon: 'mdi-history' },
+  { key: 'editAlarmRegister', label: 'editAlarmRegister', icon: 'mdi-pencil' },
+  { key: 'approveAlarmRegister', label: 'approveAlarmRegister', icon: 'mdi-check-decagram' },
+  { key: 'stageAlarmRegister', label: 'stageAlarmRegister', icon: 'mdi-package-variant-closed' },
   { key: 'editDisplays', label: 'editDisplays', icon: 'mdi-vector-square-edit' },
 ]
 

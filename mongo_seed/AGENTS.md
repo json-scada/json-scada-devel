@@ -20,6 +20,10 @@ Initialization scripts and seed data for MongoDB: replica set initialization, da
 - `roles.json` — RBAC role definitions (`admin`, `user`, and `security` with `viewSecEvents` only); keep `demo-docker/mongo_seed/files/demo_roles.json` and `src/mcp-json-scada-db/.skills/demo_roles.json` in step
 - `users.json` — user accounts for demo
 
+- Match the five alarm issue index sets to `server_realtime_auth/app/services/alarm-issue-repository.js` and the bundled MCP seed. Grant the five issue permissions explicitly in the fresh admin role. Keep issue data outside project import.
+
+- Keep the four register collection index sets synchronized with `app/services/alarm-register.js` and the MCP seed. Leave author, approval and staging rights ungranted by default.
+
 ## Work Guidance
 
 - Seed data should represent a realistic SCADA system for demos

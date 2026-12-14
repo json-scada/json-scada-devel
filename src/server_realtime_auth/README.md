@@ -259,6 +259,86 @@ When the StatusCode for the command is 0 (Good) the command was acknowledged ok.
 
 To acknowledge one alarm, send the WriteRequest alarm acknowledgement (AckOneAlarm) of its point with `{ "_Properties": { "alarm_id": "<_id>" } }` as the written value properties; without `alarm_id` every unacknowledged alarm of the point is acknowledged. The point's _alarmed_ flag is cleared when it has no unacknowledged alarm left.
 
+### Asynchronous alarm issues
+
+Set the following environment variables on each authenticated server and restart. All default to false. Inspect `capabilities` and `rights` on `/Invoke/test/user` before showing controls.
+
+- `JS_ALARM_ISSUE_REPORTING=true` enables reporting and receipt lookup.
+- `JS_ALARM_ISSUE_MANAGEMENT=true` enables investigation, inbox and audit operations.
+- `JS_ALARM_ISSUE_READ_ONLY=true` rejects all issue writes, including inbox confirmation. Leave the relevant feature switches on for reads.
+
+Use a transaction-capable MongoDB replica set for writes. On first write each process ensures the five collection index sets exist. Provide index creation privileges for this upgrade. Existing roles need explicit grants in AdminUI. The fresh admin seed includes them. The server reloads roles and station scope for each request. Reporters need `reportAlarmIssues`. Any of `triageAlarmIssues`, `investigateAlarmIssues`, `reviewAlarmIssues` or `auditAlarmIssues` permits scoped case reading. Live acknowledgement rights remain independent.
+
+Send authenticated POST requests with a JSON object to `/Invoke/auth/alarmIssues/<operation>`. Use lowercase 24-digit hexadecimal IDs and ISO timestamps with an explicit offset. Successful responses carry `error` set to false and a `result`. Service errors carry a string in both `error` and `code`. Handle 400 for invalid inputs or actions, 403 for denied access or read-only mode, 404 for disabled or inaccessible resources, 409 for stale versions or changed submissions, and 503 for overload, unavailable storage or missing transaction support.
+
+| Operation | Request and result |
+|---|---|
+| report | Supply a stable `submissionKey` (up to 128 characters), `occurrenceId` from alarmsData, `category` (80), optional `note` (2000) and optional `begin`, `end` enclosing the occurrence. To attach to an open case in the same station, include `issueId` and `version` and have case read access. Returns `issueId`, `ref` and `receivedAt` after commit. Retry an uncertain result with identical inputs. Changed content under the same key yields `KEY_REUSED`. |
+| receipt | Supply the original `submissionKey` to recover your receipt without case notes. |
+| list | Optional exact filters are `group1`, `status`, `category`, `tag`, `ref`, `owner`, `reviewer`. Sort by `updatedAt` (default), `createdAt`, `dueAt` or `ref` using `sort`. Set `ascending` to true for ascending order. Returns items and scoped total. |
+| candidates | Triage supplies `issueId` and optionally an exact `username` to find eligible owners and reviewers at that station. Returns up to 100 names and IDs. |
+| get | Supply `issueId`. Both list and get include current version and allowed actions. |
+| evidence, history | Supply `issueId` and optional `begin`, `end`. Returns items and total. Evidence describes individual occurrences. Check unfiltered coverage for missing snapshots. |
+| notifications, readNotification | List your pending in-app items or supply `notificationId` to mark your own item read. Entries are committed with the transition. No external messages are sent. |
+| health | Auditors see scoped pending and failed inbox counts and oldest pending notification age. Unrestricted auditors also see per-process version conflicts, incomplete evidence rejections and oldest in-flight report age in milliseconds. Process counters reset on restart. |
+
+For the management queue, send `view` on `list` with one of `open`, `unassigned`, `mine`, `overdue`, `verifying` or `all`. The result includes scoped counts, query time and a `next` cursor. Return that object as `cursor` with unchanged filters. This mode always sorts newest update first with descending ID as tie-breaker. Use `openOnly` with station and tag for duplicate suggestions. AdminUI sends the session check's opaque `issueSession` in `X-Issue-Session` so a stale tab cannot apply its form after a user or station change.
+
+Pages use `limit` (1–100, default 30) and `skip` (0–10000). Windows include the beginning and exclude the end, up to 366 days. Each process admits four issue requests concurrently and limits reads to two seconds of database execution. Back off on `BUSY`. Refresh the case after `CONFLICT` before deciding whether to resubmit.
+
+#### Case changes
+
+Include `issueId`, current integer `version` and a nonempty `reason` for every change. Use the first three operations directly. For the rest call `transition` with the indicated `action`.
+
+| Operation or action | Actor and additional fields |
+|---|---|
+| assign | Triage supplies distinct eligible user IDs `owner` and `reviewer`, `dueAt` and `urgency`. A new case becomes assigned. Reassignment preserves later stages. |
+| comment | Triage, owner or reviewer uses the reason as the comment. |
+| link | Triage supplies an open `parentId` in the same station for a new or investigating duplicate. Both versions advance. Chains and cycles are rejected. |
+| start | Assigned investigator provides `baseline` to begin investigation. |
+| submit | Investigator supplies `finding`, `criteria` and `route` (maintenance, procedure, training or change) for review. |
+| approve | Independent reviewer supplies `workRef` to authorize tracked work. This cannot release a configuration change. |
+| complete | Supply `result`, `test`, a completed comparison interval (`begin`, `end`), optional `beforeEnd` at or before its start and `reviewAt` at or after its end. The server snapshots 24 bins per interval from retained occurrences for the original station, tag, point key and generation. Baseline duration equals the comparison duration. |
+| return | Reviewer supplies `nextAction` from review or verification to resume investigation. |
+| close | The independent reviewer supplies `resolution`. For `verified` disposition, provide separate `continuity`, `delivery` and `impairments` findings and attest `passed` and `coverageComplete` after the review date. A populated baseline, comparison and stored evidence are required. Choosing `administrative` records closure with both attestations false. |
+| reopen | Triage supplies `newEvidence` and the assignment fields to resume investigation of a closed case. |
+
+#### Release checks
+
+The Phase D procedure in `isa18-2_plan/release-1.md` covers migration, rollback, mixed-version tests, a seeded alarm burst and browser measurements. The release candidate pairs this server with the AdminUI production build. Existing live alarm collection indexes and data processors remain in service.
+
+#### Issue backup and restore
+
+Keep these collections together outside project configuration import. Enable issue read-only mode across all writers and drain outstanding requests before starting a sequential dump. For each of `alarmIssues`, `alarmIssueReports`, `alarmIssueEvidence`, `alarmIssueHistory` and `alarmIssueNotifications`, run `mongodump --db <db> --collection <name> --out <directory>` with the appropriate connection options. Use one new protected directory per backup. Record counts and verify all dumps before restoring normal access.
+
+Restore to a separate empty database with `mongorestore --nsFrom '<db>.*' --nsTo '<restoreDb>.*' <directory>`. Verify counts, indexes, report receipts, evidence counts and latest IDs, consecutive history versions through each case version, and inbox history references. Preserve original user IDs and verify current station permissions before serving restored records. Test scoped reads with the service in read-only mode before enabling writes. Never replace live alarm or command collections during issue recovery.
+
+### Alarm definition register
+
+Set `JS_ALARM_REGISTER=true` and restart the authenticated server to enable the engineering register. It defaults off, independently of the issue UI. The session capabilities `alarmRegister` and `registerEditing` distinguish access from write availability. `JS_ALARM_ISSUE_READ_ONLY=true` blocks both workflows. Legacy detection remains active in every state. No register operation changes a live tag, alarm, point disable or command.
+
+Grant `editAlarmRegister` for authors, `approveAlarmRegister` for reviewers and `stageAlarmRegister` for staging. All three default false, including on the seeded admin role. Any of these rights or `auditAlarmIssues` allows scoped reads. An author cannot approve their proposal. Staging requires a third person. The same transaction requirements, session consistency check, four-request concurrency limit and response format as the issue API apply.
+
+Use authenticated POST under `/Invoke/auth/alarmRegister/` with exact station `group1`. Every write except assessment handoff requires a nonempty `reason`. Refresh after a version or preview conflict. Supply the current `version` for mutations and `definitionId` for operations on existing definitions.
+
+| Operation | Contract |
+|---|---|
+| policies | Return the station policy `version`, the ten newest entries before the optional `before` version, the current `approved` entry and the caller's `allowed` actions. |
+| policy | Supply the station policy `version` and `action`. `submit` (author) appends a proposal with `policy` text and supersedes an undecided one. `approve` or `reject` (a reviewer who did not author it) decides the latest proposal using its stored text. Simultaneous writes on one version conflict. |
+| preview | Read up to 20 positive point keys after the optional numeric `after` cursor. Use `next` for subsequent pages. Compare each configured analog limit or digital alarm state with the saved source. Removed conditions and deleted points remain visible. No writes. |
+| import | Send the preview's `pointKey`, `condition`, `version` and `token`. The server repeats the comparison. Matching rows cannot be duplicated. New or changed rows become drafts. Unknown generation plus rename is treated as possible key reuse. A matching generation permits a rename. |
+| get | Return the head, allowed operations, incomplete fields, approved, staged and effective snapshots and ten history entries. Use `before` for older versions or `compare` for a specific historical revision. |
+| save | Send the complete `content` object. An optional `philosophyVersion` must name an approved station policy version; its text replaces `content.philosophy`. Partial rationalization is allowed in a draft. Saving invalidates current approval and preserves the previous staged snapshot. |
+| submit | Require the policy and revision reference, cause, consequence, operator response, positive available seconds, priority 0–9 and rationale, classification, routing, positive test interval in days, explicit suppression eligibility, origin issue reference, impact, functional test evidence and restoration plan. The issue must exist at the same station. An expiry timestamp denotes a temporary proposal and must be in the future. Blank means permanent. Open exceptions and source diagnostics block submission. |
+| reject, approve, stage | An independent reviewer may reject even an incomplete draft. Approval requires a submitted proposal. Recheck source settings, expiry and issue binding at decision time. Submit, approve and stage also require the definition to reference the current approved station policy; a newer approved policy returns `CONFLICT` until the draft is saved against it. Staging references the approved snapshot without setting an effective version. |
+| restore | Supply an earlier `restoreVersion`. Copy its source and rationalization into a new draft with a new history entry. Approval must be obtained again. |
+| assess | Supply an ISO `begin` and exclusive `end`, and integer `briefSeconds` and `repeatSeconds` from 1 to 86400. Limit the completed interval to 366 days and 5,000 starts. Reduce the interval on `NARROW_WINDOW`. |
+| handoff | Return the assessment parameters, version and digest. Enable issue management and reporting and grant both case read and reporting rights. A changed result conflicts. Identical requests for the same definition version, interval and parameters share one issue receipt. The transaction stores the finding and original occurrence evidence. |
+
+Assessments use retained `alarmsData` matching station, point, tag, type, generation and analog range where applicable. Frequency divides starts by elapsed hours. Recurrence counts starts within the selected interval of the preceding start in the window. Fleeting occurrences have a known nonnegative duration within the brief threshold and returned before window end. Standing includes earlier occurrences still outstanding at the end. Unknown durations are counted separately. The issue handoff needs at least one start within the window. Retention gaps, missing generation identifiers and absent delivery records limit interpretation. No metric proves delivery or completeness.
+
+Back up the four register collections with the five issue collections under the same write freeze. Preserve user identities, revision IDs and references during recovery. Disabling the register hides its routes and leaves records intact. This release has no runtime publisher or automatic expiry action.
+
 ### Read History Service Request
 
 At most 1000 NodesToRead; each tag is read once, and at most 200000 values are returned in all (a repeated node counts again).

@@ -5,7 +5,7 @@
       :logged-in-user="loggedInUser || ''"
       :isLDAPUser="isLDAPUser"
       :is-admin="isAdmin"
-      :rights="userRights"
+      :rights="{ ...userRights, issueManagement: access.manage, alarmRegister: access.register }"
       :theme="theme"
       :locale="currentLocale"
       :available-locales="availableLocales"
@@ -45,7 +45,11 @@
     </v-dialog>
 
     <v-main class="flex-grow-1" style="min-width: 0">
-      <router-view></router-view>
+      <template v-if="route.meta.issues || route.meta.register">
+        <router-view v-if="route.meta.register ? access.register : access.manage" :key="access.key + route.fullPath" />
+        <v-alert v-else-if="session.ready" type="warning">{{ t('issues.denied') }}</v-alert>
+      </template>
+      <router-view v-else />
     </v-main>
   </v-app>
 </template>
@@ -107,6 +111,8 @@ const pageTitle = computed(() => {
     '/custom-developments': 'dashboard.customDevelopments',
     '/svg-edit': 'dashboard.svgedit',
   }
+  if (route.meta.register) return t('register.title')
+  if (route.meta.issues) return t('issues.title')
   const key = map[route.path]
   return key ? t(key) : ''
 })
@@ -146,6 +152,28 @@ const userRights = computed(() => {
   const rights = getUserObj()?.rights || {}
   return liveRights.value ? { ...rights, ...liveRights.value } : rights
 })
+const session = ref({})
+const access = computed(() => {
+  const c = session.value.capabilities || {}
+  const r = liveRights.value || {}
+  const manage = !!(c.issueManagement && (r.triageAlarmIssues || r.investigateAlarmIssues ||
+    r.reviewAlarmIssues || r.auditAlarmIssues))
+  const report = !!(c.issueReporting && r.reportAlarmIssues)
+  const register = !!(c.alarmRegister && (r.editAlarmRegister || r.approveAlarmRegister ||
+    r.stageAlarmRegister || r.auditAlarmIssues))
+  const edit = !!(register && c.registerEditing && r.editAlarmRegister)
+  return { manage, report, register, edit, session: session.value.issueSession, key: JSON.stringify([session.value.issueSession, manage, report,
+    register, edit, r.approveAlarmRegister, r.stageAlarmRegister, c.issueReadOnly, r.triageAlarmIssues, r.investigateAlarmIssues, r.reviewAlarmIssues, r.auditAlarmIssues]) }
+})
+provide('issueAccess', access)
+// Browser storage is optional. Remove drafts whenever this tab loses access.
+watch(() => access.value.key, (key, old) => {
+  if (!old) return
+  try {
+    for (const name of Object.keys(sessionStorage))
+      if (name.startsWith('issue-draft:' + old + ':')) sessionStorage.removeItem(name)
+  } catch { /* storage disabled */ }
+})
 const isAdmin = computed(() => !!userRights.value.isAdmin)
 
 const availableLocales = [
@@ -178,13 +206,16 @@ const toggleTheme = () => {
 
 const setLoggedInUser = (username) => {
   sessionRevision++
+  session.value = {}
   liveRights.value = null // the new sign-in cookie is current
   const account = getUserObj()
   loggedInUser.value = account?.username || username
   isLDAPUser.value = !!account?.isLDAPUser
+  checkLogin()
 }
 
 const logout = () => {
+  session.value = {}
   sessionRevision++
   liveRights.value = null
   loggedInUser.value = null
@@ -303,11 +334,13 @@ function checkLogin() {
         // current rights (older servers answer none: the cookie's are kept)
         if (data.rights && typeof data.rights === 'object')
           liveRights.value = data.rights
+        session.value = { ready: true, capabilities: data.capabilities, issueSession: data.issueSession }
         isLDAPUser.value = !!ck.isLDAPUser
         if (route.path === '/login' && ck.username) router.replace('/dashboard')
       } else if (data.unavailable) {
         // server database briefly unavailable: keep the session, check again later
       } else {
+        session.value = {}
         loggedInUser.value = ''
         liveRights.value = null
         if (route.path !== '/login') router.push('/login')

@@ -21,6 +21,14 @@ const Role = mongoose.model(
     iec61131Deploy: { type: Boolean, default: false },
     // may read the security events (secEvents)
     viewSecEvents: { type: Boolean, default: false },
+    reportAlarmIssues: { type: Boolean, default: false },
+    triageAlarmIssues: { type: Boolean, default: false },
+    investigateAlarmIssues: { type: Boolean, default: false },
+    reviewAlarmIssues: { type: Boolean, default: false },
+    auditAlarmIssues: { type: Boolean, default: false },
+    editAlarmRegister: { type: Boolean, default: false },
+    approveAlarmRegister: { type: Boolean, default: false },
+    stageAlarmRegister: { type: Boolean, default: false },
     // may list, open and save the svg displays (SVG editor), as isAdmin does
     editDisplays: { type: Boolean, default: false },
     group1List: { type: [String], default: [] },

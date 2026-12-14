@@ -9,11 +9,13 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 ## Ownership
 
 - Owns `run-benchmark.js` (orchestration, seeding, measurement, report), `package.json`
+- Owns the standalone Phase F capture experiment in `alarm-capture.js`. Keep the fixture, failure injection and measurements isolated from both deployed processors.
 - Protocol components are the load generator and client in [iec60870-5](../iec60870-5/AGENTS.md), [dnp3-go](../dnp3-go/AGENTS.md) and [OPC-UA-Client-Go](../OPC-UA-Client-Go/AGENTS.md). All use the same data processors ([Go](../cs_data_processor-go/AGENTS.md), [Node.js](../cs_data_processor/AGENTS.md)).
 - Not part of any installer, image or service: a development tool only
 
 ## Local Contracts
 
+- The capture experiment accepts no external database. Use a fresh loopback-only Docker replica set with a small oplog for forced election and rollover. Keep all files under `work/capture-*`. Compare the generator ledger and both processors independently, including legacy output invariance across replay.
 - Everything the runner creates goes under `--workdir` (default `work/`, gitignored): binaries, logs, `json-scada.json`, SQL files, results. Never write SQL files into the repository's `sql/` folder: the Go processor gets `JS_CSDATAPROC_SQL_FILES_PATH`, the Node.js processor runs from `work/run/node` (it writes to `../../sql/`)
 - MongoDB runs in the `--container` container (removed and recreated per size and image; removed at the end unless `--keep`), on `127.0.0.1:--mongo-port` with the `supervisord.conf` `mongod` settings; keep them in step with that file. Every `--mongo-image` (shortcuts in `IMAGES`, such as `percona`) must accept those settings and ship `mongosh`; `IMAGE#inMemory` (Percona's in-memory engine) replaces the WiredTiger cache and `journalCommitInterval` with `--inMemorySizeGB` and initiates the replica set with `writeConcernMajorityJournalDefault: false`
 - With `--mongo-url` the runner never touches containers (only a throwaway `--tools-image` one for `mongosh`) and drops only a database holding its `benchmarkInfo` marker: never weaken that check, the URL can be a production server. Credentials appear only in `work/json-scada.json`; console and results use `redact()`
@@ -31,6 +33,7 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 ## Verification
 
 - `node --check run-benchmark.js`
+- `npm run alarm-capture` checks six processor/path combinations, transactional recovery, leader fencing, lost history and capture cost.
 - `npm run quick` (10k IEC 104 tags, both modes; expects 0 wrong final values and 0 dropped at 2k values/s)
 - `node run-benchmark.js --protocols dnp3 --sizes 200000 --rates 1000 --duration 10 --warmup 3` checks every startup value and the final event values across four DNP3 connections.
 - `node run-benchmark.js --protocols opcua --sizes 200000 --rates 1000 --duration 10 --warmup 3` checks all initial values and the final changes on one OPC UA endpoint.

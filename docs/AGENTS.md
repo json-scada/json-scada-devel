@@ -31,6 +31,10 @@ Project documentation: installation guides, architecture descriptions, schema do
   - `sync-index.mjs` — regenerates root `index.md` from `README.md` and validates their links/anchors
   - `check-links.mjs` — checks relative links and `#anchors` in all tracked Markdown against the committed tree
 
+- Keep the five alarm issue collection descriptions and role flags in `schema.md` aligned with the authenticated issue service and its MCP schema copy.
+
+- Keep definition version pointers, review permissions and retained-evidence limits aligned with the register service. Refresh the MCP schema copy with each change.
+
 ## Work Guidance
 
 - In the three-node Swarm guide, each host owns a `json-scada.conf` with a distinct `nodeName` (`node1`, `node2`, `node3`). Use those identities in processor and driver node lists and retain the replica-set operation timeout for change stream recovery.

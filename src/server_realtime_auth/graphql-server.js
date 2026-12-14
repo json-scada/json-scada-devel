@@ -524,6 +524,14 @@ const typeDefs = `#graphql
     cimEngineering: Boolean
     iec61131Deploy: Boolean
     viewSecEvents: Boolean
+    reportAlarmIssues: Boolean
+    triageAlarmIssues: Boolean
+    investigateAlarmIssues: Boolean
+    reviewAlarmIssues: Boolean
+    auditAlarmIssues: Boolean
+    editAlarmRegister: Boolean
+    approveAlarmRegister: Boolean
+    stageAlarmRegister: Boolean
     editDisplays: Boolean
     group1List: [String]
     group1CommandList: [String]
@@ -750,6 +758,14 @@ const typeDefs = `#graphql
     cimEngineering: Boolean
     iec61131Deploy: Boolean
     viewSecEvents: Boolean
+    reportAlarmIssues: Boolean
+    triageAlarmIssues: Boolean
+    investigateAlarmIssues: Boolean
+    reviewAlarmIssues: Boolean
+    auditAlarmIssues: Boolean
+    editAlarmRegister: Boolean
+    approveAlarmRegister: Boolean
+    stageAlarmRegister: Boolean
     editDisplays: Boolean
     group1List: [String]
     group1CommandList: [String]

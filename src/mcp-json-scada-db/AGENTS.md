@@ -71,6 +71,10 @@ Model Context Protocol (MCP) server that gives AI assistants (Claude, Cline, Cur
 - Every tool has a human-readable `title` and `annotations`: read tools carry `readOnlyHint: true`; delete/stop/restart tools carry `destructiveHint: true`; `send_command` (acts on field equipment) carries `destructiveHint: true` and `openWorldHint: true`. Once `send_command` has queued a command, every later failure (audit insert, delivery poll) is reported with the queue ID, never as "not sent"; the poll stops on a driver `cancelReason` (`go-common/jscommands`)
 - `jsonscada/drivers.ts` holds the protocol driver name list (mirrors the AdminUI `ProtocolDriverInstancesTab` list) and each driver's README path under `src/`; keep both in sync when drivers are added
 
+- Keep the five alarm issue role flags in `src/tools/users.ts` aligned with the server. Mirror fresh issue indexes and demo grants in the bundled seed files.
+
+- Keep the three register role flags in the user tools and the engineering indexes in the bundled seed aligned with the authenticated server. Staging cannot change live settings.
+
 ## Work Guidance
 
 - Maintain MCP protocol compatibility for both stdio and HTTP transports and both protocol eras

@@ -51,6 +51,8 @@
       '<ellipse cx="12" cy="5.5" rx="7" ry="2.5"/><path d="M5 5.5v13c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5v-13"/>' +
       '<path d="M5 12c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>',
     // security events: shield with an exclamation mark
+    register: '<path d="M4 3h16v18H4zM8 3v18M11 8h6M11 12h6M11 16h4"/>',
+    issues: '<path d="M9 5H5v16h14V5h-4M9 3h6v4H9zM8 12l2 2 5-4M9 18h6"/>',
     secEvents:
       '<path d="M12 3l7.5 3v5.5c0 4.6-3.2 8.2-7.5 9.5-4.3-1.3-7.5-4.9-7.5-9.5V6z"/><path d="M12 8v5"/><path d="M12 16.2v.1"/>',
     // admin: shield with user

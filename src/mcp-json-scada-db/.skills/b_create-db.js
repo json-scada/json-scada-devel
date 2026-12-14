@@ -727,6 +727,27 @@ db.alarmsData.createIndex({ ack: 1, timeTag: -1 }, { name: 'alarmsAckIndex' })
 db.alarmsData.createIndex({ active: 1, timeTag: -1 }, { name: 'alarmsActiveIndex' })
 db.alarmsData.createIndex({ group1: 1 }, { name: 'alarmsGroup1Index' })
 
+// Issue-only collections. createIndex also creates absent collections on upgrades.
+db.alarmIssues.createIndex({ ref: 1 }, { unique: true });
+db.alarmIssues.createIndex({ group1: 1, status: 1, dueAt: 1 });
+db.alarmIssues.createIndex({ owner: 1, status: 1 });
+db.alarmIssues.createIndex({ group1: 1, updatedAt: 1, _id: 1 });
+db.alarmIssueReports.createIndex({ actor: 1, submissionKey: 1 }, { unique: true });
+db.alarmIssueReports.createIndex({ issueId: 1 });
+db.alarmIssueEvidence.createIndex({ issueId: 1, observedAt: 1, _id: 1 });
+db.alarmIssueEvidence.createIndex({ occurrenceId: 1 });
+db.alarmIssueHistory.createIndex({ issueId: 1, version: 1 }, { unique: true });
+db.alarmIssueNotifications.createIndex({ recipient: 1, historyId: 1 }, { unique: true });
+db.alarmIssueNotifications.createIndex({ recipient: 1, state: 1, at: 1, _id: 1 });
+db.alarmIssueNotifications.createIndex({ group1: 1, state: 1 });
+
+// Engineering register. No TTL and no runtime activation.
+db.alarmPhilosophies.createIndex({ group1: 1, version: 1 }, { unique: true });
+db.alarmDefinitions.createIndex({ group1: 1, pointKey: 1, condition: 1 }, { unique: true });
+db.alarmDefinitionRevisions.createIndex({ definitionId: 1, version: 1 }, { unique: true });
+db.alarmDefinitionRevisions.createIndex({ group1: 1, "content.issueRef": 1 });
+db.alarmAssessments.createIndex({ group1: 1, definitionId: 1, at: -1 });
+
 // secEvents (security events written by the protocol drivers); removed after
 // systemSettings secEventsRetentionDays by cs_data_processor (indexes also in retention.go/.js)
 db.createCollection('secEvents')

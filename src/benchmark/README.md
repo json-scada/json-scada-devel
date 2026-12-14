@@ -135,3 +135,14 @@ When the IEC 104 driver's acquisition buffer (10,000 values) is full, the driver
 for room and so slows the load generator ("Sent/s" below the target); it discards values only when the
 buffer stays full for 10 s. Discarded values show as wrong final values when they were a point's last
 change, and as points without their interrogated value.
+
+## Alarm capture experiment
+
+Run `npm run alarm-capture` here with npm dependencies installed in this directory and in `../cs_data_processor`, a working Go toolchain and Docker. The command builds the Go processor, starts a private MongoDB 8.0 replica set on a random loopback port and exercises the two real processors separately. It accepts no external database or configuration. Each invocation keeps the binary, per-case config, logs, SQL output and successful `results.json` under a fresh `work/capture-*` directory. It removes its own container on normal exit or assertion failure.
+
+- Each processor handles the same inverted digital contact burst through default change streams, batch lookup and queue polling. The three modes use independent databases. Detailed UPD logs expose the converted values submitted to the writer. Compare them with source-stamped SOE and occurrences, the final point, beep requests and reserved point −1. The summary starts unacknowledged. Returning to zero leaves that obligation outstanding.
+- After processor shutdown, a separate reader replays raw operations into experiment-only collections. Verify the source payload and sequence against the generator, abort a transaction, reopen at the committed cursor, change ownership, reject the previous owner and compare the original collections before and after. One case forces a new election term on the same replica member.
+- The experiment deliberately exhausts a 16 MiB oplog and deletes queue rows to simulate expiry. It uses two-second storage checkpoints to make rollover practical. A second reader first confirms the two withheld inputs. Resuming must fail with MongoDB code 286 while the saved checkpoint stays unchanged. A separate delayed insert tests the default polling window predicate.
+- Recovery drains 2,048 already committed samples in batches of 128. Logical storage excludes indexes, oplog, journal and replication. The hourly extrapolation assumes 1,000 retained samples/s. Batch commit percentiles cover the durable transaction. Live p95 measures from source write acknowledgement to capture commit on a warm cursor for 32 individual inputs. These are local feasibility measurements. They do not measure viewer or API response times.
+
+The reader supports only this fixture's fixed generation and inversion. Never use it to enroll points or publish live alarms.

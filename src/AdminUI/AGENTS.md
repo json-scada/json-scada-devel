@@ -57,10 +57,16 @@ Vue.js single-page application (SPA) for the JSON-SCADA web administration inter
 - `components/PlcProgramsPage.vue` (route `/plc-programs`, side-panel entry `rightOrAdmin: 'iec61131Deploy'`; not a section of the Admin page) hosts `components/Iec61131Tab.vue`, the IEC61131 soft-PLC project UI (`src/iec61131-go`), for admins and for roles with `iec61131Deploy` (full rights: edit, save, deploy, roll back) without isAdmin, who cannot open the Admin page. It talks only to `/Invoke/auth/iec61131/*`. Check and Save run the server's `iec61131-runtime check`; Save keeps a project with errors, Deploy needs a saved, error-free project and the `iec61131Deploy` right; History rolls back by deploying an old version. The source editor is a plain monospace textarea (no editor library); a diagnostic with a source and line selects that line. State `init` and command `value` are typed as text and sent as boolean, number or string. The Tags (project `tags`: tag properties and alarms) and Methods sections list their entries and edit one at a time in a dialog bound to the row; empty fields are left out of the saved project. Controls follow `canEdit` / `canDeploy` from `listProjects`: without `canEdit` every field is read-only (a `v-defaults-provider`) and New, Check, Save, Delete and the add/remove buttons are hidden; Deploy and rollback need `canDeploy`
 - `components/CimEmsPage.vue` (route `/cim-ems`, side-panel entry, open to any signed-in user) hosts `components/CimEmsTab.vue`, the CIM-EMS UI; it talks only to `/Invoke/auth/cimEms/*` (see `src/server_realtime_auth/AGENTS.md`) and waits for driver-executed requests by polling `listRequests`
 
+- Keep the five independent alarm issue grants in the role editor, rights defaults and every locale. Live acknowledgement rights do not imply issue access.
+
+- The Alarms Viewer report flag pins one occurrence. Keep the report panel lazy, stop click propagation and keep polling independent. Scope drafts to the authorized tab session. Gate `/alarm-issues` and its detail route on the current management capability and explicit case rights. Keep all case operations in `lib/alarmIssues.js` separate from live writes.
+
+- Gate the lazy register and definition pages on current register capabilities and grants. Preview source changes before importing a condition. Keep staged and effective values distinct. Use server-provided actions and preserve the assessment revision on links from cases.
+
 ## Work Guidance
 
 - Use upright text throughout the Alarms Viewer grid in both realtime and historical modes
-- The Alarms Viewer keeps shallow snapshots. Compare all occurrences in `sameAlarm`, including optional fields and hidden rows that determine aggregate acknowledgements. Publish a new array after local acknowledgements. Timestamp columns use raw values for Vuetify indexing and cached formatted getters for visible cells and clipboard export. Keep virtual row measurement and click handling in the native row slot.
+- The Alarms Viewer keeps shallow snapshots. Compare raw occurrences in `lib/opcClient.js` with `sameAlarm` before allocating display rows, including optional fields and hidden rows that determine aggregate acknowledgements. Publish a new array after local acknowledgements. Timestamp columns use raw values for Vuetify indexing and cached formatted getters for visible cells and clipboard export. Keep virtual row measurement and click handling in the native row slot.
 - The Alarms Viewer always shows Description, Value (recorded alarm value), and Priority. Its column menu saves the optional columns per user across modes. Without a selection, Historical adds return and acknowledgment details to the realtime defaults. A saved legacy Key toggle maps to all optional columns when enabled.
 - Keep new screens consistent with the light and dark themes, keyboard accessible, and responsive on mobile/tablet/desktop. Fit controls to the available page width, including when the sidebar changes. Use `components/ViewerToolbar.vue` for compact mode or range selectors and the More tools menu in Alarms, Events, Tabular and Trend. Keep primary controls visible, retain selections across resizing, and let query fields wrap and scroll independently of the grid. Preserve virtual row heights and site-defined alarm colors.
 - Use existing components and patterns when adding features
@@ -68,6 +74,10 @@ Vue.js single-page application (SPA) for the JSON-SCADA web administration inter
 - Internationalization (i18n): use established patterns in the codebase
 
 ## Verification
+
+- Set `GRID_SAMPLES_FILE` to a fresh path to preserve grid samples in build argument order. Run paired alarm timing and heap measurements with the legacy build first. `tools/compare-alarms.mjs` reads the Phase A tolerances and exits nonzero for regressions. The Phase D procedure is in `isa18-2_plan/release-1.md`.
+
+- `ALARM_REGRESSION=1 RUNS=1 node tools/benchmark-alarms.mjs` checks the legacy viewer against a production build using the benchmark's Playwright setup. Keep this separate from timing and heap runs. It exercises row movement, acknowledgement scope, F8, audio requests, limited history and zero calls to the unavailable issue API.
 
 - `npm install` — install dependencies
 - `npm run build` — production build must succeed with no errors

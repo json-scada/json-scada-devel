@@ -13,6 +13,24 @@ authentication.
 Requires Node.js (see the repository `README.md` for the supported version) and
 npm.
 
+## Alarm reporting and investigation
+
+The [authenticated server guide](../server_realtime_auth/README.md#asynchronous-alarm-issues) describes both opt-in switches and role grants. The default installation keeps the realtime viewer unchanged.
+
+1. In Alarms Viewer use the flag beside a row to report it. In Aggregated mode select one occurrence. Check station, tag, value and time before submitting. The attached window covers the 24 hours ending at that occurrence. Reporting does not acknowledge or silence the alarm.
+2. Add a category and optional note. With management access you can attach the report to a matching open case. After an uncertain response, use Refresh to look up the receipt before retrying. A pending draft can be resumed from the viewer toolbar in the same tab while the session remains authorized and session storage is available.
+3. Open the receipt in a new tab or use Alarm Management under Engineering. Filter by exact station, tag or reference. Counts and the update timestamp describe the last query. Refresh to see new cases. Triage assigns an investigator, an independent reviewer, urgency and a due date.
+4. The investigator records a baseline, findings, verification criteria and work type. The reviewer approves an external work reference or returns the case with the next action. Work is carried out separately.
+5. Record the result, functional test, baseline end, completed observation interval and review date. The baseline uses the same duration as the observation interval. Inspect both timelines and document continuity, delivery and impairment checks before verifying. A return keeps the reason in history. Administrative closure records a disposition without claiming improvement.
+
+## Engineering register
+
+The [register service](../server_realtime_auth/README.md#alarm-definition-register) is opt-in. Open **Engineering → Alarm register**, enter an exact station and preview changes. Each condition shows the legacy setting, differences and diagnostics. Import individual candidates with a reason. A missing or ambiguous source binding requires investigation before use.
+
+Expand the station **Policy and revision** panel to propose, approve or reject the station alarm philosophy. An author cannot decide their own proposal. Use **Edit draft** to select the approved policy version and record consequences, response, timing, priority, routing, tests and controlled change evidence. Save before submitting. Link an existing same-station issue by reference, or assess a completed period and use **Report issue** to create one. The assessment in the issue links back to the exact revision for authorized register users. The initial 10-second brief and 60-second repeat settings are editable examples.
+
+Reviewers compare proposed, approved, staged and effective values beside the selected historical revision. Rejection and restoration preserve history. A separate staging user records readiness. The effective column stays empty until a future runtime workflow exists.
+
 ## Development Notes
 
 ### Install and run
