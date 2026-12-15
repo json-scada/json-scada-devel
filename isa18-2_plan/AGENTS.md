@@ -23,6 +23,8 @@
 
 ## Verification
 
+- For I2, state interval alignment, threshold equality, carry-in, denominator and missing-data rules. Verify per-position formulas against hand calculations and preserve earlier results on correction.
+- For I1, verify the report checkpoint and counts against an independent fixture and a clean rebuild. Distinguish explicit delivery receipts from H4 presentation evidence. Keep the worker outside alarm processing.
 - For H5, distinguish guarded write paths from changes detected at inspection. Verify closed issues leave both release pointers untouched, and label the simulated readiness and private activation boundary. Keep automatic creation and direct database writers outside the trusted manifest.
 - For H4, verify shelf expiry, uncertain mode evidence and overdue service independently. Check replay, station rights, owner changes and handover in the private ledger. Keep fixture inputs and request-time reconciliation distinct from continuous operation.
 - Distinguish H3 test tone delivery from verified physical audibility. Keep station and position silence evidence separate from global point −1 behavior.

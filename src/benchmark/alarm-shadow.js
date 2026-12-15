@@ -496,7 +496,9 @@ async function main(managed) {
     path.join(work, 'results.json'),
     JSON.stringify(
       {
-        comparison: results.some((r) => r.inspections)
+        comparison: results.some((r) => r.transfers)
+          ? 'one private writer transfer plus the H5 action workload with shadow on in both legs'
+          : results.some((r) => r.inspections)
           ? 'configuration inspection, shelving, unshelving, silence and acknowledgements with shadow on in both legs'
           : results.some((r) => r.controlActions)
           ? 'managed shelving, restoration, silence and acknowledgement load with shadow on in both legs'

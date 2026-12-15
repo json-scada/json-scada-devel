@@ -68,6 +68,7 @@ async function project(db, scope, opts, check) {
           position: 1,
           epoch: 1,
           audioGeneration: 1,
+          audioEpoch: 1,
           'raised.rule.priority': 1,
         },
       }
@@ -115,7 +116,7 @@ async function project(db, scope, opts, check) {
           position,
           'managed',
           row._id,
-          row.epoch,
+          row.audioEpoch ?? row.epoch,
           generation,
           priority,
         ]),

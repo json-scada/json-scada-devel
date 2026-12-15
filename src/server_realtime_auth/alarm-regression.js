@@ -1987,7 +1987,10 @@ op.execute(Capture(),"/apollo",rows[0])
   assert.deepEqual(await status(), empty)
   const policies = db.collection('alarmPhilosophies')
   const superseded = await policies.insertOne({
-    group1: 'N01', state: 'approved', version: 3, policy: 'Replacement',
+    group1: 'N01',
+    state: 'approved',
+    version: 3,
+    policy: 'Replacement',
   })
   await activate({}, 'STALE')
   await policies.deleteOne({ _id: superseded.insertedId })
@@ -2002,6 +2005,15 @@ op.execute(Capture(),"/apollo",rows[0])
   assert.deepEqual((await status()).drift, ['revision'])
   await revisions.replaceOne(binding, approved)
   assert.equal((await status()).quarantined, false)
+  // A pinned release keeps its original evidence across the writer epoch.
+  const plan = transferPlan(1)
+  const transfer = require('./app/services/managed-transfer').fixture(db)
+  await owners.updateOne({ _id: 1 }, { $set: plan.state })
+  await transfer(plan.token, 'begin')
+  await activate({}, 'STALE_OWNER')
+  await transfer(plan.token, 'finish')
+  assert.equal((await status()).epoch, 8)
+  assert.deepEqual((await status()).drift, [])
   const notes = await admin.graphql(
     'mutation {updateTagProperties(tagOrId:"OIL",properties:{notes:"Inspection"}){ok matchedCount}}'
   )
@@ -2016,7 +2028,7 @@ op.execute(Capture(),"/apollo",rows[0])
   assert.deepEqual(changed.effective, [
     { definitionId, version: 4, sequence: result.sequence },
   ])
-  await activate({}, 'CONFIG_DRIFT')
+  await activate({ epoch: 8 }, 'CONFIG_DRIFT')
   await grant('reporter', { group1List: ['S02'] })
   await release.managed('configuration', { point: 1 }, 'STALE_OWNER')
 })
@@ -2312,7 +2324,8 @@ if (process.env.ALARM_MANAGED_BENCH === '1')
     const actor = await login(base, 'all')
     const rows = db.collection('managedAlarmOccurrences')
     const owners = db.collection('managedAlarmOwners')
-    const configLoad = process.env.ALARM_CONFIG_BENCH === '1'
+    const transferLoad = process.env.ALARM_TRANSFER_BENCH === '1'
+    const configLoad = transferLoad || process.env.ALARM_CONFIG_BENCH === '1'
     const controlLoad = configLoad || process.env.ALARM_CONTROL_BENCH === '1'
     if (configLoad) {
       const { baseline } = require('./app/services/managed-configuration')
@@ -2398,6 +2411,42 @@ if (process.env.ALARM_MANAGED_BENCH === '1')
         )
       }
       const since = performance.now()
+      if (transferLoad) {
+        const handoff = require('./app/services/managed-transfer').fixture(db)
+        const point = (lang === 'go' ? 50 : 60) + pair
+        const { token, state, capture } = transferPlan(point)
+        await owners.insertOne({
+          _id: point,
+          group1: 'N01',
+          generation: 1,
+          mode: 'managed',
+          epoch: 7,
+          sequence: 0,
+          ...state,
+        })
+        const row = managedRow(2, point)
+        row.acknowledged = true
+        await rows.insertOne(row)
+        const at = new Date()
+        await handoff(token, 'enqueue', {
+          kind: 'schedule',
+          id: row._id,
+          offset: 1,
+          at,
+        })
+        await handoff(token, 'begin')
+        await handoff(capture, 'buffer', {
+          kind: 'expire',
+          id: row._id,
+          offset: 2,
+          at,
+          timer: 1,
+        })
+        const result = await handoff(token, 'finish')
+        assert.equal(result.applied, 2)
+        assert.equal(result.replayed, 1)
+        assert.equal((await rows.findOne({ _id: row._id })).active, false)
+      }
       let count = 0,
         changes = 0,
         inspections = 0,
@@ -2485,6 +2534,7 @@ if (process.env.ALARM_MANAGED_BENCH === '1')
       if (configLoad) assert.ok(inspections > 0)
       return {
         managedAcks: count,
+        ...(transferLoad ? { transfers: 1 } : {}),
         ...(configLoad ? { inspections } : {}),
         ...(audioLoad ? { silences } : {}),
         ...(controlLoad ? { controlActions: changes } : {}),
@@ -2677,6 +2727,738 @@ async function controlFixture(db) {
   return control._id
 }
 
+function transferPlan(point) {
+  const id = new ObjectId().toString()
+  const token = {
+    point,
+    id,
+    group1: 'N01',
+    epoch: 7,
+    generation: 1,
+    writer: 'legacy',
+  }
+  const state = {
+    writer: token.writer,
+    applied: 0,
+    accepted: 0,
+    cutover: {
+      id,
+      from: token.writer,
+      to: 'engine',
+      capture: 'capture',
+      epoch: 7,
+      approved: true,
+    },
+  }
+  return {
+    token,
+    state,
+    capture: { ...token, writer: 'capture' },
+    next: { ...token, writer: 'engine', epoch: 8 },
+  }
+}
+
+test('managed transfer drains, fences, recovers and preserves operator obligations', async (t) => {
+  const { db, uri } = await replica(t)
+  await seed(db)
+  await managedSeed(db)
+  await audioFixture(db)
+  const id = await controlFixture(db)
+  const { fixture } = require('./app/services/managed-transfer')
+  assert.throws(() => fixture(db.client.db('other')), /LAB_ONLY/)
+  const run = fixture(db)
+  const { token, state, next, capture } = transferPlan(41)
+  const owners = db.collection('managedAlarmOwners')
+  const rows = db.collection('managedAlarmOccurrences')
+  const controls = db.collection('managedAlarmControls')
+  const actions = db.collection('managedAlarmActions')
+  const live = () =>
+    Promise.all(
+      [
+        'realtimeData',
+        'alarmsData',
+        'soeData',
+        'commandsQueue',
+        'alarmIssues',
+      ].map((name) => db.collection(name).find().sort({ _id: 1 }).toArray())
+    )
+  const before = await live()
+  const other = await owners.findOne({ _id: 42 })
+  await owners.updateOne({ _id: 41 }, { $set: state })
+  await assert.rejects(run({ ...token, group1: 'S02' }, 'begin'), /STALE_OWNER/)
+  await assert.rejects(run({ ...token, generation: 2 }, 'begin'), /STALE_OWNER/)
+  await assert.rejects(
+    run({ ...token, id: new ObjectId().toString() }, 'begin'),
+    /NOT_APPROVED/
+  )
+  await assert.rejects(run(token, 'finish'), /NO_BARRIER/)
+  const closed = { ...managedRow(15), acknowledged: true }
+  await rows.insertOne(closed)
+  const base = await start(t, uri, false, false, __dirname, true)
+  const { managed } = await login(base, 'north')
+  const view = () => managed('overview')
+  const ack = async (row) => ({
+    snapshot: (await managed('prepare', { targets: [target(row)] })).snapshot,
+  })
+  const active = managedRow(8)
+  const returning = managedRow(10)
+  await rows.insertMany([active, returning])
+  const pre = await ack(active)
+  const stale = await ack(managedRow(1))
+  const control = {
+    id,
+    epoch: 7,
+    version: 1,
+    action: 'shelve',
+    reason: 'Field work',
+    minutes: 10,
+  }
+  const shelf = await managed('control', control)
+  const pending = managedRow(12)
+  await controls.updateOne(
+    { _id: id },
+    {
+      $set: {
+        pending,
+        sample: {
+          occurrence: pending._id,
+          active: true,
+          at: new Date(),
+          quality: 'good',
+        },
+      },
+    }
+  )
+  const snapshot = await view()
+  const desk = (overview) => overview.audio.find((r) => r.route === 'north')
+  const silence = { route: 'north', generation: desk(snapshot).generation }
+  await managed('silence', silence)
+  assert.equal(desk(await view()).point.value, 0)
+  const due = new Date(Date.now() + 60000)
+  const schedule = {
+    kind: 'schedule',
+    offset: 1,
+    id: managedRow(2)._id,
+    at: due,
+  }
+  const accepted = await run(token, 'enqueue', schedule)
+  assert.deepEqual(await run(token, 'enqueue', schedule), accepted)
+  await assert.rejects(
+    run(token, 'enqueue', { ...schedule, id: active._id }),
+    /INPUT_CONFLICT/
+  )
+  await assert.rejects(
+    run(token, 'enqueue', { ...schedule, offset: 3 }),
+    /INPUT_GAP/
+  )
+  await run(token, 'enqueue', {
+    kind: 'return',
+    offset: 2,
+    id: returning._id,
+    at: new Date(),
+  })
+  await assert.rejects(run(next, 'flush'), /STALE_OWNER/)
+  const barrier = await run(token, 'begin')
+  assert.equal(barrier.boundary, 2)
+  assert.equal(barrier.timers, 1)
+  assert.equal((await rows.findOne({ _id: returning._id })).active, false)
+  await assert.rejects(run(token, 'flush'), /FENCED/)
+  await assert.rejects(
+    run(token, 'enqueue', { ...schedule, offset: 3 }),
+    /FENCED/
+  )
+  const ackResult = await managed('ack', pre)
+  const current = await rows.findOne({ _id: active._id })
+  assert.equal(current.acknowledged, true)
+  const unshelve = {
+    ...control,
+    action: 'unshelve',
+    version: (await view()).controls[0].version,
+  }
+  delete unshelve.minutes
+  const during = await ack(await rows.findOne({ _id: returning._id }))
+  const late = managedRow(14)
+  late.epoch = 8
+  late.raised.rule.id = new ObjectId().toString()
+  late._id = late.raised.occurrence = late.raised.rule.id + '/1/14'
+  await assert.rejects(
+    run(token, 'buffer', { kind: 'raise', offset: 3, row: late }),
+    /FENCED/
+  )
+  await run(capture, 'buffer', { kind: 'raise', offset: 3, row: late })
+  // A fresh connection only has the durable checkpoint. Abort a partial
+  // migration after updating rows, then prove those changes rolled back.
+  const client = await MongoClient.connect(uri)
+  t.after(() => client.close())
+  const resume = fixture(client.db())
+  assert.deepEqual(await resume(token, 'begin'), barrier)
+  const checkpoint = await owners.findOne({ _id: 41 })
+  await owners.updateOne({ _id: 41 }, { $set: { 'cutover.to': 'other' } })
+  await assert.rejects(resume(token, 'finish'), /STALE_OWNER/)
+  await owners.updateOne({ _id: 41 }, { $set: { cutover: checkpoint.cutover } })
+  await owners.updateOne({ _id: 41 }, { $set: { queue: [] } })
+  await assert.rejects(resume(token, 'finish'), /INPUT_GAP/)
+  await owners.updateOne({ _id: 41 }, { $set: { queue: checkpoint.queue } })
+  await controls.updateOne({ _id: id }, { $set: { epoch: 6 } })
+  await assert.rejects(resume(token, 'finish'), /STALE_OWNER/)
+  assert.equal((await rows.findOne({ _id: active._id })).epoch, 7)
+  assert.equal(await rows.countDocuments({ _id: late._id }), 0)
+  assert.equal((await owners.findOne({ _id: 41 })).queue.length, 1)
+  await controls.updateOne({ _id: id }, { $set: { epoch: 7 } })
+  const [receipt, retry] = await Promise.all([
+    resume(token, 'finish'),
+    run(token, 'finish'),
+  ])
+  assert.deepEqual(receipt, retry)
+  assert.equal(receipt.boundary, 2)
+  assert.equal(receipt.applied, 3)
+  assert.equal(receipt.currentEpoch, 8)
+  assert.equal(receipt.replayed, 1)
+  assert.equal(await actions.countDocuments({ action: 'finish' }), 1)
+  assert.equal((await owners.findOne({ _id: 41 })).queue.length, 0)
+  assert.equal(await rows.countDocuments({ _id: late._id }), 1)
+  assert.deepEqual(await managed('ack', pre), ackResult)
+  await managed('ack', stale, 'STALE')
+  await managed('ack', during, 'STALE')
+  await managed('control', unshelve, 'STALE')
+  await assert.rejects(run(token, 'flush'), /STALE_OWNER/)
+  await assert.rejects(
+    run(capture, 'buffer', { ...schedule, offset: 4 }),
+    /STALE_OWNER/
+  )
+  const after = await view()
+  assert.equal(desk(after).point.value, 1)
+  assert.equal(desk(after).point.beepType, 1)
+  assert.deepEqual(after.controls[0].shelf, shelf.shelf)
+  assert.equal(after.controls[0].pending, true)
+  assert.equal(after.controls[0].epoch, 8)
+  assert.equal((await controls.findOne({ _id: id })).pending.epoch, 8)
+  for (const r of [managedRow(1), managedRow(2), active, returning, late]) {
+    const item = after.items.find((row) => row.id === r._id)
+    assert.equal(item.epoch, 8)
+    assert.equal(item.acknowledged, r === active)
+    assert.equal(item.active, r !== returning && r.active)
+  }
+  assert.equal(
+    (await rows.findOne({ _id: active._id })).ackUser,
+    current.ackUser
+  )
+  assert.deepEqual((await owners.findOne({ _id: 41 })).timers, [
+    { id: schedule.id, due, offset: 1 },
+  ])
+  await run(next, 'enqueue', {
+    kind: 'expire',
+    offset: 4,
+    timer: 1,
+    id: schedule.id,
+    at: due,
+  })
+  await run(next, 'flush')
+  const timed = await rows.findOne({ _id: schedule.id })
+  assert.equal(timed.active, false)
+  assert.equal(timed.acknowledged, false)
+  assert.deepEqual(timed.returnedAt, due)
+  assert.equal((await owners.findOne({ _id: 41 })).timers.length, 0)
+  await managed('ack', await ack(late))
+  assert.equal(desk(await view()).point.value, 0)
+  await managed('control', {
+    ...unshelve,
+    epoch: 8,
+    version: after.controls[0].version,
+  })
+  assert.equal((await rows.findOne({ _id: pending._id })).epoch, 8)
+  assert.deepEqual(await rows.findOne({ _id: closed._id }), closed)
+  assert.deepEqual(await owners.findOne({ _id: 42 }), other)
+  assert.deepEqual(await live(), before)
+})
+
+test('managed transfer serializes racing admission and rejects stale timer expiry', async (t) => {
+  const { db } = await replica(t)
+  const run = require('./app/services/managed-transfer').fixture(db)
+  const { state, token, capture, next } = transferPlan(41)
+  const owners = db.collection('managedAlarmOwners')
+  const rows = db.collection('managedAlarmOccurrences')
+  const row = managedRow(2)
+  await rows.insertOne(row)
+  await owners.insertOne({
+    _id: 41,
+    mode: 'managed',
+    epoch: 7,
+    group1: 'N01',
+    generation: 1,
+    sequence: 0,
+    ...state,
+  })
+  const at = new Date()
+  const event = { kind: 'schedule', id: row._id, offset: 1, at }
+  const [admission, barrier] = await Promise.allSettled([
+    run(token, 'enqueue', event),
+    run(token, 'begin'),
+  ])
+  assert.equal(barrier.status, 'fulfilled')
+  if (admission.status === 'rejected') {
+    assert.match(admission.reason.message, /FENCED/)
+    assert.equal(barrier.value.boundary, 0)
+    await run(capture, 'buffer', event)
+  } else assert.equal(barrier.value.boundary, 1)
+  const receipt = await run(token, 'finish')
+  assert.equal(receipt.applied, 1)
+  assert.equal(receipt.timers, 1)
+  await run(next, 'enqueue', {
+    kind: 'expire',
+    id: row._id,
+    at,
+    offset: 2,
+    timer: 7,
+  })
+  await assert.rejects(run(next, 'flush'), /STALE_TIMER/)
+  const owner = await owners.findOne({ _id: 41 })
+  assert.equal(owner.applied, 1)
+  assert.equal(owner.queue.length, 1)
+  assert.equal((await rows.findOne({ _id: row._id })).active, true)
+})
+
+test('versioned alarm metrics preserve coverage, transitions and late corrections', async (t) => {
+  const { client, uri } = await replica(t)
+  const db = client.db('alarm_reporting')
+  const { drain } = require('./alarm-report')
+  const { calculate } = require('./alarm-metrics')
+  const stream = 'metric-source'
+  const base = Date.parse('2026-11-01T00:00:00Z')
+  const at = (minutes, ms = 0) => new Date(base + minutes * 60000 + ms)
+  const position = 'N01-desk',
+    group1 = 'N01'
+  const policy = {
+    highAbove: 2,
+    enterAbove: 2,
+    enterWindows: 2,
+    exitAtMost: 1,
+    exitWindows: 2,
+    staleMs: 3600000,
+    repeatMs: 60000,
+    fleetingMs: 10000,
+  }
+  const input = {
+    position,
+    group1,
+    begin: at(0).toISOString(),
+    end: at(60).toISOString(),
+    policy,
+  }
+  const journal = []
+  function add(kind, time, fields = {}) {
+    journal.push({
+      _id: journal.length + 1,
+      stream,
+      group1,
+      position,
+      kind,
+      at: time,
+      ...fields,
+    })
+  }
+  const feed = db.collection('reportEvents')
+  const source = db.collection('reportSource')
+  let through = 0
+  async function publish() {
+    await feed.insertMany(journal.slice(through))
+    through = journal.length
+    await source.updateOne(
+      { _id: 'committed' },
+      { $set: { stream, through } },
+      { upsert: true }
+    )
+    await drain(db, { batch: 7 })
+  }
+  await assert.rejects(calculate(db, input), /NO_CHECKPOINT/)
+  await assert.rejects(
+    calculate(db, { ...input, policy: { enterAbove: 1, exitAtMost: 2 } }),
+    /INVALID_CALCULATION/
+  )
+  await assert.rejects(
+    calculate(db, { ...input, begin: '2026-11-01T00:00:00' }),
+    /INVALID_CALCULATION/
+  )
+  add('coverage', at(-30), { end: at(1440), staffed: true })
+  add('coverage', at(0), { end: at(60), staffed: false, position: 'relief' })
+  add('coverage', at(0), { end: at(60), staffed: true, group1: 'S02' })
+  add('presentation', at(2), {
+    occurrence: 'other',
+    generation: 1,
+    group1: 'S02',
+  })
+  // Ten-minute loads 3, 4, 2, 1, 1, 0. Entry requires two windows above
+  // two and exit requires two at or below one. Flood includes exit confirmation.
+  const arrivals = [0, 1, 5, 10, 11, 12, 13, 20, 21, 31, 41]
+  for (const [i, m] of arrivals.entries()) {
+    const occurrence = 'o' + i
+    add('occurrence', at(m), {
+      occurrence,
+      definition: i <= 1 ? 'A' : 'rule' + i,
+      momentary: i === 8,
+    })
+    add('presentation', at(m), { occurrence, generation: 1 })
+    if (i !== 2 && i !== 8)
+      add('return', at(m, i === 0 ? 9999 : 10000), { occurrence })
+  }
+  add('occurrence', at(-5), { occurrence: 'earlier', definition: 'carry' })
+  add('presentation', at(-5), { occurrence: 'earlier', generation: 1 })
+  // Earliest receipt wins even when the export arrives in reverse order.
+  add('ack', at(0, 8000), { occurrence: 'o0', generation: 1 })
+  add('ack', at(0, 2000), { occurrence: 'o0', generation: 1 })
+  add('ack', at(1, 4000), { occurrence: 'o1', generation: 1 })
+  add('ack', at(60), { occurrence: 'o2', generation: 1 })
+  const restrict = (reason, time, definition = 'A') =>
+    add('suppression', at(time), { definition, reason, change: reason + time })
+  restrict('shelve', -5)
+  restrict('service', 5)
+  restrict('expired', 10)
+  restrict('mode/suppressed', 15, 'B')
+  restrict('restore', 20)
+  restrict('mode/off', 25, 'B')
+  restrict('shelve', 50)
+  await publish()
+  const [result, retry] = await Promise.all([
+    calculate(db, input),
+    calculate(db, input),
+  ])
+  assert.deepEqual(retry, result)
+  assert.deepEqual(result.watermark, {
+    stream,
+    offset: through,
+    projection: 'presentation-v1',
+  })
+  assert.equal(result.version, 'performance-v1')
+  assert.deepEqual(result.policy, policy)
+  assert.deepEqual(
+    result.workload.windows.map((w) => w.demands),
+    [3, 4, 2, 1, 1, 0]
+  )
+  assert.deepEqual(result.workload.hour, {
+    count: 1,
+    mean: 11,
+    p95: 11,
+    max: 11,
+  })
+  assert.equal(result.workload.day.count, 0)
+  assert.equal(result.workload.highPercent, 200 / 6)
+  assert.equal(result.workload.floodPercent, 500 / 6)
+  assert.deepEqual(result.workload.floods, [
+    {
+      begin: at(0),
+      end: at(50),
+      status: 'ended',
+      carryIn: false,
+      demands: 11,
+      peak: 4,
+      durationMs: 3000000,
+    },
+  ])
+  assert.deepEqual(result.cycles, {
+    raised: 11,
+    repeats: 1,
+    fleeting: 1,
+    standing: 2,
+    stale: 1,
+    unknown: 0,
+    missingDefinition: 0,
+  })
+  assert.deepEqual(result.acknowledgement.delayMs, {
+    count: 2,
+    mean: 3000,
+    p95: 4000,
+    max: 4000,
+  })
+  assert.equal(result.acknowledgement.openAgeMs.count, 9)
+  assert.deepEqual(
+    result.byDefinition.find((row) => row.definition === 'A'),
+    {
+      definition: 'A',
+      qualifications: 2,
+      repeats: 1,
+      perCoveredHour: 2,
+      repeatsPerCoveredHour: 1,
+    }
+  )
+  assert.equal(result.unmatchedOccurrences, 0)
+  assert.equal(result.impairments.exposureMs, 35 * 60000)
+  const sliced = await calculate(db, {
+    ...input,
+    begin: at(20).toISOString(),
+    end: at(40).toISOString(),
+  })
+  assert.deepEqual(sliced.workload.floods, [
+    {
+      begin: at(20),
+      end: at(40),
+      carryIn: true,
+      status: 'open',
+      demands: 3,
+      peak: 2,
+      durationMs: 1200000,
+    },
+  ])
+  const partial = await calculate(db, {
+    ...input,
+    begin: at(1).toISOString(),
+    end: at(59).toISOString(),
+  })
+  assert.deepEqual(
+    partial.workload.windows.map((w) => w.demands),
+    [null, 4, 2, 1, 1, null]
+  )
+  assert.equal(partial.workload.hour.mean, null)
+  const unstaffed = await calculate(db, { ...input, position: 'relief' })
+  assert.equal(unstaffed.workload.highPercent, null)
+  assert.equal(unstaffed.workload.windows[0].status, 'unstaffed')
+  const missing = await calculate(db, { ...input, position: 'missing' })
+  assert.equal(missing.coverage.unknownMs, 3600000)
+  assert.equal(missing.impairments.percent, null)
+  assert.equal(missing.workload.floodMs, null)
+  await assert.rejects(
+    calculate(db, { ...input, begin: '2026-02-30T00:00Z' }),
+    /INVALID_CALCULATION/
+  )
+  assert.equal(missing.workload.windows[0].status, 'unknown')
+  const alternate = await calculate(db, {
+    ...input,
+    policy: { ...policy, enterWindows: 3 },
+  })
+  assert.notEqual(alternate._id, result._id)
+  assert.equal(alternate.workload.floods.length, 0)
+  const full = await calculate(db, { ...input, end: at(1440).toISOString() })
+  assert.equal(full.workload.day.mean, 11)
+  assert.equal(full.workload.hour.count, 24)
+  // The CLI must reuse the saved result without needing the source writer.
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'alarm-metrics-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'request.json')
+  writeFileSync(file, JSON.stringify(input))
+  const cli = execFileSync(
+    process.execPath,
+    [path.resolve(__dirname, 'alarm-report.js'), '--calculate', file],
+    {
+      encoding: 'utf8',
+      env: {
+        JS_ALARM_REPORT_URI: uri.replace('/alarm_test?', '/alarm_reporting?'),
+      },
+    }
+  )
+  assert.equal(JSON.parse(cli).id, result._id)
+  add('gap', at(22), { end: at(27) })
+  add('ack', at(5, 5000), { occurrence: 'o2', generation: 1 })
+  await publish()
+  const corrected = await calculate(db, input)
+  assert.notEqual(corrected._id, result._id)
+  assert.equal(corrected.coverage.knownMs, 55 * 60000)
+  assert.equal(corrected.workload.windows[2].demands, null)
+  assert.equal(corrected.workload.highPercent, 40)
+  assert.equal(corrected.workload.floods[0].status, 'interrupted')
+  assert.equal(corrected.workload.floodMs, 1200000)
+  assert.equal(corrected.impairments.exposureMs, 32 * 60000)
+  assert.equal(corrected.acknowledgement.delayMs.count, 3)
+  assert.equal(corrected.cycles.stale, 0)
+  assert.equal(corrected.cycles.unknown, 2)
+  assert.equal(
+    corrected.byDefinition.find((row) => row.definition === 'A').perCoveredHour,
+    120 / 55
+  )
+  // Two different offsets can name the same wall-clock hour. Both UTC
+  // windows must survive, with no phantom demand from a second session.
+  add('presentation', new Date('2026-11-01T01:05:00-04:00'), {
+    occurrence: 'first',
+    generation: 1,
+  })
+  add('presentation', new Date('2026-11-01T01:05:00-05:00'), {
+    occurrence: 'second',
+    generation: 1,
+  })
+  await publish()
+  const fallback = await calculate(db, {
+    ...input,
+    begin: at(300).toISOString(),
+    end: at(420).toISOString(),
+  })
+  assert.deepEqual(fallback.workload.hour, {
+    count: 2,
+    mean: 1,
+    p95: 1,
+    max: 1,
+  })
+  assert.equal(fallback.unmatchedOccurrences, 2)
+  // Conflicting staffing must exclude an interval even without a gap.
+  add('coverage', at(10), { end: at(15), staffed: false })
+  await publish()
+  const conflict = await calculate(db, input)
+  assert.equal(conflict.workload.windows[1].status, 'unknown')
+  assert.equal(conflict.workload.floods.length, 0)
+  await source.updateOne({ _id: 'committed' }, { $set: { through: 0 } })
+  await assert.rejects(calculate(db, input), /SOURCE_REWOUND/)
+  assert.deepEqual(
+    await db.collection('reportCalculations').findOne({ _id: result._id }),
+    result
+  )
+})
+
+test('reporting replays committed evidence without double counting or hiding gaps', async (t) => {
+  const { db: live, client, uri } = await replica(t)
+  const { drain } = require('./alarm-report')
+  await assert.rejects(drain(live), /WRONG_DATABASE/)
+  const db = client.db('alarm_reporting')
+  const events = db.collection('reportEvents')
+  const source = db.collection('reportSource')
+  const buckets = db.collection('reportBuckets')
+  const facts = db.collection('reportFacts')
+  const cp = db.collection('reportCheckpoints')
+  const stream = 'fixture-v1'
+  const head = { _id: 'committed', stream, through: 0 }
+  await source.insertOne(head)
+  const publish = (through) =>
+    source.updateOne({ _id: 'committed' }, { $set: { through } })
+  const snapshot = () =>
+    Promise.all(
+      [buckets, facts, cp].map((c) => c.find().sort({ _id: 1 }).toArray())
+    )
+  // The two local 01:05 times on the fall-back day are an hour apart.
+  const first = new Date('2026-11-01T01:05:00-04:00')
+  const second = new Date('2026-11-01T01:05:00-05:00')
+  const occurrence = {
+    kind: 'occurrence',
+    group1: 'N01',
+    occurrence: 'a',
+    at: first,
+  }
+  const demand = {
+    ...occurrence,
+    kind: 'presentation',
+    position: 'Desk A',
+    generation: 1,
+  }
+  const delivery = {
+    ...demand,
+    kind: 'delivery',
+    session: 'browser 1',
+    attempt: '1',
+    success: true,
+    at: second,
+  }
+  const held = {
+    ...occurrence,
+    kind: 'suppression',
+    position: 'Desk A',
+    change: 's1',
+    definition: 'rule-1',
+    reason: 'held',
+  }
+  const list = [
+    occurrence,
+    demand,
+    { ...delivery, success: false, attempt: '0' },
+    delivery,
+    { ...delivery, session: 'browser 2' },
+    delivery,
+    occurrence,
+    demand,
+    { ...demand, position: 'Desk B' },
+    { ...demand, generation: 2, at: second },
+    held,
+    held,
+    { ...delivery, occurrence: 'b' },
+    { ...demand, occurrence: 'b' },
+    { ...occurrence, occurrence: 'b' },
+    { ...demand, group1: 'S02', occurrence: 'c' },
+    { kind: 'gap', group1: 'N01', position: 'Desk A', at: first, end: second },
+  ]
+  const rows = list.map((e, i) => ({ ...e, _id: i + 1, stream }))
+  await events.insertMany(rows)
+  await publish(3)
+  assert.equal((await drain(db, { batch: 2, maxBatches: 1 })).remaining, 1)
+  // Resume in a separate Node process and ignore the unpublished tail.
+  const executable = path.resolve(__dirname, 'alarm-report.js')
+  const resume = execFileSync(process.execPath, [executable], {
+    encoding: 'utf8',
+    env: {
+      JS_ALARM_REPORT_URI: uri.replace('/alarm_test?', '/alarm_reporting?'),
+    },
+  })
+  assert.equal(JSON.parse(resume).offset, 3)
+  assert.equal(await facts.countDocuments(), 3)
+  const initial = await snapshot()
+  await publish(list.length)
+  await events.deleteOne({ _id: 6 })
+  await assert.rejects(drain(db), /INPUT_GAP/)
+  assert.deepEqual(await snapshot(), initial)
+  await events.insertOne(rows[5])
+  await Promise.all([drain(db, { batch: 3 }), drain(db, { batch: 4 })])
+  const completed = await snapshot()
+  assert.equal(completed[2][0].offset, list.length)
+  // Independently enumerated expectations, including three distinct browser
+  // successes, one failure and only two delivered logical demands.
+  const bucket = async (group1, position, time) => {
+    const doc = await buckets.findOne({
+      group1,
+      position,
+      begin: new Date(time),
+    })
+    assert.ok(doc)
+    const {
+      _id,
+      version,
+      offset,
+      begin,
+      group1: station,
+      position: desk,
+      ...counts
+    } = doc
+    return counts
+  }
+  const early = '2026-11-01T05:00Z',
+    late = '2026-11-01T06:00Z'
+  assert.equal(await buckets.countDocuments(), 5)
+  assert.deepEqual(await bucket('N01', null, early), { occurrences: 2 })
+  assert.deepEqual(await bucket('N01', 'Desk A', early), {
+    demands: 2,
+    deliveredDemands: 2,
+    suppressionEvents: 1,
+  })
+  assert.deepEqual(await bucket('N01', 'Desk A', late), {
+    demands: 1,
+    deliveredDemands: 0,
+    successfulAttempts: 3,
+    failedAttempts: 1,
+  })
+  for (const [station, desk] of [
+    ['N01', 'Desk B'],
+    ['S02', 'Desk A'],
+  ]) {
+    assert.deepEqual(await bucket(station, desk, early), {
+      demands: 1,
+      deliveredDemands: 0,
+    })
+  }
+  assert.equal(
+    await facts.countDocuments({ 'fact.kind': 'gap', 'fact.end': second }),
+    1
+  )
+  await drain(db)
+  assert.deepEqual(await snapshot(), completed)
+  for (const c of [buckets, facts, cp]) await c.deleteMany({})
+  await drain(db, { batch: 1 })
+  assert.deepEqual(await snapshot(), completed)
+  await events.insertOne({ ...rows[3], _id: list.length + 1, success: false })
+  await publish(list.length + 1)
+  await assert.rejects(drain(db), /CONFLICTING_EVENT/)
+  assert.deepEqual(await snapshot(), completed)
+  await publish(1)
+  await assert.rejects(drain(db), /SOURCE_REWOUND/)
+  await source.updateOne(
+    { _id: 'committed' },
+    { $set: { stream: 'replacement' } }
+  )
+  await assert.rejects(drain(db), /STREAM_CHANGED/)
+  assert.deepEqual(await snapshot(), completed)
+})
+
 test('managed impairment overlap, release, handover and restart', async (t) => {
   const { db, uri } = await replica(t)
   await seed(db)
@@ -2817,6 +3599,56 @@ test('managed impairment overlap, release, handover and restart', async (t) => {
     1
   )
   assert.equal(await audit.countDocuments({ 'events.action': 'presented' }), 1)
+  // Project real H4 evidence in the isolated report store. Keep delivery
+  // unknown because no browser receipt exists in these control actions.
+  const { controlEvents, drain } = require('./alarm-report')
+  const report = db.client.db('alarm_reporting')
+  const route = {
+    group1: 'N01',
+    position: pending.position,
+    point: 41,
+    generation: 1,
+    definition: id,
+    revision: 3,
+  }
+  const journal = (
+    await audit.find({ action: 'control' }).sort({ sequence: 1 }).toArray()
+  )
+    .flatMap((action) => controlEvents(action, route))
+    .map((e, index) => ({ ...e, stream: 'handoff', _id: index + 1 }))
+  await report.collection('reportEvents').insertMany(journal)
+  await report
+    .collection('reportSource')
+    .insertOne({ _id: 'committed', stream: 'handoff', through: journal.length })
+  await drain(report)
+  const totals = await report.collection('reportBuckets').find().toArray()
+  const total = (key) => totals.reduce((sum, b) => sum + (b[key] || 0), 0)
+  assert.equal(total('occurrences'), 1)
+  assert.equal(total('demands'), 1)
+  assert.equal(total('deliveredDemands'), 0)
+  for (const reason of [
+    'shelve',
+    'unshelve',
+    'expired',
+    'held',
+    'service',
+    'restore',
+    'mode/suppressed',
+  ]) {
+    assert.ok(
+      journal.some((e) => e.kind === 'suppression' && e.reason === reason),
+      reason
+    )
+  }
+  assert.equal(
+    total('suppressionEvents'),
+    journal.filter((e) => e.kind === 'suppression').length
+  )
+  // Breaking the report feed must leave the next operator request available.
+  await report
+    .collection('reportSource')
+    .updateOne({ _id: 'committed' }, { $inc: { through: 1 } })
+  await assert.rejects(drain(report), /INPUT_GAP/)
   // Replayed input cannot reopen the acknowledged row.
   await rows.updateOne({ _id: pending._id }, { $set: { acknowledged: true } })
   await patch({ pending })

@@ -198,7 +198,7 @@ Integrate `src/server_realtime_auth/index.js`, `graphql-server.js`, both process
 - [ ] **H3** Coordinate legacy and managed audio at the position level. Exercise reserved point −1, physical speakers and browser playback. Verify that silencing one generation cannot mute later arrivals or another desk.
 - [x] **H4** (isolated laboratory only, performance gate open) Implement bounded shelving, approved mode-based suppression and tracked out-of-service work as independent reasons. Test overlap, expiry during outage, uncertain mode input, manual restoration, functional testing and shift handover.
 - [x] **H5** (isolated laboratory only, performance gate open) Protect managed configuration across tag editing, Excel, imports, CLI, GraphQL, MCP and automatic point creation. Report drift and require approved activation. Verify that issue closure never releases a revision.
-- [ ] **H6** Exercise ownership transfer in an isolated replica set. Fence stale writers and drain queued updates. Preserve unacknowledged and returned occurrences, timers, shelves and actions that cross the transfer boundary.
+- [x] **H6** Exercise ownership transfer in an isolated replica set. Fence stale writers and drain queued updates. Preserve unacknowledged and returned occurrences, timers, shelves and actions that cross the transfer boundary.
 
 **Exit evidence** — The integrated system passes the state table in section 6 of the main plan and the independent workflow scenarios in the walkthrough. Stop integration on any duplicate writer, hidden demand or cross-station effect. Restore the isolated baseline and replay the failure before resuming.
 
@@ -208,7 +208,7 @@ The authenticated HTTP and GraphQL routes and opt-in MCP tool exercise a private
 
 Run `npm run build` in `src/mcp-json-scada-db`, then `MANAGED_MCP=1 node --test alarm-regression.js` in `src/server_realtime_auth`. The isolated replica test covers competing confirmations, changed permissions, an expired snapshot, a changed owner, a stale row and a new demand after preparation. The separate legacy tests cover the viewer’s combined ACK and silence and station restrictions for reused point keys.
 
-Keep managed operation disabled. H3 through H5 run only in the laboratory. Physical output qualification, continuous input and deadline processing, production configuration enforcement and writer transfer remain open. No installed processor, deployment configuration or database migration enables this experiment.
+Keep managed operation disabled. H3 through H6 run only in the laboratory. Physical output qualification, continuous input and deadline processing, production configuration enforcement and a live writer transfer remain open. No installed processor, deployment configuration or database migration enables this experiment.
 
 ### H2 viewer boundary
 
@@ -273,6 +273,31 @@ From `src/server_realtime_auth`, run `ALARM_CONFIG_BENCH=1 ALARM_MANAGED_BENCH=1
 
 **Performance gate failed.** In Node.js pair 2 (zero-based), both the idle and loaded windows missed the 1,960 updates/s minimum at 1,959 and 1,887 respectively. End-to-end p99 in that pair rose from 162.816 to 1,138.688 ms. All 320,000 updates drained with correct final values and zero processor errors or backpressure drops. Shared resources and combined API traffic prevent attribution to any one action. Preserve the failed run and repeat on isolated hardware before considering production use.
 
+### H6 writer transfer laboratory
+
+`app/services/managed-transfer.js` simulates two producers of already-qualified transitions for one enrolled point: the outgoing writer (`from`) and the incoming writer (`to`), plus a capture writer that may only buffer during the transfer. The service refuses any database other than the local disposable `alarm_test` replica set inside the Node test runner. Every step runs in one majority snapshot transaction that replaces the point's sequenced owner document, so admission, barrier and cutover contend on the same record.
+
+- **Approved plan** — The owner record carries a cutover plan with a plan ID, distinct `from`, `capture` and `to` writers and the current epoch. A request with another plan, station, generation or writer is refused (`NOT_APPROVED` or `STALE_OWNER`). Unresolved configuration drift blocks every step (`CONFIG_DRIFT`).
+- **Admission** — Inputs carry consecutive offsets. The owner keeps `applied` and a separate `accepted` watermark; losing a buffered input fails with `INPUT_GAP` instead of moving the boundary. A repeated input returns its original receipt, and a different payload for the same offset fails with `INPUT_CONFLICT`. The queue is bounded to 100 entries.
+- **Begin** — The outgoing writer drains its accepted inputs and records the boundary. Further direct writes are fenced. Only the capture writer may buffer, and only with rows bound to the next epoch.
+- **Finish** — One transaction moves every active or unacknowledged occurrence and every shelf, suppression and out-of-service binding (including pending qualifications) to the next epoch, verifies the open return timers, switches the writer, increments the epoch and replays the buffered inputs in order. Occurrences keep their original audio identity, so a silenced alarm does not sound again after cutover. Acknowledged and returned rows, other points and other stations are untouched. Concurrent or repeated `begin` and `finish` requests return one stored receipt.
+- **After cutover** — The old writer is fenced (`STALE_OWNER`). Acknowledgements prepared before cutover must be reviewed again. A timer expiry whose offset or due time does not match the scheduled timer fails with `STALE_TIMER` and changes nothing. A pinned H5 release keeps its evidence across the epoch change.
+
+Run `MANAGED_MCP=1 MANAGED_CLI=1 node --test --test-name-pattern='managed transfer|managed configuration' alarm-regression.js` in `src/server_realtime_auth`. The tests cover drain to the boundary, buffering and replay, a forced failure after rows started moving (rolled back, then resumed on a new connection), competing completions, a lost buffered input, a changed plan, a stale writer, a race between admission and the barrier, stale timer expiry, closed rows and other points left unchanged, and the H5 release surviving the epoch change.
+
+The fixture supplies the transitions. It does not prove that a live processor or the Phase G engine can stop, drain and hand over within the same barrier. A site still needs a qualified live input feed, an engine-side fence, deadline processing during the transfer and failover rehearsal on independent infrastructure.
+
+#### H6 processor measurements
+
+From `src/server_realtime_auth`, run `ALARM_TRANSFER_BENCH=1 ALARM_MANAGED_BENCH=1 node --test --test-name-pattern='managed processor isolation' alarm-regression.js`. Each loaded window adds one complete private transfer (enqueue, begin, buffered expiry, finish) to the H5 workload. The `phase-h6-results.json` run used five alternating eight-second pairs per processor, 100 points, one enrolled contact, 2,000 updates/s offered and shadow capture in both legs. Loaded windows performed 10 transfers and 873 acknowledgements in total. All 320,000 updates drained with correct final values and zero processor errors or backpressure drops.
+
+| Processor | Median processed/s idle → loaded | Median end-to-end p99 ms | Median receive p99 ms | Worst receive p99 ms |
+|---|---:|---:|---:|---:|
+| Go | 1,995 → 2,000 | 118.272 → 132.096 | 77.312 → 81.408 | 81.408 → 152.576 |
+| Node.js | 1,995 → 1,987 | 136.192 → 130.560 | 109.056 → 112.128 | 280.576 → 158.720 |
+
+All medians passed the screening thresholds; the largest change was Go end-to-end p99 at +11.69%. **The throughput floor failed in one idle window.** Node.js pair 2 (zero-based) without managed load offered 1,973 updates/s and sustained 1,936, below the 1,980 and 1,960 minimums. Every loaded window met the floor. The shortfall happened with the managed workload off, so this shared host cannot qualify the processors either way. Preserve the run and repeat on independent compute and storage.
+
 ### H1 processor measurements
 
 Run `ALARM_MANAGED_BENCH=1 node --test --test-name-pattern='managed processor isolation' alarm-regression.js` from `src/server_realtime_auth`. Both legs keep shadow capture running. The loaded leg adds authenticated actions against a separate test replica set on the same computer. Five alternating pairs per processor offer 2,000 updates/s across 100 tags with one contact enrolled. The test records the rate before drain and verifies final values, counters, drops and errors after drain. See the benchmark README for the topology and limits.
@@ -291,12 +316,28 @@ Node.js receive p99 rose 35.32%, failing the latency screen for the third compar
 
 ## I. Implement reporting and audit exports
 
-- [ ] **I1** Build a checkpointed aggregation worker over committed presentation, delivery and suppression events. Count logical demands by position and generation. Keep occurrence counts and delivery failures separate.
-- [ ] **I2** Version formulas for aligned intervals, flood entry and exit, repeat frequency, fleeting and stale alarms, acknowledgement delays and overlapping impairments. Retain coverage, inclusion rules and source watermark per calculation.
+- [x] **I1** (standalone worker, isolated evidence) Build a checkpointed aggregation worker over committed presentation, delivery and suppression events. Count logical demands by position and generation. Keep occurrence counts and delivery failures separate.
+- [x] **I2** (offline calculations, isolated evidence) Version formulas for aligned intervals, flood entry and exit, repeat frequency, fleeting and stale alarms, acknowledgement delays and overlapping impairments. Retain coverage, inclusion rules and source watermark per calculation.
 - [ ] **I3** Implement scoped summary, drill-down and export endpoints. Connect the Performance page to issue creation through B. Attach a saved evidence window and calculation version so later recomputation cannot silently change a case.
 - [ ] **I4** Generate an audit bundle with policy revision, configuration differences, change decisions, occurrence timeline, delivery status and linked issue history. Apply access controls before export and bound memory use for large periods.
 
 **Merge check** — Compare independently calculated fixtures with worker output across duplicate deliveries, late events, missing intervals, daylight-saving transitions and two browser sessions. Restart midway through aggregation and compare with a clean rebuild. Unavailable reporting must not interrupt alarm processing.
+
+### I1 reporting projection
+
+Run `node alarm-report.js` in `src/server_realtime_auth` against an explicitly configured reporting replica set. The server README owns the event contract and recovery procedure. The worker consumes a bounded committed prefix in sequence order. It commits the cursor, normalized evidence, first successful delivery markers and UTC ten-minute counts atomically per batch. Position counts use the presentation generation. Occurrences have a separate global identity. Successful delivery credits the original demand window, while each failed or successful attempt remains in its own delivery interval. Gap ranges remain explicit.
+
+Run `node --test --test-name-pattern='reporting replays|managed impairment' alarm-regression.js`. The fixture projects committed H4 actions with their historical binding and tests synthetic delivery events independently. Compare two browser sessions, multiple positions, repeated generations, out-of-order receipts, a missing offset, a known coverage gap, the repeated daylight-saving hour, worker contention and a process restart with a clean replay. A broken reporting journal must leave operator actions available.
+
+Live export of committed events and browser receipts remains unqualified. The worker has no installed schedule or dependency on either processor. I2 applies eligibility, staffing, coverage and correction rules to the committed facts. I3 and I4 own user access and audit exports.
+
+### I2 performance calculations
+
+From `src/server_realtime_auth`, run `node alarm-report.js --calculate request.json` after draining the reporting journal. The server README defines the request, event extensions and laboratory policy defaults. The `performance-v1` projection saves an immutable result per policy, station, position, time range, inclusion rules and source watermark. Later corrections receive a distinct ID. I3 must authorize access to every saved scope and link the specific result when opening a case.
+
+Use `node --test --test-name-pattern='versioned alarm metrics' alarm-regression.js` for the independent fixture. Six complete ten-minute windows contain 3, 4, 2, 1, 1 and 0 demands. With entry after two windows above two and exit after two at or below one, two windows are high and five are in flood. The flood contains 11 demands over 50 minutes. A shelf, service interval and mode restriction overlap to yield 35 minutes of exposure including the final open shelf. A late five-minute gap excludes one workload window, interrupts the flood and reduces known exposure to 32 minutes. Check that the original report survives correction.
+
+Keep the calculation offline until coverage, route history, staffing and timestamps are qualified. The fixtures also exercise daylight-saving fallback, incomplete boundaries, overlapping staffing claims, stale and fleeting thresholds, first acknowledgement, repeat frequency, a new profile and a rewound source.
 
 ## J. Package the software and implement upgrade tooling
 

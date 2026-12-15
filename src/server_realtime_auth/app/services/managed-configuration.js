@@ -146,7 +146,11 @@ async function configuration(db, scope, opts, actor, check, op, input) {
             String(r.definitionId) === release.definitionId &&
             r.version === release.version
         )
-        return !row || readiness(owner, row) !== release.digest
+        return (
+          !row ||
+          readiness({ ...owner, epoch: release.epoch ?? owner.epoch }, row) !==
+            release.digest
+        )
       })
     )
       drift.push('revision')
@@ -208,7 +212,7 @@ async function configuration(db, scope, opts, actor, check, op, input) {
       reason.trim() &&
       reason.length <= 512
   )
-  check(input.epoch === epoch, 'STALE_OWNER', 409)
+  check(input.epoch === epoch && !owner.transfer, 'STALE_OWNER', 409)
   check(!drift.length && !owner.drift?.length, 'CONFIG_DRIFT', 409)
   const current = owner.releases?.[definitionId]
   if (
@@ -299,6 +303,7 @@ async function configuration(db, scope, opts, actor, check, op, input) {
   const digest = readiness(owner, approved)
   check(owner.ready?.[definitionId] === digest, 'NOT_READY', 409)
   const release = {
+    epoch,
     definitionId,
     version,
     previous,

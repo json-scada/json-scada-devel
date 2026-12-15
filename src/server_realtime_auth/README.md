@@ -649,3 +649,81 @@ The fixture stages one `pending` qualification and a matching timestamped `sampl
 The fixture supplies `managedAlarmOwners` and `managedAlarmOccurrences`. The service also uses `managedAlarmSnapshots` and `managedAlarmActions`. These collections belong only to the laboratory. The issue workflow, shadow journal, processor state and audio remain independent.
 
 In the legacy API, an explicit `_Properties.alarm_id` must be a 24-digit hexadecimal ObjectId paired with `AckOneAlarm`, optionally combined with `SilenceBeep`. An invalid or unavailable occurrence fails before silence or point reset. Omit the ID only for an intentional point-wide or other legacy action.
+
+## Alarm reporting worker
+
+Run `node alarm-report.js` as a separate job with `JS_ALARM_REPORT_URI` set to a dedicated MongoDB replica set URI selecting the `alarm_reporting` database. Provision separate compute and storage from telemetry. This job uses a pool of two connections and has no fallback to the server configuration. It starts no listener and the realtime server never starts it. There is no installed scheduler or live exporter.
+
+Give the job read access to `reportSource` and `reportEvents`, and read/write access to `reportCheckpoints`, `reportFacts` and `reportBuckets` in this database only. Keep reporting evidence private. The projection is internal and does not provide user authorization or an export API.
+
+### Committed input
+
+A trusted exporter supplies an immutable stream. Insert `reportEvents` with consecutive positive integer `_id` values starting at 1. Each document carries the same nonempty `stream` identifier. The single `reportSource` record with `_id` equal to `committed` carries that identifier and the integer `through` offset. Publish the contiguous prefix with majority durability. Never advance the watermark past an uncommitted input. Never rewrite published records or recycle offsets.
+
+Use BSON dates in UTC for `at` and `end`. Each event supplies `group1` and `at`. Use stable identifiers of up to 256 characters. The exporter must distinguish actual demands from browser refreshes, reminders, test events and raw changes.
+
+| Kind | Additional fields | Counting rule |
+| --- | --- | --- |
+| `occurrence` | `occurrence`, optional `definition` and Boolean `momentary` | One globally unique qualification, independent of route count. |
+| `return` | `occurrence` | One return per qualification. |
+| `ack` | Presentation identity | Retain acknowledgement times separately from operator response evidence. |
+| `coverage` | `position`, exclusive `end`, Boolean `staffed` | Declare known observation and staffing intervals. |
+| `presentation` | `occurrence`, `position`, positive integer `generation` | One committed demand per station, position, occurrence and presentation generation. Retain the original presentation time on retry. |
+| `delivery` | Presentation identity plus `session`, `attempt`, Boolean `success` | One result per session and attempt. A new attempt needs a new identity. Preserve failures after a subsequent success. |
+| `suppression` | `position`, `definition`, `change`, `reason`, optional `occurrence` | Count each distinct change at that position. This counts events, not elapsed exposure. |
+| `gap` | `position`, exclusive `end` after `at` | Retain the entire missing range. Absence of a bucket does not establish zero workload or complete coverage. |
+
+The `controlEvents` adapter accepts a committed H4 control action with its historical route and revision. It translates a held qualification, first presentation and restriction changes. It never treats a repeated publication, acknowledgement or silence as another demand. The fixture has no delivery receipt feed. Delivery tests use explicit synthetic evidence.
+
+### Recovery and interpretation
+
+Each invocation fixes its input watermark, processes at most 100 batches of 32 records and prints the version, stream, checkpoint offset, target watermark and remaining count. Run again for the next prefix. A majority transaction commits each batch with its checkpoint. Missing offsets, mismatched streams, regressing watermarks and conflicting duplicates stop the job. Preserve the last successful checkpoint and investigate the source before resuming. To rebuild, replay the same immutable input into an empty reporting database on a separate replica set and compare results before switching consumers.
+
+Version `presentation-v1` stores normalized evidence and first-success markers in `reportFacts`. UTC ten-minute buckets start at `begin`. Station occurrence counts use a null position. Attempt counts use delivery time. The first success credits the original presentation interval once, even if imported before the presentation or in a later interval. Missing success evidence is unknown delivery. Late inputs can correct any retained interval. A bucket's `offset` records its last change. Read the checkpoint for overall progress and consult gap facts before interpreting coverage.
+
+Run `node --test --test-name-pattern='reporting replays|managed impairment' alarm-regression.js` with Docker available. The tests exercise the standalone job, interrupted batches, concurrent replay, two browser sessions, the repeated local hour at daylight-saving fallback and actual H4 fixture records.
+
+### Versioned performance calculations
+
+After draining the journal, run `node alarm-report.js --calculate request.json` with the same dedicated reporting URI. Grant the job read and upsert access to `reportCalculations`. The calculation reads one station and operating position from the immutable facts through the saved checkpoint. It does not advance the checkpoint. The command prints the saved ID, formula version and source watermark. The complete result stays in the reporting database for use by the future scoped API.
+
+A request can override any of the following laboratory defaults. These values are examples requiring local review.
+
+```json
+{
+  "group1": "N01",
+  "position": "N01-desk",
+  "begin": "2026-11-01T00:00:00Z",
+  "end": "2026-11-02T00:00:00Z",
+  "policy": {
+    "highAbove": 10,
+    "enterAbove": 10,
+    "enterWindows": 2,
+    "exitAtMost": 5,
+    "exitWindows": 2,
+    "repeatMs": 60000,
+    "fleetingMs": 10000,
+    "staleMs": 86400000
+  }
+}
+```
+
+Use explicit time offsets and at most 31 days per request. Use whole nonnegative counts, positive durations in milliseconds and 1–144 consecutive windows. The exit threshold cannot exceed the entry threshold. The worker refuses a calculation beyond 50,000 matching historical facts, 100,000 ten-minute windows including carry-in, or 1,000 definitions with counted starts. It never truncates a result to fit those bounds.
+
+#### Evidence required for performance-v1
+
+- Add a stable `definition` to each `occurrence` for repeat analysis and set `momentary` to true for an event with no continuous active state. Export one `return` with the same station and occurrence identity when a condition clears.
+- Export an `ack` with the original presentation identity and the acknowledgement timestamp. Preserve separate presentations by position and generation. A delivery receipt, silence or issue closure cannot supply this event.
+- Supply `coverage` with `position`, inclusive `at`, exclusive `end` and Boolean `staffed`. A coverage assertion must include the carry-in state and relevant transitions for that position. Missing declarations, conflicting staffing and explicit gaps give unknown coverage. Mark gaps when that evidence is unavailable.
+- Include prior presentations, active qualifications, restriction changes and returns needed to reconstruct the starting state. The worker orders ties by journal offset. A position's lifecycle cohort includes occurrences presented there before the report end. A missing qualification is reported separately.
+
+#### Formula and correction rules
+
+- Aggregate UTC-aligned ten-minute, hourly and daily windows in the half-open request range. Exclude partial, unknown and partly or wholly unstaffed windows from workload statistics. Count a covered and staffed quiet window as zero. Report count, mean, nearest-rank p95 and maximum. Empty distributions have null statistics.
+- Count high windows strictly above `highAbove`. Confirm a flood after `enterWindows` consecutive windows above `enterAbove`, dating entry to the first. Include the `exitWindows` consecutive windows at or below `exitAtMost` that confirm exit. An excluded interval breaks the run. Clip carry-in and still-open floods to eligible windows. Report peak, total demands, elapsed milliseconds and percentage of eligible time separately from high-window percentage.
+- Count qualifications and repeats by definition per known hour, including unstaffed time. A repeat needs the preceding cycle to have ended, a start-to-start distance at most `repeatMs` and continuous evidence between starts. Reannunciating the same occurrence does not add a cycle. A returned cycle starting within the range is fleeting below `fleetingMs`. A condition still active immediately before the end is stale from `staleMs` onward. Exclude momentary events from both durations.
+- Measure presentation to first acknowledgement for demands committed in the range. Report open ages separately. Missing continuity or an acknowledgement before presentation makes timing unknown. Qualification, return and acknowledgement counts can be incomplete when evidence is missing. Review the coverage and unknown counts alongside every result.
+- Pair `shelve` with `expired` or `unshelve`, `service` with `restore`, and `mode/suppressed` with withdrawal of that mode. Keep reasons independent per definition, then take the union across the position. Count only known milliseconds inside the request. Held observations and overdue notices do not independently start or end exposure.
+- The result ID covers the station, position, normalized range, formula and projection versions, inclusion rules, resolved policy, stream and offset. Repeating the same calculation reuses the stored result. New evidence or policy produces another result. Preserve earlier results when correcting reports. A changed or rewound source must be investigated before calculating again.
+
+Run `node --test --test-name-pattern='versioned alarm metrics|reporting replays|managed impairment' alarm-regression.js` in this directory with Docker available.
