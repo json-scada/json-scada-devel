@@ -30,12 +30,18 @@ await benchmark('alarms', () => {
   let reads = 0
   let reconcile = false
   let hiddenAck = false
+  let performanceRequests = 0
   let issueRequests = 0
   let managedRequests = 0
   let writes = 0
   async function respond(route, path, req) {
     if (/managedAlarms|ManagedAlarmPanel/i.test(path)) {
       managedRequests++
+      await route.fulfill({ status: 404, body: '' })
+      return true
+    }
+    if (/alarmPerformance/i.test(path)) {
+      performanceRequests++
       await route.fulfill({ status: 404, body: '' })
       return true
     }
@@ -158,7 +164,8 @@ await benchmark('alarms', () => {
       assert.equal(writes, 4)
       assert.equal(issueRequests, 0)
       assert.equal(managedRequests, 0)
-      return { writes, issueRequests, managedRequests }
+      assert.equal(performanceRequests, 0)
+      return { writes, issueRequests, managedRequests, performanceRequests }
     }
     const scrollMs = await scrollGrid(grid, frame, taskMs)
     const before = await taskMs()

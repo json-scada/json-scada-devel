@@ -1,4 +1,13 @@
 {
+  "performance": {
+    "audit": "監査パッケージ",
+    "auditLimit": "出力が大きすぎます。より短い計算期間を選択してください。",
+    "title": "アラーム性能",
+    "flood": "アラーム洪水の時間",
+    "presentations": "提示",
+    "eligible": "有効な区間",
+    "delay": "確認遅延"
+  },
   "managed": {
     "shelve": "一時保留",
     "unshelve": "保留解除",

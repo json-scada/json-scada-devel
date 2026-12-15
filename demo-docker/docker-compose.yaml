@@ -455,6 +455,30 @@ services:
     networks:
       - jsdemo_net
 
+  # Start this service alone on an isolated host. No demo database or automatic retries.
+  alarm_shadow:
+    profiles: [alarm-shadow]
+    image: alpine:3
+    command: ["/alarm-shadow", "/alarm-shadow.json"]
+    restart: "no"
+    read_only: true
+    environment:
+      - SHADOW_SOURCE_URI
+      - SHADOW_STORE_URI
+    volumes:
+      - type: bind
+        source: ./bin/alarm-shadow
+        target: /alarm-shadow
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${SHADOW_MANIFEST:-../conf/alarm-shadow.json}
+        target: /alarm-shadow.json
+        read_only: true
+        bind:
+          create_host_path: false
+
   # calculation process
   calculations:
     <<: *go-driver

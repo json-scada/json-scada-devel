@@ -41,6 +41,7 @@ export const navGroups = [
   {
     key: 'engineering',
     items: [
+      { id: 'performance', titleKey: 'performance.title', route: '/alarm-performance', page: '/#/alarm-performance', right: 'alarmPerformance' },
       { id: 'register', titleKey: 'register.title', route: '/alarm-register', page: '/#/alarm-register', right: 'alarmRegister' },
       { id: 'issues', titleKey: 'issues.title', route: '/alarm-issues', page: '/#/alarm-issues', right: 'issueManagement' },
       { id: 'admin', titleKey: 'dashboard.admin', route: '/admin', page: '/#/admin', adminOnly: true },

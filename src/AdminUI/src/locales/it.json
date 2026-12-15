@@ -1,4 +1,13 @@
 {
+  "performance": {
+    "audit": "Pacchetto di audit",
+    "auditLimit": "Esportazione troppo grande. Scegli un periodo di calcolo più breve.",
+    "title": "Prestazioni degli allarmi",
+    "flood": "Tempo in valanga",
+    "presentations": "Presentazioni",
+    "eligible": "Intervalli validi",
+    "delay": "Tempo di riconoscimento"
+  },
   "managed": {
     "shelve": "Sospendi",
     "unshelve": "Riattiva",

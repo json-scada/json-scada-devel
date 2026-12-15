@@ -165,7 +165,8 @@ async function start(
   issues = false,
   readOnly = false,
   cwd = __dirname,
-  managed = false
+  managed = false,
+  performanceUri = ''
 ) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'alarm-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -192,6 +193,7 @@ async function start(
       JS_ALARM_ISSUE_REPORTING: String(issues),
       JS_ALARM_ISSUE_MANAGEMENT: String(issues),
       JS_ALARM_REGISTER: String(issues),
+      JS_ALARM_PERFORMANCE_URI: performanceUri,
       JS_ALARM_ISSUE_READ_ONLY: String(readOnly),
     },
     stdio: ['ignore', 'ignore', 'inherit'],
@@ -1002,6 +1004,34 @@ test('issue API stays independent of the live alarm path', async (t) => {
 
 // Optional production AdminUI against the same disposable authenticated service.
 // Only static files are intercepted. Drop one committed response at the browser.
+async function serveAdmin(
+  context,
+  origin,
+  dist = path.resolve(__dirname, '../AdminUI/dist'),
+  loseReceipt = () => false
+) {
+  await context.route('**/*', async (route) => {
+    const url = new URL(route.request().url())
+    if (url.origin !== origin) return route.abort()
+    if (url.pathname.endsWith('/alarmIssues/report') && loseReceipt()) {
+      const response = await route.fetch()
+      assert.equal(response.status(), 200)
+      return route.abort()
+    }
+    if (url.pathname.startsWith('/Invoke/')) return route.continue()
+    const file = path.resolve(
+      dist,
+      url.pathname === '/' ? 'index.html' : '.' + url.pathname
+    )
+    if (
+      !file.startsWith(dist + path.sep) ||
+      !require('node:fs').existsSync(file)
+    )
+      return route.fulfill({ status: 404, body: '' })
+    return route.fulfill({ path: file })
+  })
+}
+
 if (process.env.ISSUE_UI === '1')
   test('report and manage from separate pages', async (t) => {
     const { chromium } = require('playwright-core')
@@ -1041,26 +1071,7 @@ if (process.env.ISSUE_UI === '1')
       await context.request.post(origin + '/Invoke/auth/signin', {
         data: { username, password },
       })
-      await context.route('**/*', async (route) => {
-        const url = new URL(route.request().url())
-        if (url.origin !== origin) return route.abort()
-        if (url.pathname.endsWith('/alarmIssues/report') && ++submits === 1) {
-          const response = await route.fetch()
-          assert.equal(response.status(), 200)
-          return route.abort()
-        }
-        if (url.pathname.startsWith('/Invoke/')) return route.continue()
-        const file = path.resolve(
-          dist,
-          url.pathname === '/' ? 'index.html' : '.' + url.pathname
-        )
-        if (
-          !file.startsWith(dist + path.sep) ||
-          !require('node:fs').existsSync(file)
-        )
-          return route.fulfill({ status: 404, body: '' })
-        return route.fulfill({ path: file })
-      })
+      await serveAdmin(context, origin, dist, () => ++submits === 1)
       context.setDefaultTimeout(6000)
       return context
     }
@@ -2739,6 +2750,11 @@ function transferPlan(point) {
   }
   const state = {
     writer: token.writer,
+    writerInventory: ['legacy', 'engine', 'capture'].map((name) => ({
+      name,
+      build: 'h6-fixture-v1',
+      capability: 'alarm-ownership-v1',
+    })),
     applied: 0,
     accepted: 0,
     cutover: {
@@ -2791,6 +2807,9 @@ test('managed transfer drains, fences, recovers and preserves operator obligatio
     run({ ...token, id: new ObjectId().toString() }, 'begin'),
     /NOT_APPROVED/
   )
+  await owners.updateOne({ _id: 41 }, { $unset: { writerInventory: 1 } })
+  await assert.rejects(run(token, 'begin'), /INCOMPATIBLE_WRITER/)
+  await owners.updateOne({ _id: 41 }, { $set: { writerInventory: state.writerInventory } })
   await assert.rejects(run(token, 'finish'), /NO_BARRIER/)
   const closed = { ...managedRow(15), acknowledged: true }
   await rows.insertOne(closed)
@@ -2893,6 +2912,14 @@ test('managed transfer drains, fences, recovers and preserves operator obligatio
   const resume = fixture(client.db())
   assert.deepEqual(await resume(token, 'begin'), barrier)
   const checkpoint = await owners.findOne({ _id: 41 })
+  for (const index of [0, 1, 2]) {
+    await owners.updateOne({ _id: 41 }, {
+      $set: { ['writerInventory.' + index + '.capability']: 'legacy' },
+    })
+    await assert.rejects(resume(token, 'finish'), /INCOMPATIBLE_WRITER/)
+    assert.equal((await owners.findOne({ _id: 41 })).epoch, 7)
+    await owners.updateOne({ _id: 41 }, { $set: { writerInventory: state.writerInventory } })
+  }
   await owners.updateOne({ _id: 41 }, { $set: { 'cutover.to': 'other' } })
   await assert.rejects(resume(token, 'finish'), /STALE_OWNER/)
   await owners.updateOne({ _id: 41 }, { $set: { cutover: checkpoint.cutover } })
@@ -3884,3 +3911,417 @@ if (process.env.MANAGED_UI === '1')
     assert.deepEqual(calls,[])
     assert.deepEqual(errors,[])
   })
+
+test('performance API scopes saved windows, CSV, audit bundles and case handoff', async (t) => {
+  const { db, client, uri } = await replica(t)
+  await seed(db)
+  await db
+    .collection('roles')
+    .updateOne(
+      { name: 'north' },
+      { $set: { auditAlarmIssues: true, reportAlarmIssues: true } }
+    )
+  const store = client.db('alarm_reporting')
+  const { drain } = require('./alarm-report')
+  const { calculate } = require('./alarm-metrics')
+  const begin = '2026-01-01T00:00:00.000Z',
+    end = '2026-01-01T00:10:00.000Z'
+  const scope = { group1: 'N01', position: '=1+"2"', begin, end }
+  const stream = 'fixtures'
+  const event = {
+    stream,
+    group1: scope.group1,
+    position: scope.position,
+    kind: 'presentation',
+    at: new Date(begin),
+    generation: 1,
+    occurrence: 'cycle-a',
+  }
+  async function publish(...rows) {
+    await store.collection('reportEvents').insertMany(rows)
+    await store
+      .collection('reportSource')
+      .updateOne(
+        { _id: 'committed' },
+        { $set: { stream, through: rows.at(-1)._id } },
+        { upsert: true }
+      )
+    await drain(store)
+  }
+  await publish(
+    { ...event, _id: 1 },
+    { ...event, _id: 2, group1: 'S02', occurrence: 'secret' },
+    { ...event, _id: 3, position: 'other' },
+    { ...event, _id: 4, occurrence: 'boundary', at: new Date(end) },
+    { ...event, _id: 5, occurrence: 'cycle-b' }
+  )
+  const { _id: calculationId } = await calculate(store, scope)
+  const other = await calculate(store, { ...scope, group1: 'S02' })
+  const reportingUri = uri.replace('/alarm_test?', '/alarm_reporting?')
+  const base = await start(t, uri, true, false, __dirname, false, reportingUri)
+  const user = await login(base, 'north')
+  const path = '/Invoke/auth/alarmPerformance/'
+  const call = async (op, body = {}, err) =>
+    (await user.post(path + op, body, err)).result
+  const denied = await login(base, 'all')
+  await denied.post(path + 'summary', {}, 'FORBIDDEN')
+  await denied.post(path + 'audit', { calculationId }, 'FORBIDDEN')
+  assert.deepEqual(
+    (await call('summary')).items.map((c) => c._id),
+    [calculationId]
+  )
+  await call('summary', { group1: 'S02' }, 'NOT_FOUND')
+  for (const op of ['detail', 'export', 'audit', 'handoff'])
+    await call(op, { calculationId: other._id, offset: 2 }, 'NOT_FOUND')
+  const ref = { calculationId }
+  const page = await call('detail', { ...ref, limit: 1 })
+  assert(page.more)
+  assert.equal(page.items[0].offset, 1)
+  assert.equal((await call('detail', { ...ref, skip: 1 })).items[0].offset, 5)
+  const { csv } = await call('export', ref)
+  assert(csv.includes("'=1+"))
+  assert(csv.includes('"unknown",""'))
+  assert(csv.includes(calculationId))
+  for (const offset of [2, 3, 4])
+    await call('handoff', { ...ref, offset }, 'NOT_FOUND')
+  const request = {
+    ...ref,
+    offset: 1,
+    note: 'Investigate',
+    version: 'spoof',
+    group1: 'S02',
+  }
+  await user.issue(
+    'report',
+    {
+      occurrenceId: String(reference70821),
+      submissionKey: 'forged',
+      category: 'performance',
+      performance: request,
+    },
+    'INVALID_INPUT'
+  )
+  const receipt = await call('handoff', request)
+  assert.equal(receipt.ref, 'AM-1')
+  await publish({ ...event, _id: 6, occurrence: 'late' })
+  await calculate(store, scope)
+  assert.deepEqual(await call('handoff', request), receipt)
+  assert.equal((await call('detail', ref)).items.length, 2)
+  const evidence = await user.issue('evidence', { issueId: receipt.issueId })
+  const saved = evidence.items[0]
+  assert.equal(saved.source, 'reportFacts')
+  assert.equal(saved.performance.version, 'performance-v1')
+  assert.equal(saved.performance.watermark.offset, 5)
+  assert.equal(saved.performance._id, calculationId)
+  assert.equal(saved.performance.presentation.fact.occurrence, 'cycle-a')
+  assert.deepEqual(saved.window, { begin, end })
+  if (process.env.ISSUE_UI === '1') {
+    const browser = await require('playwright-core').chromium.launch({
+      executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
+    })
+    t.after(() => browser.close())
+    const context = await browser.newContext({ timezoneId: 'UTC' })
+    await context.request.post(base + '/Invoke/auth/signin', {
+      data: { username: 'north', password },
+    })
+    await serveAdmin(context, base)
+    const ui = await context.newPage()
+    ui.setDefaultTimeout(8000)
+    const errors = []
+    ui.on('pageerror', (e) => errors.push(e.message))
+    await ui.goto(base + '/#/alarm-performance')
+    const button = (name) =>
+      ui.getByRole('button', { name, exact: true }).first()
+    await button('Open').click()
+    await ui.getByText('late · 1').waitFor()
+    const file = ui.waitForEvent('download')
+    await button('Export CSV').click()
+    assert.match((await file).suggestedFilename(), /^performance-.*[.]csv$/)
+    const download = ui.waitForEvent('download')
+    await button('Audit bundle').click()
+    const audit = await download
+    assert.match(audit.suggestedFilename(), /^audit-[a-f0-9]{64}[.]json$/)
+    const data = JSON.parse(
+      require('node:fs').readFileSync(await audit.path(), 'utf8')
+    )
+    const checksum = execFileSync(process.execPath, [
+      require.resolve('./verify-alarm-audit'), await audit.path(),
+    ], { encoding: 'utf8' })
+    assert.equal(checksum.trim(), data.manifest.sha256)
+    assert.equal(data.payload.calculation.watermark.offset, 6)
+    assert.equal(data.manifest.counts.timeline, 3)
+    assert.equal(
+      data.manifest.sha256,
+      require('node:crypto')
+        .createHash('sha256')
+        .update(JSON.stringify(data.payload))
+        .digest('hex')
+    )
+    await button('Report issue').click()
+    await button('Confirm').click()
+    await ui.getByText('/ AM-2').waitFor()
+    await ui.getByText(/fixtures #6/).waitFor()
+    assert.deepEqual(errors, [])
+  }
+  const definitionId = new ObjectId()
+  const issueId = new ObjectId(receipt.issueId)
+  const group1 = 'N01'
+  await db.collection('alarmPhilosophies').insertMany([
+    { group1, version: 2, state: 'approved', policy: 'as-reviewed' },
+    { group1, version: 4, state: 'approved', policy: 'current' },
+    { group1: 'S02', version: 4, state: 'approved', policy: 'secret' },
+  ])
+  await db.collection('alarmDefinitions').insertOne({
+    _id: definitionId,
+    group1,
+    version: 2,
+    approvedVersion: 2,
+    effectiveVersion: 1,
+  })
+  await db.collection('alarmDefinitionRevisions').insertMany(
+    [1, 2].map((version) => ({
+      group1,
+      definitionId,
+      version,
+      issueId,
+      philosophyVersion: 2,
+      action: 'approve',
+      reason: 'reason-' + version,
+      source: { threshold: version * 10 },
+    }))
+  )
+  const verify = ({ manifest, payload }) => {
+    assert.equal(
+      manifest.sha256,
+      require('node:crypto')
+        .createHash('sha256')
+        .update(JSON.stringify(payload))
+        .digest('hex')
+    )
+    assert(
+      !/secret|private-session|private-attempt|boundary/.test(
+        JSON.stringify(payload)
+      )
+    )
+    assert.deepEqual(
+      payload.policies.map((p) => p.version),
+      [2, 4]
+    )
+    assert.equal(payload.currentApprovedPolicy, 4)
+    assert.equal(payload.decisions[1].changes[0].before, 10)
+    assert.equal(payload.configurations[0].effectiveToApproved[0].after, 20)
+    assert.equal(payload.issues[0].ref, 'AM-1')
+    assert.equal(payload.history[0].reason, 'Investigate')
+    assert(payload.registerSnapshot)
+  }
+  const original = await call('audit', ref)
+  verify(original)
+  const verifier = require('./verify-alarm-audit')
+  const changed = structuredClone(original)
+  changed.payload.history[0].reason = 'changed'
+  assert.throws(() => verifier.verify(changed), /checksum mismatch/)
+  const wrongCount = structuredClone(original)
+  wrongCount.manifest.counts.timeline++
+  assert.throws(() => verifier.verify(wrongCount), /section count/)
+  assert.deepEqual(
+    original.payload.timeline.map((r) => r.offset),
+    [1, 5]
+  )
+  assert.equal(original.payload.timeline[0].delivery.status, 'unknown')
+  await publish(
+    { ...event, _id: 7, kind: 'occurrence', definition: String(definitionId) },
+    {
+      ...event,
+      _id: 8,
+      kind: 'delivery',
+      session: 'private-session',
+      attempt: 'private-attempt',
+      success: false,
+    },
+    {
+      ...event,
+      _id: 9,
+      kind: 'delivery',
+      session: 'private-session',
+      attempt: 'second',
+      success: true,
+    },
+    { ...event, _id: 10, kind: 'return' }
+  )
+  const revised = await calculate(store, scope)
+  const next = await call('audit', { calculationId: revised._id })
+  verify(next)
+  assert.deepEqual(next.payload.timeline[0].delivery, {
+    successes: 1,
+    failures: 1,
+    status: 'delivered',
+  })
+  assert.equal(next.payload.timeline.at(-1).fact.kind, 'return')
+  assert.equal((await call('audit', ref)).payload.timeline.length, 2)
+  const ro = await start(t, uri, true, true, __dirname, false, reportingUri)
+  const readonly = await login(ro, 'north')
+  verify((await readonly.post(path + 'audit', ref)).result)
+  await readonly.post(path + 'handoff', request, 'READ_ONLY')
+  await db.collection('alarmIssueHistory').insertMany(
+    Array.from({ length: 1100 }, (_, i) => ({
+      issueId,
+      group1,
+      version: i + 2,
+      reason: 'x'.repeat(2000),
+    }))
+  )
+  await call('audit', ref, 'AUDIT_LIMIT')
+  await store
+    .collection('reportSource')
+    .updateOne({ _id: 'committed' }, { $set: { stream: 'replacement' } })
+  await call('audit', ref, 'INCOMPLETE_EVIDENCE')
+  await call('detail', ref, 'INCOMPLETE_EVIDENCE')
+  await call('handoff', { ...ref, offset: 5 }, 'INCOMPLETE_EVIDENCE')
+  assert.equal((await call('export', ref)).csv, csv)
+  const disabled = await login(await start(t, uri, true), 'north')
+  await disabled.post(path + 'summary', {}, 'DISABLED')
+  const isolated = await login(
+    await start(t, uri, false, false, __dirname, false, reportingUri),
+    'north'
+  )
+  await isolated.post(path + 'audit', ref, 'DISABLED')
+  await db
+    .collection('roles')
+    .updateOne({ name: 'north' }, { $set: { group1List: ['S02'] } })
+  await call('audit', ref, 'NOT_FOUND')
+  await call('detail', ref, 'NOT_FOUND')
+})
+test('alarm schema dry run, interrupted upgrade, repair and writer refusal', async (t) => {
+  const { db, client, uri } = await replica(t)
+  const { discover, migrate } = require('./alarm-schema')
+  const cli = (action, name = db.databaseName, expected = 0, dbUri = uri) => {
+    const result = require('node:child_process').spawnSync(
+      process.execPath,
+      ['alarm-schema.js', action, name],
+      {
+        cwd: __dirname,
+        encoding: 'utf8',
+        env: { PATH: process.env.PATH, JS_ALARM_SCHEMA_URI: dbUri },
+        timeout: 20000,
+      }
+    )
+    assert.equal(result.status, expected, result.stderr + result.stdout)
+    return result.stdout ? JSON.parse(result.stdout) : result.stderr
+  }
+  const processRow = {
+    processName: 'CS_DATA_PROCESSOR',
+    processInstanceNumber: 1,
+    enabled: true,
+    logLevel: 1,
+    nodeNames: ['n1', 'n2'],
+    activeNodeName: 'n1',
+    softwareVersion: 'h6-fixture-v1',
+  }
+  await db
+    .collection('processInstances')
+    .replaceOne(
+      { processName: 'CS_DATA_PROCESSOR', processInstanceNumber: 1 },
+      processRow,
+      { upsert: true }
+    )
+  const names = async () =>
+    (await db.listCollections().toArray()).map((c) => c.name).sort()
+  const original = await names()
+  const dry = cli('--dry-run')
+  assert.equal(dry.version, 0)
+  assert.equal(dry.ready, false)
+  assert.equal(dry.managedAllowed, false)
+  assert.equal(dry.missing.length, 2)
+  const rows = dry.compatibility.writers.filter(
+    (w) =>
+      w.processName === 'CS_DATA_PROCESSOR' && w.processInstanceNumber === 1
+  )
+  assert.deepEqual(
+    rows.map((w) => [w.node, w.role, w.version, w.supported]),
+    [
+      ['n1', 'active', 'h6-fixture-v1', false],
+      ['n2', 'standby', null, false],
+    ]
+  )
+  assert.deepEqual(await names(), original)
+  assert.match(cli('--apply', 'other', 1), /DATABASE_MISMATCH/)
+  assert.deepEqual(await names(), original)
+  const applied = cli('--apply')
+  assert.equal(applied.ready, true)
+  assert.equal(applied.managedAllowed, false)
+  assert.equal(cli('--check-managed', db.databaseName, 2).managedAllowed, false)
+  const markers = db.collection('alarmSchemaVersions')
+  const stamp = await markers.findOne({ _id: 'schema' })
+  assert.equal(stamp.version, 1)
+  assert.deepEqual(cli('--apply'), applied)
+  assert.deepEqual(await markers.findOne({ _id: 'schema' }), stamp)
+  await db
+    .collection('alarmIssueEvidence')
+    .dropIndex('group1_1_source_1_performance._id_1')
+  assert.equal((await discover(db)).ready, false)
+  assert.equal((await migrate(db, true)).ready, true)
+  await markers.updateOne({ _id: 'schema' }, { $set: { version: 20 } })
+  await db.collection('alarmIssueEvidence').dropIndex('occurrenceId_1')
+  assert.deepEqual(cli('--apply', db.databaseName, 2).conflicts, [
+    'UNSUPPORTED_SCHEMA',
+  ])
+  assert.equal((await discover(db)).missing.length, 1)
+
+  // Preflight duplicate keys before any DDL, then interrupt between
+  // majority-committed builds and resume from the actual catalog.
+  const legacy = client.db('legacy')
+  const cases = legacy.collection('alarmIssues')
+  await cases.insertOne({ ref: 'AM-142', number: 142 })
+  const reports = legacy.collection('alarmIssueReports')
+  const duplicate = { actor: 'a', submissionKey: 's' }
+  await reports.insertMany([{ ...duplicate }, { ...duplicate }])
+  const start = await migrate(legacy)
+  assert.equal(start.missing.length, 19)
+  assert.equal(start.initializeCounter, 142)
+  assert.equal((await legacy.listCollections().toArray()).length, 2)
+  assert.deepEqual(start.conflicts, [
+    'alarmIssueReports.actor_1_submissionKey_1:DUPLICATE_KEY',
+  ])
+  assert.deepEqual(await migrate(legacy, true), start)
+  assert.equal((await cases.indexes()).length, 1)
+  await reports.deleteOne(duplicate)
+  await assert.rejects(migrate(legacy, true, () => {
+    throw new Error('INTERRUPTED')
+  }), /INTERRUPTED/)
+  const interrupted = await discover(legacy)
+  assert.equal(interrupted.version, 0)
+  assert(interrupted.missing.length < start.missing.length)
+  assert.equal(
+    await legacy.collection('alarmSchemaVersions').countDocuments(),
+    0
+  )
+  assert.equal((await migrate(legacy, true)).ready, true)
+  const counter = legacy.collection('alarmIssueCounters')
+  assert.equal((await counter.findOne({ _id: 'AM' })).last, 142)
+  await counter.updateOne({ _id: 'AM' }, { $set: { last: 300 } })
+  await migrate(legacy, true)
+  assert.equal((await counter.findOne({ _id: 'AM' })).last, 300)
+  await counter.updateOne({ _id: 'AM' }, { $set: { last: 4 } })
+  assert.deepEqual((await migrate(legacy, true)).conflicts, [
+    'INVALID_ISSUE_COUNTER',
+  ])
+  assert.equal((await counter.findOne({ _id: 'AM' })).last, 4)
+  const bad = client.db('conflicting')
+  await bad.collection('alarmIssues').createIndex({ ref: 1 }, { sparse: true })
+  const blocked = await migrate(bad, true)
+  assert.deepEqual(blocked.conflicts, ['alarmIssues.ref_1:INDEX_CONFLICT'])
+  assert.equal((await bad.listCollections().toArray()).length, 1)
+  const reporting = client.db('alarm_reporting')
+  assert.equal((await discover(reporting)).missing.length, 4)
+  assert.equal((await migrate(reporting, true)).ready, true)
+  assert.deepEqual(
+    (await reporting.listCollections().toArray()).map((r) => r.name).sort(),
+    ['alarmSchemaVersions', 'reportCalculations', 'reportFacts']
+  )
+  const shadow = client.db('alarmShadow')
+  const cp = { _id: 'shadow', epoch: 3, version: 12, manifest: 'frozen' }
+  await shadow.collection('checkpoint').insertOne(cp)
+  assert.equal((await migrate(shadow, true)).ready, true)
+  assert.deepEqual(await shadow.collection('checkpoint').findOne(), cp)
+  assert.equal(await db.collection('managedAlarmOwners').countDocuments(), 0)
+})

@@ -654,7 +654,7 @@ In the legacy API, an explicit `_Properties.alarm_id` must be a 24-digit hexadec
 
 Run `node alarm-report.js` as a separate job with `JS_ALARM_REPORT_URI` set to a dedicated MongoDB replica set URI selecting the `alarm_reporting` database. Provision separate compute and storage from telemetry. This job uses a pool of two connections and has no fallback to the server configuration. It starts no listener and the realtime server never starts it. There is no installed scheduler or live exporter.
 
-Give the job read access to `reportSource` and `reportEvents`, and read/write access to `reportCheckpoints`, `reportFacts` and `reportBuckets` in this database only. Keep reporting evidence private. The projection is internal and does not provide user authorization or an export API.
+Give the job read access to `reportSource` and `reportEvents`, and read/write access to `reportCheckpoints`, `reportFacts` and `reportBuckets` in this database only. Keep reporting evidence private. Only the separate performance API exposes scoped results to users.
 
 ### Committed input
 
@@ -685,7 +685,7 @@ Run `node --test --test-name-pattern='reporting replays|managed impairment' alar
 
 ### Versioned performance calculations
 
-After draining the journal, run `node alarm-report.js --calculate request.json` with the same dedicated reporting URI. Grant the job read and upsert access to `reportCalculations`. The calculation reads one station and operating position from the immutable facts through the saved checkpoint. It does not advance the checkpoint. The command prints the saved ID, formula version and source watermark. The complete result stays in the reporting database for use by the future scoped API.
+After draining the journal, run `node alarm-report.js --calculate request.json` with the same dedicated reporting URI. Grant the job read and upsert access to `reportCalculations`. The calculation reads one station and operating position from the immutable facts through the saved checkpoint. It does not advance the checkpoint. The command prints the saved ID, formula version and source watermark. The complete result stays in the reporting database for use by the scoped performance API.
 
 A request can override any of the following laboratory defaults. These values are examples requiring local review.
 
@@ -727,3 +727,57 @@ Use explicit time offsets and at most 31 days per request. Use whole nonnegative
 - The result ID covers the station, position, normalized range, formula and projection versions, inclusion rules, resolved policy, stream and offset. Repeating the same calculation reuses the stored result. New evidence or policy produces another result. Preserve earlier results when correcting reports. A changed or rewound source must be investigated before calculating again.
 
 Run `node --test --test-name-pattern='versioned alarm metrics|reporting replays|managed impairment' alarm-regression.js` in this directory with Docker available.
+
+## Alarm performance API
+
+Set `JS_ALARM_PERFORMANCE_URI` on the authenticated server to a separate read-only account on the reporting replica set selecting `alarm_reporting`. Grant reads on `reportCalculations`, `reportCheckpoints`, `reportSource` and `reportFacts`. Leave the variable unset to disable access. The first authorized request opens a dedicated pool of at most two connections. Reads use majority concern and a two-second query limit. No calculation, journal drain or telemetry scan runs on request.
+
+Provision indexes on the reporting store before large imports. For station lists use `group1`, descending `end`, descending `watermark.offset`, then `_id` on `reportCalculations`. For global lists use the same sort without the station prefix. On `reportFacts` index `version`, `fact.group1`, `fact.position`, `fact.kind`, `fact.at`, `offset` in that order. Keep evidence immutable and never reuse a stream name after replacing a journal.
+
+POST under `/Invoke/auth/alarmPerformance/` with the same authenticated session as Alarm Management. Every operation requires `auditAlarmIssues` and rechecks the current station list. List requests accept `skip` from 0 to 50000 and `limit` from 1 to 100, default 20. Results include `more` when another page exists.
+
+| Operation | Inputs and result |
+| --- | --- |
+| `summary` | Optional exact `group1` and `position`. Returns scoped saved calculations ordered by end, watermark and ID. |
+| `detail` | Supply `calculationId`. Returns metrics, rules, policy and a page of presentations within the saved half-open window through its committed offset. Delivery sessions are excluded. |
+| `export` | Supply `calculationId`. The `csv` field includes identity, policy, rules, metrics and all aligned ten-minute intervals. Ineligible demands are blank. Formula-like text is escaped. |
+| `audit` | Supply `calculationId`. Returns an audit manifest and JSON payload. Requires enabled register and management services. |
+| `handoff` | Supply `calculationId`, a presentation `offset` and optional `note`. Requires `reportAlarmIssues`, both issue switches enabled and read-only mode off. Returns the transaction receipt. |
+
+The server resolves the presentation within the authorized calculation. A changed stream or a checkpoint or source behind its watermark blocks drill-down and handoff. Saved CSV and existing case snapshots remain readable. A retry by the same actor for the same calculation and offset returns the original receipt. A changed note conflicts. Evidence stores the selected presentation, original range, metrics, version, policy, rules and watermark. Its occurrence string identifies a reporting demand. It supplies no legacy point key, so automated before/after verification is unavailable for these cases.
+
+Run `ISSUE_UI=1 node --test --test-name-pattern='performance API' alarm-regression.js` with Docker, a built AdminUI, Chromium and Playwright Core available.
+
+### Alarm audit bundle
+
+Use **Engineering → Alarm performance → Open → Audit bundle** or POST the saved calculation ID to `/Invoke/auth/alarmPerformance/audit`. The same audit grant and station checks apply before reading evidence. Enable `JS_ALARM_REGISTER=true` and `JS_ALARM_ISSUE_MANAGEMENT=true` alongside the performance URI. Reporting write permission is unnecessary. The export works with `JS_ALARM_ISSUE_READ_ONLY=true`. Responses use `Cache-Control: no-store`. Protect downloaded files as case records.
+
+The `alarm-audit-v1` payload separates these evidence sources.
+
+- `calculation` contains the saved scope, resolved thresholds, rules, coverage, metric summary and watermark. The timeline includes position events in the half-open window, overlapping gaps and staffing declarations, and matching station qualifications and returns through the window end, including earlier onsets. It covers identities observed at this position during the window. It does not reconstruct every standing condition carried in from older windows.
+- `timeline` orders ties by journal offset. Each presentation records successful and unsuccessful receipts in the selected window by occurrence and generation. A success establishes delivery even after failed attempts. Failed attempts alone do not prove permanent failure. No receipt means unknown. Browser session IDs, attempt IDs and raw journal keys are omitted.
+- `registerSnapshot` identifies the MongoDB snapshot used for register and issue reads, separate from the reporting watermark. Use a replica set supporting snapshot reads. A new download of an older calculation can contain more recent decisions. A changed or rewound reporting source blocks the request.
+- `policies` includes referenced station philosophy revisions and the current approved revision. The latter is an export-time reference. `decisions` records full register revisions with changes to source settings and engineering content since the previous retained revision. `configurations` compares the register’s effective and approved pointers. A null comparison means evidence is unavailable. No live point or private laboratory deployment is inferred from a staged approval.
+- `issues` and `history` include cases handed off from this calculation and cases referenced by related definition revisions. Definitions are matched by exact register ObjectId in journal evidence or a recorded case link on a revision. Every query retains the station filter. `gaps` flags unresolved bindings, missing qualifications, policy or revision evidence and history discontinuities. Review coverage and unknown deliveries separately.
+- Cursor batches contain at most 16 documents. The export rejects a working set over 5,000 charged records including lookups and gaps, or 2 MiB of serialized evidence. HTTP 413 with `AUDIT_LIMIT` returns no partial result. A shorter calculation may reduce the timeline. Full linked histories still count. Provision compound indexes on `alarmIssueEvidence` for `group1`, `source`, `performance._id` and on `alarmDefinitionRevisions` for `group1`, `issueId` before large deployments. Provision the reporting indexes described above. The endpoint creates no indexes and writes no records.
+
+For offline verification, run `node verify-alarm-audit.js FILE.json` from this directory with the original download. The verifier checks the format, section counts and SHA-256 of the UTF-8 bytes of `JSON.stringify(payload)` in original field order. It prints the digest on success and exits nonzero on mismatch. Retain the digest in a separate trusted record and compare it when reviewing a copy. Anyone who can replace the entire file can also replace its embedded checksum. This format provides no digital signature.
+
+## Alarm schema upgrade
+
+`alarm-schema.js` is an explicit offline tool. The server, report worker and processors never run it. It provisions the alarm management indexes, the `AM` issue counter and a schema marker in one database per run, using the catalog in `app/services/alarm-indexes.js` that the services also use.
+
+Set `JS_ALARM_SCHEMA_URI` to a connection string whose database matches the name you pass, and connect to the writable primary of a replica set. The database `alarm_reporting` is treated as the reporting store, `alarmShadow` as the shadow evidence store, and any other name as the engineering database.
+
+| Command | Effect | Exit code |
+|---|---|---|
+| `node alarm-schema.js --dry-run <db>` | Reads the collections, index catalog, issue counter and writer roster. Prints missing indexes and conflicts. Writes nothing. | 2 on conflicts |
+| `node alarm-schema.js --apply <db>` | Builds the missing indexes one at a time with majority write concern, initializes the counter from the highest issue number, rereads the catalog and writes `alarmSchemaVersions` (`_id: "schema"`, `domain`, `version: 1`) only when every definition is present. | 2 when not ready |
+| `node alarm-schema.js --check-managed <db>` | Same report as the dry run, plus whether managed ownership is allowed. | 2 when refused |
+
+- **Restart** — The index catalog is the progress record. Rerun `--apply` after an interruption. Completed builds are kept, and the marker is not written until the result verifies. Each created index is logged to standard error as JSON.
+- **Conflicts** — The tool never drops or rewrites an index. It refuses an index with the same name or key but different options (`INDEX_CONFLICT`), an index build still in progress (`INDEX_BUILD_IN_PROGRESS`), existing duplicate values for a required unique index (`DUPLICATE_KEY`, without printing the values), capped or collated collections, an unknown marker version (`UNSUPPORTED_SCHEMA`), a counter below the highest issue number (`INVALID_ISSUE_COUNTER`) and a malformed shadow checkpoint. Resolve the cause and rerun.
+- **Writer compatibility** — On the engineering database the report lists every `processInstances` writer (`CS_DATA_PROCESSOR`, `SERVER_REALTIME`, `ALARM_PROCESSOR`, `ALARM_BEEP`, `CS_CUSTOM_PROCESSOR`, `MONGOWR`) on every allowed node. Only the active node reports a version. Standby nodes are `UNKNOWN_BUILD`. A writer needs the `alarm-ownership-v1` capability from a qualified build. No released build is qualified, so `managedAllowed` is always `false` and `--check-managed` always refuses. Missing node rosters or enabled instances are also blockers. Legacy ownership and the schema upgrade are unaffected.
+
+Back up the engineering, reporting and shadow databases before `--apply`. The tool reports only error codes and never prints connection details or document values.
+

@@ -1,4 +1,13 @@
 {
+  "performance": {
+    "audit": "Dossier d’audit",
+    "auditLimit": "Export trop volumineux. Choisissez une période de calcul plus courte.",
+    "title": "Performance des alarmes",
+    "flood": "Temps en avalanche",
+    "presentations": "Présentations",
+    "eligible": "Intervalles admissibles",
+    "delay": "Délai d’acquittement"
+  },
   "managed": {
     "shelve": "Suspendre",
     "unshelve": "Réactiver",

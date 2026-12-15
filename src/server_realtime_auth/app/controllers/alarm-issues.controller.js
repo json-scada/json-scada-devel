@@ -8,6 +8,7 @@ const {
   migrate,
 } = require('../services/alarm-issue-repository')
 const register = require('../services/alarm-register')
+const performance = require('../services/alarm-performance')
 const registerEnabled = process.env.JS_ALARM_REGISTER === 'true'
 const ready = new Map()
 async function ensureIndexes(service, db) {
@@ -50,23 +51,34 @@ function capabilities() {
     issueManagement: management,
     issueReadOnly: readOnly,
     alarmRegister: registerEnabled,
+    alarmPerformance: performance.enabled,
     registerEditing: registerEnabled && !readOnly,
     runtimeMode: 'legacy',
   }
 }
 
-function handler(op, isRegister = false) {
-  const service = isRegister ? register : { execute, writes, migrate }
+function handler(op, domain) {
+  const isRegister = domain === 'register'
+  const isPerformance = domain === 'performance'
+  const service =
+    isPerformance ? performance
+    : isRegister ? register
+    : { execute, writes, migrate }
   const write = service.writes.has(op)
   return async (req, res) => {
     const entry = { start: Date.now(), op }
     try {
       check(
-        isRegister ? registerEnabled
+        isPerformance ? performance.enabled
+        : isRegister ? registerEnabled
         : ['report', 'receipt'].includes(op) ? reporting
         : management,
         'DISABLED'
       )
+      if (op === 'audit') {
+        check(registerEnabled && management, 'DISABLED')
+        res.set('Cache-Control', 'no-store')
+      }
       if (op === 'handoff') check(reporting && management, 'DISABLED')
       if (req.headers['x-issue-session'])
         check(req.headers['x-issue-session'] === sessionKey(req), 'FORBIDDEN')
@@ -81,7 +93,9 @@ function handler(op, isRegister = false) {
       const run = (session) =>
         service.execute(conn.db, req.token, op, req.body, session)
       let result
-      if (!write) result = await run()
+      if (op === 'audit')
+        result = await conn.getClient().withSession({ snapshot: true }, run)
+      else if (!write) result = await run()
       else {
         await ensureIndexes(service, conn.db)
         if (op === 'handoff') await ensureIndexes({ migrate }, conn.db)
@@ -139,6 +153,7 @@ function handler(op, isRegister = false) {
         READ_ONLY: 403,
         CONFLICT: 409,
         KEY_REUSED: 409,
+        AUDIT_LIMIT: 413,
         BUSY: 503,
         UNAVAILABLE: 503,
         TRANSACTIONS_REQUIRED: 503,
@@ -151,6 +166,7 @@ function handler(op, isRegister = false) {
 }
 
 module.exports = {
+  performanceOperations: performance.operations,
   registerOperations: register.operations,
   operations,
   handler,

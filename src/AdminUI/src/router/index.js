@@ -9,6 +9,7 @@ const routes = [
   { path: '/svg-preview', component: () => import('../components/SVGPreviewPage.vue') },
   { path: '/tabular-viewer', component: () => import('../components/TabularViewerPage.vue') },
   { path: '/alarms-viewer', component: () => import('../components/AlarmsViewerPage.vue') },
+  { path: '/alarm-performance', meta: { performance: true }, component: () => import('../components/AlarmPerformancePage.vue') },
   { path: '/alarm-register', meta: { register: true }, component: () => import('../components/AlarmRegisterPage.vue') },
   { path: '/alarm-register/:id', meta: { register: true }, component: () => import('../components/AlarmDefinitionPage.vue') },
   { path: '/alarm-issues', meta: { issues: true }, component: () => import('../components/AlarmIssuesPage.vue') },

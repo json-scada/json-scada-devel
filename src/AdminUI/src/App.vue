@@ -5,7 +5,7 @@
       :logged-in-user="loggedInUser || ''"
       :isLDAPUser="isLDAPUser"
       :is-admin="isAdmin"
-      :rights="{ ...userRights, issueManagement: access.manage, alarmRegister: access.register }"
+      :rights="{ ...userRights, issueManagement: access.manage, alarmRegister: access.register, alarmPerformance: access.performance }"
       :theme="theme"
       :locale="currentLocale"
       :available-locales="availableLocales"
@@ -45,8 +45,8 @@
     </v-dialog>
 
     <v-main class="flex-grow-1" style="min-width: 0">
-      <template v-if="route.meta.issues || route.meta.register">
-        <router-view v-if="route.meta.register ? access.register : access.manage" :key="access.key + route.fullPath" />
+      <template v-if="route.meta.issues || route.meta.register || route.meta.performance">
+        <router-view v-if="route.meta.performance ? access.performance : route.meta.register ? access.register : access.manage" :key="access.key + route.fullPath" />
         <v-alert v-else-if="session.ready" type="warning">{{ t('issues.denied') }}</v-alert>
       </template>
       <router-view v-else />
@@ -111,6 +111,7 @@ const pageTitle = computed(() => {
     '/custom-developments': 'dashboard.customDevelopments',
     '/svg-edit': 'dashboard.svgedit',
   }
+  if (route.meta.performance) return t('performance.title')
   if (route.meta.register) return t('register.title')
   if (route.meta.issues) return t('issues.title')
   const key = map[route.path]
@@ -162,8 +163,9 @@ const access = computed(() => {
   const register = !!(c.alarmRegister && (r.editAlarmRegister || r.approveAlarmRegister ||
     r.stageAlarmRegister || r.auditAlarmIssues))
   const edit = !!(register && c.registerEditing && r.editAlarmRegister)
-  return { manage, report, register, edit, session: session.value.issueSession, key: JSON.stringify([session.value.issueSession, manage, report,
-    register, edit, r.approveAlarmRegister, r.stageAlarmRegister, c.issueReadOnly, r.triageAlarmIssues, r.investigateAlarmIssues, r.reviewAlarmIssues, r.auditAlarmIssues]) }
+  const performance = !!(c.alarmPerformance && r.auditAlarmIssues)
+  return { manage, report, register, edit, performance, session: session.value.issueSession, key: JSON.stringify([session.value.issueSession, manage, report,
+    register, edit, performance, r.approveAlarmRegister, r.stageAlarmRegister, c.issueReadOnly, r.triageAlarmIssues, r.investigateAlarmIssues, r.reviewAlarmIssues, r.auditAlarmIssues]) }
 })
 provide('issueAccess', access)
 provide('managedAlarmTest', computed(() => {

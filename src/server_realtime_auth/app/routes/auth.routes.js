@@ -34,11 +34,18 @@ module.exports = function (app, accessPoint) {
 
   app.post(accessPoint + 'auth/signin', controller.signin)
   app.post(accessPoint + 'auth/signout', controller.signout)
+  for (const op of issues.performanceOperations) {
+    app.post(
+      accessPoint + 'auth/alarmPerformance/' + op,
+      authJwt.verifyToken,
+      issues.handler(op, 'performance')
+    )
+  }
   for (const op of issues.registerOperations) {
     app.post(
       accessPoint + 'auth/alarmRegister/' + op,
       authJwt.verifyToken,
-      issues.handler(op, true)
+      issues.handler(op, 'register')
     )
   }
   for (const op of issues.operations) {

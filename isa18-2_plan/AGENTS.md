@@ -23,6 +23,9 @@
 
 ## Verification
 
+- For J1, keep the packaged runtime shadow-only. Check disabled startup independently of the paired comparison and distinguish cross-builds from native installs.
+- For I4, distinguish saved reporting evidence from export-time register and issue history. Verify scope, missing records, delivery redaction, read-only downloads, size rejection and offline integrity checks.
+- For I3, verify station scope on every read and handoff, preserve the selected calculation across corrections, and keep performance evidence separate from legacy point histories.
 - For I2, state interval alignment, threshold equality, carry-in, denominator and missing-data rules. Verify per-position formulas against hand calculations and preserve earlier results on correction.
 - For I1, verify the report checkpoint and counts against an independent fixture and a clean rebuild. Distinguish explicit delivery receipts from H4 presentation evidence. Keep the worker outside alarm processing.
 - For H5, distinguish guarded write paths from changes detected at inspection. Verify closed issues leave both release pointers untouched, and label the simulated readiness and private activation boundary. Keep automatic creation and direct database writers outside the trusted manifest.

@@ -1,4 +1,13 @@
 {
+  "performance": {
+    "audit": "审计包",
+    "auditLimit": "导出内容过大。请选择更短的计算周期。",
+    "title": "报警性能",
+    "flood": "报警洪泛时长",
+    "presentations": "报警呈现",
+    "eligible": "有效时段",
+    "delay": "确认延迟"
+  },
   "managed": {
     "shelve": "暂时搁置",
     "unshelve": "解除搁置",

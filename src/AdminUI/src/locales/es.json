@@ -1,4 +1,13 @@
 {
+  "performance": {
+    "audit": "Paquete de auditoría",
+    "auditLimit": "Exportación demasiado grande. Elija un cálculo de menor duración.",
+    "title": "Rendimiento de alarmas",
+    "flood": "Tiempo en avalancha",
+    "presentations": "Presentaciones",
+    "eligible": "Intervalos válidos",
+    "delay": "Tiempo hasta reconocimiento"
+  },
   "managed": {
     "shelve": "Suspender",
     "unshelve": "Reanudar",

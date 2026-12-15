@@ -31,21 +31,10 @@ const hash = (value) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
 async function migrate(db) {
-  await db
-    .collection('alarmPhilosophies')
-    .createIndex({ group1: 1, version: 1 }, { unique: true })
-  await db
-    .collection('alarmDefinitions')
-    .createIndex({ group1: 1, pointKey: 1, condition: 1 }, { unique: true })
-  await db
-    .collection('alarmDefinitionRevisions')
-    .createIndex({ definitionId: 1, version: 1 }, { unique: true })
-  await db
-    .collection('alarmDefinitionRevisions')
-    .createIndex({ group1: 1, 'content.issueRef': 1 })
-  await db
-    .collection('alarmAssessments')
-    .createIndex({ group1: 1, definitionId: 1, at: -1 })
+  for (const [name, indexes] of Object.entries(
+    require('./alarm-indexes').register
+  ))
+    await db.collection(name).createIndexes(indexes)
 }
 
 const projection = {

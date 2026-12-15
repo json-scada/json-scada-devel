@@ -1,3 +1,13 @@
+@if /I "%~1"=="alarm-shadow" (
+    setlocal
+    cd /d "%~dp0..\src\alarm-management-go" || exit /b 1
+    if not exist "..\..\bin" mkdir "..\..\bin" || exit /b 1
+    set "GOWORK=off"
+    set "CGO_ENABLED=0"
+    go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o "..\..\bin\alarm-shadow.exe" . || exit /b 1
+    exit /b 0
+)
+
 echo This script builds JSON-SCADA Windows x64 binaries and updates NodeJS NPM modules.
 echo Required tools:
 echo - Dotnet Core SDK 8.0

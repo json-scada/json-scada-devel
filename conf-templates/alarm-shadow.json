@@ -1,0 +1,27 @@
+{
+  "sourceDB": "json_scada",
+  "sourceSet": "telemetry",
+  "storeSet": "evidence",
+  "bindings": [
+    {
+      "key": 1,
+      "generation": 1,
+      "kind": "digital",
+      "scale": -1,
+      "offset": 0,
+      "momentary": false,
+      "onMS": 0,
+      "offMS": 0,
+      "rules": [
+        {
+          "id": "000000000000000000000001",
+          "revision": 3,
+          "policy": 2,
+          "priority": 0,
+          "level": 1,
+          "limit": 1
+        }
+      ]
+    }
+  ]
+}

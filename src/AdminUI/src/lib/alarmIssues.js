@@ -34,6 +34,10 @@ export function useIssues(service = 'alarmIssues') {
   }
   function fail(e) {
     if (e.name === 'AbortError') return
+    if (e.message === 'AUDIT_LIMIT') {
+      error.value = t('performance.auditLimit')
+      return
+    }
     if (e.message === 'NARROW_WINDOW') {
       error.value = t('alarmsViewer.hist.limited', { n: 5000 })
       return
@@ -54,7 +58,9 @@ export function useIssues(service = 'alarmIssues') {
     error.value = label(codes[e.message] || 'offline')
   }
   const category = (value) =>
-    ['repeat', 'delivery', 'other'].includes(value) ? label(value) : value
+    value === 'performance' ? t('performance.title')
+    : ['repeat', 'delivery', 'other'].includes(value) ? label(value)
+    : value
   return {
     api,
     label,

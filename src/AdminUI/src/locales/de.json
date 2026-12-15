@@ -1,4 +1,13 @@
 {
+  "performance": {
+    "audit": "Auditpaket",
+    "auditLimit": "Export zu groß. Kürzeren Berechnungszeitraum wählen.",
+    "title": "Alarmleistung",
+    "flood": "Zeit in Alarmflut",
+    "presentations": "Anzeigen",
+    "eligible": "Gültige Intervalle",
+    "delay": "Quittierzeit"
+  },
   "managed": {
     "shelve": "Zurückstellen",
     "unshelve": "Zurückstellung aufheben",

@@ -72,9 +72,8 @@ async function loadPrincipal(db, opts, id) {
 }
 
 // All database writes below target only the alarm issue collections.
-// Only the register service supplies a server-computed finding. Request
-// bodies cannot assert assessment provenance.
-async function execute(db, token, op, input, session, finding) {
+// Only internal services can supply register findings or performance evidence.
+async function execute(db, token, op, input, session, finding, performance) {
   const opts = { session, maxTimeMS: 2000, readPreference: 'primary' }
   const issues = db.collection('alarmIssues')
   const reports = db.collection('alarmIssueReports')
@@ -197,8 +196,16 @@ async function execute(db, token, op, input, session, finding) {
       check(existing, 'NOT_FOUND')
       return existing.receipt
     }
-    const occurrenceId = oid(input.occurrenceId)
+    const demand = performance?.presentation.fact
+    const occurrenceId = demand ? demand.occurrence : oid(input.occurrenceId)
+    if (performance)
+      check(
+        rights.auditAlarmIssues &&
+          (!stations.group1 || rights.group1List.includes(performance.group1)),
+        'FORBIDDEN'
+      )
     const category = text(input.category, 80)
+    check(category !== 'performance' || performance)
     const note = input.note == null || input.note === '' ? '' : text(input.note)
     const targetId = input.issueId === undefined ? null : oid(input.issueId)
     const window =
@@ -215,6 +222,7 @@ async function execute(db, token, op, input, session, finding) {
           targetId && version(input),
           window,
           ...(finding ? [finding] : []),
+          ...(performance ? [performance] : []),
         ])
       )
       .digest('hex')
@@ -222,9 +230,16 @@ async function execute(db, token, op, input, session, finding) {
       check(existing.fingerprint === fingerprint, 'KEY_REUSED')
       return existing.receipt
     }
-    const alarm = await db
-      .collection('alarmsData')
-      .findOne({ _id: occurrenceId, ...stations }, opts)
+    const alarm =
+      performance ?
+        {
+          group1: performance.group1,
+          tag: demand.occurrence,
+          timeTag: demand.at,
+        }
+      : await db
+          .collection('alarmsData')
+          .findOne({ _id: occurrenceId, ...stations }, opts)
     check(
       alarm &&
         typeof alarm.group1 === 'string' &&
@@ -316,10 +331,10 @@ async function execute(db, token, op, input, session, finding) {
         observedAt: alarm.timeTag,
         capturedAt: now,
         window,
-        ...(finding ?
-          { assessment: finding }
+        ...(performance ? { performance }
+        : finding ? { assessment: finding }
         : { observation: await observe(group1, snapshot, window) }),
-        source: 'alarmsData',
+        source: performance ? 'reportFacts' : 'alarmsData',
         coverage: 'singleOccurrence',
       },
       opts
@@ -641,36 +656,10 @@ async function migrate(db) {
   await db
     .collection('alarmIssueCounters')
     .updateOne({ _id: 'AM' }, { $setOnInsert: { last: 0 } }, { upsert: true })
-  await db
-    .collection('alarmIssues')
-    .createIndexes([
-      { key: { ref: 1 }, unique: true },
-      { key: { group1: 1, status: 1, dueAt: 1 } },
-      { key: { owner: 1, status: 1 } },
-      { key: { group1: 1, updatedAt: 1, _id: 1 } },
-    ])
-  await db
-    .collection('alarmIssueReports')
-    .createIndexes([
-      { key: { actor: 1, submissionKey: 1 }, unique: true },
-      { key: { issueId: 1 } },
-    ])
-  await db
-    .collection('alarmIssueEvidence')
-    .createIndexes([
-      { key: { issueId: 1, observedAt: 1, _id: 1 } },
-      { key: { occurrenceId: 1 } },
-    ])
-  await db
-    .collection('alarmIssueHistory')
-    .createIndexes([{ key: { issueId: 1, version: 1 }, unique: true }])
-  await db
-    .collection('alarmIssueNotifications')
-    .createIndexes([
-      { key: { recipient: 1, historyId: 1 }, unique: true },
-      { key: { recipient: 1, state: 1, at: 1, _id: 1 } },
-      { key: { group1: 1, state: 1 } },
-    ])
+  for (const [name, indexes] of Object.entries(
+    require('./alarm-indexes').issues
+  ))
+    await db.collection(name).createIndexes(indexes)
 }
 
 module.exports = { oid, loadPrincipal, execute, operations, writes, migrate }

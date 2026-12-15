@@ -144,3 +144,7 @@ on a reachable interface (`JS_BIND_ADDR=0.0.0.0`) hands the whole database and
 the control of the simulated field devices to anyone who can reach the host.
 For an installation that is not a local demo, put the web server behind TLS,
 enable authentication on both databases and restrict the protocol ports.
+
+## Optional alarm shadow comparison
+
+The `alarm-shadow` profile stays out of normal startup. Follow the [shadow deployment guide](../src/alarm-management-go/README.md#optional-packaging) on a dedicated host. Run only `docker compose run --rm --no-deps alarm_shadow` with the separate binary, site manifest and two URI variables. The comparison needs an independent evidence replica set and a dedicated telemetry secondary. The demo replica set alone is insufficient.

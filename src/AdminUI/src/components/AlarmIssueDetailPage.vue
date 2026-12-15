@@ -55,7 +55,38 @@
                     {{ category(e.category) }}</small
                   ></div
                 >
-                <template v-if="e.assessment">
+                <template v-if="e.performance">
+                  <p
+                    >{{ e.performance.position }} ·
+                    {{ e.performance.version }} ·
+                    {{ date(e.performance.begin) }} –
+                    {{ date(e.performance.end) }}</p
+                  >
+                  <small
+                    >{{ e.performance.watermark.stream }} #{{
+                      e.performance.watermark.offset
+                    }}
+                    · {{ e.performance._id }}</small
+                  >
+                  <p
+                    >{{ $t('performance.presentations') }} ·
+                    {{ e.performance.presentation.fact.occurrence }} ·
+                    {{ e.performance.presentation.fact.generation }} · #{{
+                      e.performance.presentation.offset
+                    }}</p
+                  >
+                  <p
+                    >{{ $t('performance.flood') }} ·
+                    {{
+                      e.performance.workload.floodPercent == null ?
+                        '—'
+                      : e.performance.workload.floodPercent.toFixed(1) + '%'
+                    }}
+                    · {{ $t('register.unknown') }} ·
+                    {{ e.performance.coverage.unknownMs }} ms</p
+                  >
+                </template>
+                <template v-else-if="e.assessment">
                   <router-link
                     v-if="access.register"
                     :to="{

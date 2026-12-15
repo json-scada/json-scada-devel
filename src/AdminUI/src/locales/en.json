@@ -1,4 +1,13 @@
 {
+  "performance": {
+    "audit": "Audit bundle",
+    "auditLimit": "Audit export too large. Select a shorter calculation.",
+    "title": "Alarm performance",
+    "flood": "Time in flood",
+    "presentations": "Presentations",
+    "eligible": "Eligible intervals",
+    "delay": "Acknowledgement delay"
+  },
   "managed": {
     "shelve": "Shelve",
     "unshelve": "Unshelve",

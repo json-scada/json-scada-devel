@@ -1,6 +1,6 @@
 # Alarm management shadow engine
 
-This optional development executable evaluates a frozen group of supervised points for comparison. Both data processors retain full live ownership. No installer, startup service, API, acknowledgement handler, audio, notification or live publisher is included.
+This optional development executable evaluates a frozen group of supervised points for comparison. Both data processors retain full live ownership. The optional packaging targets provide a manual comparison service. It has no operator API, acknowledgement handler, audio, notification or live publisher.
 
 ## Isolation
 
@@ -12,37 +12,7 @@ The source URI must name one secondary directly. The reader checks its replica c
 
 For a disposable example run `npm run alarm-shadow` in `../benchmark`. That harness creates the required topology and synthetic approvals. For an isolated test deployment build with `go build -o /tmp/alarm-shadow .` in this directory. Supply the two URIs via `SHADOW_SOURCE_URI` and `SHADOW_STORE_URI`, then run `/tmp/alarm-shadow /path/to/manifest.json`. No default configuration is loaded.
 
-This example names a fictional approved revision. Replace the identifiers with the exact approved records in the test system.
-
-```json
-{
-  "sourceDB": "json_scada",
-  "sourceSet": "telemetry",
-  "storeSet": "evidence",
-  "bindings": [
-    {
-      "key": 1,
-      "generation": 1,
-      "kind": "digital",
-      "scale": -1,
-      "offset": 0,
-      "momentary": false,
-      "onMS": 0,
-      "offMS": 0,
-      "rules": [
-        {
-          "id": "000000000000000000000001",
-          "revision": 3,
-          "policy": 2,
-          "priority": 0,
-          "level": 1,
-          "limit": 1
-        }
-      ]
-    }
-  ]
-}
-```
+Copy `conf-templates/alarm-shadow.json` to `conf/alarm-shadow.json` on the isolated host. Replace the fictional point, generation, rule, approval and policy identifiers with the exact approved records. Set `sourceDB` to the telemetry database, `sourceSet` to the secondary’s replica set and `storeSet` to the independent evidence replica set. Keep URIs out of the manifest, source control and image layers.
 
 - Use one partition per evidence store with 1–64 distinct positive point keys. Each point needs a positive integer `pointGeneration`, explicit conversion coefficients, enabled alarms, supervised origin and a corresponding approved definition revision and station policy. The rule ID is the stable definition ObjectId. The revision is the approval version. The engine pins the specified approved snapshot and ignores the effective pointer. Temporary revisions are excluded. Delays are experimental manifest parameters, separate from the register's operator response time.
 - A digital rule has level 1, alarm value 0 or 1 and scale 1 or −1. Momentary points require zero delays. Analog rules use signed levels −3 through −1 and 1 through 3, strictly increasing limits by level and one nonnegative `hysteresis`. Scale and offset convert the source value before qualification. Include all levels to be compared. The service does not infer additional conditions from the live point.
@@ -62,3 +32,22 @@ The evidence store commits `inputs`, immutable `decisions`, condition state and 
 Inspect logs for input watermark age, outstanding deadlines, decision count, projection lag and epoch. A retained `checkpoint.gap` blocks automatic continuation. Investigate the last token, input interval and point binding before starting a fresh comparison. Partial updates, replacements, deleted points, configuration drift, invalidated streams and expired resume history must never be treated as normal returns. Queue ingestion, double-point encodings, bitstrings, calculated points and system points are outside this pilot.
 
 Run `go test ./...` and `go vet ./...` here. Use the paired benchmark on the target class of hardware before expanding the enrollment.
+
+## Optional packaging
+
+Choose **one** launcher per evidence store. Builds never enable live ownership. Use Go 1.26 or newer for the standalone targets. They build the pinned module independently of the main Go workspace. No default installation requires the shadow executable, credentials, manifest or evidence database.
+
+- **Ubuntu and RHEL** — From the checkout root run `./platform-linux/build.sh alarm-shadow` to produce `bin/alarm-shadow`. On a dedicated machine use the layout `/home/jsonscada/json-scada` with `bin`, `conf` and `log` accessible to the `jsonscada` account. Run the binary directly with the manifest path, or install `conf-templates/alarm-shadow.ini` in that host’s Supervisor include directory. Supply the URIs only to this service through protected service configuration. Run `supervisorctl reread`, `supervisorctl update alarm-shadow` and inspect `supervisorctl status alarm-shadow` before explicitly running `supervisorctl start alarm-shadow`. Use `supervisorctl stop alarm-shadow` to stop it. The normal Ubuntu and RHEL installers do not register this program. A bulk Supervisor start can override manual startup.
+- **Windows x64** — Run `platform-windows\build.bat alarm-shadow` or `platform-windows\buildupd.bat alarm-shadow` before packaging. NSIS collects `bin\alarm-shadow.exe`, the example manifest and nested service template through its existing file globs. The default WinSW scan skips subdirectories. From the installed `platform-windows` directory on an isolated host, run `.\winsw-services.ps1 -Action Install -TemplateDir "$PWD\service-templates\alarm-shadow" -Name JSON_SCADA_alarm_shadow`. Provide the two URI variables through restricted service configuration, for example protected WinSW environment entries in the live XML under `services`. Restrict access to that file and its backups. Start with `Start-Service JSON_SCADA_alarm_shadow`, stop with `Stop-Service JSON_SCADA_alarm_shadow` and unregister with `.\winsw-services.ps1 -Action Remove -Name JSON_SCADA_alarm_shadow`. The service is manual with no failure restart.
+- **Docker and Percona images** — Supply `--build-arg JS_BUILD_ALARM_SHADOW=1` to either root Dockerfile. The default is 0. Both images keep examples in `/app/json-scada/conf-templates` outside the Supervisor includes. On a separate host override the image command and disable the normal web health check. With both URI variables already exported and a readable site manifest, run the following from the installation root.
+
+```sh
+docker run --rm --no-healthcheck --user jsonscada \
+  -e SHADOW_SOURCE_URI -e SHADOW_STORE_URI \
+  --mount "type=bind,src=$PWD/conf/alarm-shadow.json,dst=/manifest.json,readonly" \
+  IMAGE /app/json-scada/bin/alarm-shadow /manifest.json
+```
+
+- **Compose** — From `compile-docker` run `docker compose run --rm --no-deps alarm_shadow_compile`. Transfer the resulting `demo-docker/bin/alarm-shadow` to the same architecture on a dedicated host. From its `demo-docker` directory with the usual demo environment configured, run `docker compose run --rm --no-deps alarm_shadow`. Explicit service selection activates the optional profile. Avoid starting the whole demo. The runtime mounts the binary and `../conf/alarm-shadow.json` read-only. Set `SHADOW_MANIFEST` to override that file. Supply both URI variables in the launcher environment. The demo database does not provide the required secondary.
+
+Container environment variables are visible to Docker administrators. Never put site URIs in the image or the shared demo environment file. Stop the service before replacing the binary. Preserve the manifest and evidence store across upgrades. Inspect a gap or fencing error before any manual restart.

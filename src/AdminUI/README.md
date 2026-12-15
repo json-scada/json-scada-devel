@@ -23,6 +23,20 @@ The [authenticated server guide](../server_realtime_auth/README.md#asynchronous-
 4. The investigator records a baseline, findings, verification criteria and work type. The reviewer approves an external work reference or returns the case with the next action. Work is carried out separately.
 5. Record the result, functional test, baseline end, completed observation interval and review date. The baseline uses the same duration as the observation interval. Inspect both timelines and document continuity, delivery and impairment checks before verifying. A return keeps the reason in history. Administrative closure records a disposition without claiming improvement.
 
+## Alarm performance
+
+Open **Engineering → Alarm performance** with the audit grant and the [performance API](../server_realtime_auth/README.md#alarm-performance-api) enabled. Enter an exact station or position and select **Refresh**. Compare the window, version and source offset when more than one calculation covers the same period. Dates use the browser’s local time. The CSV uses UTC.
+
+**Open** shows eligible ten-minute intervals, flood time, unknown coverage, cycle counts, acknowledgement delay and impairment exposure. A dash means the statistic is unavailable. Review coverage before interpreting counts. The presentation list includes observed demands even in intervals excluded from workload statistics. **Export CSV** downloads the complete interval series for this calculation.
+
+With management and reporting enabled and the reporting grant, choose **Report issue** on a presentation, add an optional note and confirm. Retry with the same note after an uncertain response. The case retains the original evidence when later data arrives. Managed occurrences have no legacy point baseline for automatic verification. Administrative closure remains available.
+
+### Audit bundle
+
+With Alarm Management and the register enabled, open a calculation and choose **Audit bundle**. The JSON contains the report summary, timeline, delivery outcomes, register decisions, configuration changes and linked case history. Read `payload.gaps` before drawing conclusions. The register and case snapshot can include decisions made after the reporting period. A missing receipt leaves delivery unknown. The export works in read-only mode.
+
+Treat the file as sensitive. Follow the [offline verification procedure](../server_realtime_auth/README.md#alarm-audit-bundle) and retain the checksum separately. An oversized request returns no file. Select a shorter saved calculation where possible. A long case or revision history may itself exceed the limit.
+
 ## Managed alarms laboratory
 
 When the server reports the `managedAlarmTest` capability, realtime Alarms Viewer shows **Managed alarms · Test**. It opens a manual snapshot of station-scoped counts by position and priority, with each occurrence's response guidance. Acknowledgement requires reviewing an exact selection before confirming it within 30 seconds. After a lost response, confirm again to fetch the stored receipt. The panel does not affect the legacy grid, history, audio, Tabular Viewer, point dialogs or SVG alarm boxes. See the [laboratory contract](../server_realtime_auth/README.md#managed-acknowledgement-laboratory).

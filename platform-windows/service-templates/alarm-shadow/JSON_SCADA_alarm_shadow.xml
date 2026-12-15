@@ -1,0 +1,18 @@
+<service>
+  <!-- Install explicitly on an isolated host. No failure restart after fencing. -->
+  <id>JSON_SCADA_alarm_shadow</id>
+  <name>JSON_SCADA_alarm_shadow</name>
+  <description>JSON-SCADA isolated alarm shadow comparison</description>
+  <executable>{root}\bin\alarm-shadow.exe</executable>
+  <arguments>"{root}\conf\alarm-shadow.json"</arguments>
+  <workingdirectory>{root}\bin</workingdirectory>
+  <startmode>Manual</startmode>
+  <logpath>{root}\log</logpath>
+  <logname>alarm-shadow</logname>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>1</keepFiles>
+  </log>
+  <stoptimeout>30 sec</stoptimeout>
+  <stopparentprocessfirst>true</stopparentprocessfirst>
+</service>

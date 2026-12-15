@@ -17,6 +17,7 @@ Template configuration files for all JSON-SCADA services: Nginx web server, Mong
 - Proxy locations of server_realtime_auth (`/`, `/nodered/`, `/log-io/`) forward `Host $http_host`, with the port: its websocket upgrades compare the browser `Origin` to it
 - HTTPS proxy locations send `X-Forwarded-Proto $scheme` next to `X-Real-IP` (server_realtime_auth marks its session cookies `Secure` from it); keep the platform `json_scada_https.conf` copies in step
 - `json-scada.json` — central application config
+- `alarm-shadow.json` is a fictional binding manifest. `alarm-shadow.ini` is a manual Supervisor template shared by Ubuntu, RHEL and Docker. Keep credentials out of both and the INI outside automatic includes. No automatic retries after a fencing failure.
 - `supervisord.conf` — process manager config
 - `swarm-postgres.yml` — separate historian stack for the three-node Docker Swarm. Keep each Patroni and etcd member pinned to its host and persistent volume. The HMI and loaders use the HAProxy service alias `pg-primary` on `scada-net`.
 - `swarm-patroni.yml` and `swarm-postgres-haproxy.cfg` — synchronous TimescaleDB replication and primary-only SQL routing. Mount site credentials as Swarm secrets. Deployment and failover checks are in the [Swarm guide](../docs/docker_image.md#three-node-redundant-docker-swarm).

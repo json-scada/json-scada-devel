@@ -37,6 +37,7 @@ Collections, validation and indexes are created by [mongo_seed/b_create-db.js](.
 | alarmDefinitionRevisions | normal, no expiry | application | unique `definitionId + version`, `group1 + content.issueRef` |
 | alarmAssessments | normal, no expiry | application | `group1 + definitionId + at` |
 | alarmIssueCounters | normal, no expiry | application | built-in unique `_id` |
+| alarmSchemaVersions | normal, no expiry | `alarm-schema.js` | built-in unique `_id`; one `schema` document with `domain` and `version` |
 | alarmIssues | normal, no expiry | application | unique `ref`, `group1 + status + dueAt`, `owner + status`, `group1 + updatedAt + _id` |
 | alarmIssueReports | normal, no expiry | application | unique `actor + submissionKey`, `issueId` |
 | alarmIssueEvidence | normal, no expiry | application | `issueId + observedAt + _id`, `occurrenceId` |

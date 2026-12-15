@@ -167,7 +167,7 @@ Maintain definition, revision and change-request services in `src/server_realtim
 
 ## G. Run the alarm engine in shadow
 
-The independent `src/alarm-management-go` executable reads only a dedicated non-voting secondary and commits to a separately named evidence replica set. It is opt-in, with no installer changes. Both legacy processors retain full authority. One evidence store owns one frozen manifest of up to 64 supervised bindings. The pilot requires positive numeric point generations and immutable approved revisions.
+The independent `src/alarm-management-go` executable reads only a dedicated non-voting secondary and commits to a separately named evidence replica set. It is opt-in through the separate J1 packaging targets. Both legacy processors retain full authority. One evidence store owns one frozen manifest of up to 64 supervised bindings. The pilot requires positive numeric point generations and immutable approved revisions.
 
 - [x] **G1** Implement the selected topology with stable condition IDs, per-point sequencing, versioned bindings, event deduplication and a persisted leadership epoch. Reject stale leader writes.
 - [x] **G2** Implement analog and digital qualification, hysteresis, delays, quality changes, escalation, independent acknowledgement obligations, momentary events and restart recovery. Use a deterministic clock for boundary tests.
@@ -318,8 +318,8 @@ Node.js receive p99 rose 35.32%, failing the latency screen for the third compar
 
 - [x] **I1** (standalone worker, isolated evidence) Build a checkpointed aggregation worker over committed presentation, delivery and suppression events. Count logical demands by position and generation. Keep occurrence counts and delivery failures separate.
 - [x] **I2** (offline calculations, isolated evidence) Version formulas for aligned intervals, flood entry and exit, repeat frequency, fleeting and stale alarms, acknowledgement delays and overlapping impairments. Retain coverage, inclusion rules and source watermark per calculation.
-- [ ] **I3** Implement scoped summary, drill-down and export endpoints. Connect the Performance page to issue creation through B. Attach a saved evidence window and calculation version so later recomputation cannot silently change a case.
-- [ ] **I4** Generate an audit bundle with policy revision, configuration differences, change decisions, occurrence timeline, delivery status and linked issue history. Apply access controls before export and bound memory use for large periods.
+- [x] **I3** Implement scoped summary, drill-down and export endpoints. Connect the Performance page to issue creation through B. Attach a saved evidence window and calculation version so later recomputation cannot silently change a case.
+- [x] **I4** Generate an audit bundle with policy revision, configuration differences, change decisions, occurrence timeline, delivery status and linked issue history. Apply access controls before export and bound memory use for large periods.
 
 **Merge check** — Compare independently calculated fixtures with worker output across duplicate deliveries, late events, missing intervals, daylight-saving transitions and two browser sessions. Restart midway through aggregation and compare with a clean rebuild. Unavailable reporting must not interrupt alarm processing.
 
@@ -333,21 +333,51 @@ Live export of committed events and browser receipts remains unqualified. The wo
 
 ### I2 performance calculations
 
-From `src/server_realtime_auth`, run `node alarm-report.js --calculate request.json` after draining the reporting journal. The server README defines the request, event extensions and laboratory policy defaults. The `performance-v1` projection saves an immutable result per policy, station, position, time range, inclusion rules and source watermark. Later corrections receive a distinct ID. I3 must authorize access to every saved scope and link the specific result when opening a case.
+From `src/server_realtime_auth`, run `node alarm-report.js --calculate request.json` after draining the reporting journal. The server README defines the request, event extensions and laboratory policy defaults. The `performance-v1` projection saves an immutable result per policy, station, position, time range, inclusion rules and source watermark. Later corrections receive a distinct ID. I3 authorizes each saved scope and links the specific result when opening a case.
 
 Use `node --test --test-name-pattern='versioned alarm metrics' alarm-regression.js` for the independent fixture. Six complete ten-minute windows contain 3, 4, 2, 1, 1 and 0 demands. With entry after two windows above two and exit after two at or below one, two windows are high and five are in flood. The flood contains 11 demands over 50 minutes. A shelf, service interval and mode restriction overlap to yield 35 minutes of exposure including the final open shelf. A late five-minute gap excludes one workload window, interrupts the flood and reduces known exposure to 32 minutes. Check that the original report survives correction.
 
 Keep the calculation offline until coverage, route history, staffing and timestamps are qualified. The fixtures also exercise daylight-saving fallback, incomplete boundaries, overlapping staffing claims, stale and fleeting thresholds, first acknowledgement, repeat frequency, a new profile and a rewound source.
 
+### I3 scoped performance review
+
+Enable the read-only reporting connection on the authenticated service as described in its README. From Engineering → Alarm performance, review saved calculations by station and position, open the presentation list, export the ten-minute series or send a selected presentation to Alarm Management. A handoff pins the server-selected window, metrics, rules, policy, version and journal evidence in the case. A changed source blocks further drill-down. Existing case evidence and saved CSV data remain available.
+
+Run `ISSUE_UI=1 node --test --test-name-pattern='performance API' alarm-regression.js` from the authenticated server with the production SPA built and Playwright Core available. Check scope changes, boundaries, CSV escaping, disabled and read-only modes, late arrivals, receipt replay, changed stream and the signed-in case workflow. Keep both processors outside this path. Recheck throughput and latency on isolated production-like infrastructure before deployment.
+
+### I4 audit bundles
+
+Open a saved calculation and select **Audit bundle**. The server joins the authorized station and position timeline to register revisions, policy decisions and case history. Report facts stop at the saved watermark. The register and case snapshot reflects the export time, so later case actions can appear in a new export of the same report. Missing evidence stays explicit. Effective-to-approved differences require both revisions. A staged version alone cannot establish deployment.
+
+Run the I3 authenticated browser regression with the server README prerequisites. Check the saved JSON with `node verify-alarm-audit.js FILE.json` from the server directory. The fixture covers multiple stations and positions, late evidence, failed and successful receipts, policy revisions, changed thresholds, case history, unavailable source, disabled modules, read-only access, tampering and the export ceiling. The digest detects changes against a retained checksum. It does not authenticate an issuer.
+
 ## J. Package the software and implement upgrade tooling
 
-- [ ] **J1** Add optional runtime build targets, configuration templates and service definitions for the selected topology. Keep both Dockerfiles, compile and demo Compose, Supervisor, Windows and Linux packaging consistent. Verify service-disabled startup without new dependencies.
-- [ ] **J2** Implement schema-version discovery, dry-run migration, restartable index creation and a compatibility report for active and standby writers. Refuse managed ownership when a writer lacks the required capability.
+- [x] **J1** Add optional runtime build targets, configuration templates and service definitions for the selected topology. Keep both Dockerfiles, compile and demo Compose, Supervisor, Windows and Linux packaging consistent. Verify service-disabled startup without new dependencies.
+- [x] **J2** Implement schema-version discovery, dry-run migration, restartable index creation and a compatibility report for active and standby writers. Refuse managed ownership when a writer lacks the required capability.
 - [ ] **J3** Implement a scoped ownership transfer tool with preview, checkpoint, pending-write drain, epoch update, reconciliation and an auditable result. Block reversal if open obligations cannot be represented. Never silently discard latches or impairments.
 - [ ] **J4** Extend configuration export for versioned definitions and permissions. Test full runtime restore separately with issue evidence, pending actions, timers, leases and retained input. Document which records each artifact contains.
 - [ ] **J5** Expose readiness, queue age, last committed sequence, timer lag, leader identity, delivery failures and projection drift. Include version and mode in diagnostics. Avoid tag IDs as unbounded metric labels.
 
 **Merge check** — Build each supported target. Install fresh, upgrade from legacy, interrupt and repeat migration, start without the module and reverse a simulated transfer. Verify that only one writer can commit after restart and that stale binaries cannot take over.
+
+### J1 optional shadow packaging
+
+The selected runtime is the independent shadow reader. Use the build and deployment instructions in `src/alarm-management-go/README.md`. Build the optional Linux or Windows target, select the Compose service explicitly or set the Docker build argument. Only the dedicated host receives site bindings and source and evidence credentials. Default service discovery excludes the shadow templates, including on installers that use Supervisor's bulk start. Keep the report worker a separate batch job and managed ownership disabled.
+
+Run `platform-linux/check-alarm-shadow.sh IMAGE` with a local JSON-SCADA image. Verify the Compile and Demo service lists in both modes and inspect the stopped Supervisor process without configuration or network access. Check both Dockerfiles, compile Linux amd64, Linux arm64 and Windows amd64, then test native installation and upgrade on the intended operating systems before delivery. Use the paired shadow benchmark as a separate performance gate. Packaging does not qualify the shared-host topology.
+
+**Packaging evidence** — Linux amd64 and arm64 static binaries and a Windows amd64 cross-build succeeded. Both Dockerfiles passed BuildKit checks. The isolated Compose build ran and the demo launcher refused missing credentials. Supervisor reported STOPPED with the template loaded and no binary, site manifest or network. Full Docker image rebuilds and native OS installer upgrades remain unverified.
+
+Two shared-host shadow comparisons each drained 160,000 updates. The first missed the minimum sustained rate in one Node.js shadow-on window at 1,950 updates/s against a floor of 1,960. A repeat with packaging checks idle passed. Median throughput changed by −0.8% for Go and +0.7% for Node.js, and median p99 changed by −12.08% and +1.44% respectively. These tests cannot establish the cause of the first miss or guarantee zero production impact. Keep shadow off processor hosts.
+
+### J2 schema upgrade and writer compatibility
+
+`src/server_realtime_auth/alarm-schema.js` discovers the schema version, previews and applies index creation, and reports writer compatibility for the engineering, reporting and shadow databases. See [Alarm schema upgrade](../src/server_realtime_auth/README.md#alarm-schema-upgrade) for the commands. Index definitions live in one catalog shared with the services. The tool checks duplicate data before building a unique index, resumes from the live catalog after an interruption and records `alarmSchemaVersions` only after verification. It never drops an index or touches the shadow checkpoint.
+
+The compatibility report lists active and standby writers. The database records a version for the active node only, so standbys are reported as unknown. Managed ownership requires the `alarm-ownership-v1` capability on every enabled writer and node. No released build has it, so `--check-managed` refuses on every installation, and the H6 transfer fixture now refuses a plan whose writers lack the fixture capability. Schema upgrades remain available with legacy ownership.
+
+**Verification** — `node --test --test-name-pattern='alarm schema' alarm-regression.js` in `src/server_realtime_auth` covers a dry run with no writes, duplicate-key preflight, an interrupted build resumed from the catalog, counter initialization and an invalid counter, a conflicting index, the reporting and shadow domains, and writer refusal. The full regression suite passed 26 tests. The command-line tool refused a missing URI and a mismatched database, applied 19 indexes to a fresh replica set, made no change on a second run and returned exit code 2 for `--check-managed`. Neither processor changed, and no processor benchmark was rerun.
 
 ## K. Automate regression and release qualification
 

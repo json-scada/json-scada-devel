@@ -10,6 +10,20 @@
 
 services:
 
+  # Build separately so ordinary demo builds need no shadow toolchain or secrets.
+  alarm_shadow_compile:
+    profiles: [alarm-shadow]
+    image: golang:1.27-alpine
+    working_dir: /src
+    command: ["go", "build", "-mod=readonly", "-buildvcs=false", "-trimpath", "-ldflags=-s -w", "-o", "/publish_bin/alarm-shadow", "."]
+    environment:
+      CGO_ENABLED: "0"
+      GOWORK: "off"
+    volumes:
+      - ../src/alarm-management-go:/src:ro
+      - ../demo-docker/bin:/publish_bin
+      - go_mod_cache:/go/pkg/mod
+
   # Go drivers and processes: calculations, cs_data_processor (Go), IEC 60870-5-101/103/104,
   # IEC 61850 client/server, OPC-UA client, DNP3 client/server, Modbus client/server. Also copies the prebuilt
   # ICCP client/server binaries. Builds use the src/go.work workspace (shared go-common module).

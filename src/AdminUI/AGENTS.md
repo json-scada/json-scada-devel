@@ -64,6 +64,8 @@ Vue.js single-page application (SPA) for the JSON-SCADA web administration inter
 - Show every authorized test restriction independently. Keep the shelf countdown local, refresh the snapshot after each action and use only server-provided permissions and versions. Never change an acknowledgement as part of impairment work.
 - Test audio is manual. Display separate station and position routes, play only the reviewed browser tone on request and submit the exact route generation for silence. Keep legacy playback and global silence independent.
 - Show the lazy managed alarms panel only in realtime Alarms Viewer mode with the `managedAlarmTest` capability. It reads on open or refresh, never polls, suspends viewer shortcuts while open, acknowledges only a reviewed server snapshot, and leaves legacy displays without managed requests.
+- Offer audit JSON only on a selected calculation with register and management access. Preserve the server payload and manifest, and show a size error without downloading a partial file.
+- Gate the lazy `/alarm-performance` page on `alarmPerformance` and `auditAlarmIssues`. Read saved calculations on demand. Show the watermark and unknown coverage, gate handoff on management and reporting access, and render case evidence from the stored snapshot.
 - Gate the lazy register and definition pages on current register capabilities and grants. Preview source changes before importing a condition. Keep staged and effective values distinct. Use server-provided actions and preserve the assessment revision on links from cases.
 
 ## Work Guidance
@@ -80,7 +82,7 @@ Vue.js single-page application (SPA) for the JSON-SCADA web administration inter
 
 - Set `GRID_SAMPLES_FILE` to a fresh path to preserve grid samples in build argument order. Run paired alarm timing and heap measurements with the legacy build first. `tools/compare-alarms.mjs` reads the Phase A tolerances and exits nonzero for regressions. The Phase D procedure is in `isa18-2_plan/release-1.md`.
 
-- `ALARM_REGRESSION=1 RUNS=1 node tools/benchmark-alarms.mjs` checks the legacy viewer against a production build using the benchmark's Playwright setup. Keep this separate from timing and heap runs. It exercises row movement, acknowledgement scope, F8, audio requests, limited history and zero calls to the unavailable issue API.
+- `ALARM_REGRESSION=1 RUNS=1 node tools/benchmark-alarms.mjs` checks the legacy viewer against a production build using the benchmark's Playwright setup. Keep this separate from timing and heap runs. It exercises row movement, acknowledgement scope, F8, audio requests, limited history and zero requests to the issue, managed alarm and performance features.
 
 - `npm install` — install dependencies
 - `npm run build` — production build must succeed with no errors

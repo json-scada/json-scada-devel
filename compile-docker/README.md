@@ -9,3 +9,5 @@ Use this docker compose script to build, for the build host architecture (Linux 
 - `nodejs_update` — `npm install` (and builds) of the Node.js modules, the AdminUI, svgedit and the custom developments, in place under `src/`.
 
 A single service can be run alone, e.g. `docker compose up go_compile`.
+
+For an isolated alarm comparison, `docker compose run --rm --no-deps alarm_shadow_compile` selects the optional `alarm-shadow` profile and builds only the static `demo-docker/bin/alarm-shadow` executable. Match the build and deployment architectures. See the [shadow deployment guide](../src/alarm-management-go/README.md#optional-packaging).

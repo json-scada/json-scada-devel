@@ -5,6 +5,13 @@
 # Golang 1.21+
 # Node.js 22.23.4+
 
+# Standalone target for a dedicated shadow host. Skip the SCADA toolchain.
+if [ "${1:-}" = alarm-shadow ]; then
+    cd "$(dirname "$0")/../src/alarm-management-go" || exit 1
+    mkdir -p ../../bin || exit 1
+    GOWORK=off CGO_ENABLED=0 exec go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o ../../bin/alarm-shadow .
+fi
+
 ARG1=${1:-linux-x64}
 case $(uname -m) in
     x86_64) ARG1="linux-x64" ;;

@@ -3,6 +3,7 @@
 // H6 fixture only. The operator gateway stays managed throughout. The writer
 // field fences the two simulated producers of already-qualified transitions.
 const { isDeepStrictEqual } = require('node:util')
+const { fixtureCompatible } = require('./alarm-writers')
 const positive = (n) => Number.isSafeInteger(n) && n > 0
 function guard(ok, code = 'INVALID_TRANSFER') {
   if (!ok) throw new Error(code)
@@ -112,6 +113,10 @@ function fixture(db) {
                 o.transfer.boundary === o.applied,
               'STALE_OWNER'
             )
+          guard(
+            fixtureCompatible(plan, o.writerInventory),
+            'INCOMPATIBLE_WRITER'
+          )
           const rowScope = {
             group1,
             'raised.point': point,

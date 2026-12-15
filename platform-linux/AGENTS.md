@@ -11,6 +11,7 @@ Cross-distribution Linux scripts for building, exporting, and managing JSON-SCAD
 
 ## Local Contracts
 
+- `build.sh alarm-shadow` builds only the static Go worker in `bin/alarm-shadow`. The shared Supervisor template lives in `conf-templates` outside installer globs. Install it only on a separate shadow host.
 - `build.sh` — build all Go/Node.js/.NET components for Linux, including the custom-developments templates and KOR1 3D app that require Node.js 22.23.4 or newer; also runs `src/cim-ems/install.sh` (Python venv for the CIM-EMS driver, skipped on non-x86_64)
 - `restart_processes.sh` — restart all JSON-SCADA processes
 - `restart_protocols.sh` — restart protocol driver processes only
@@ -34,6 +35,7 @@ Cross-distribution Linux scripts for building, exporting, and managing JSON-SCAD
 
 ## Verification
 
+- Run `./platform-linux/check-alarm-shadow.sh IMAGE` from the root with a local JSON-SCADA image. Check both Compose profiles, the manifest, WinSW template and disabled Supervisor startup with no binary or database.
 - Run `build.sh` on both Ubuntu and RHEL to verify cross-distro compatibility
 - Test `restart_processes.sh` and `restart_protocols.sh` with a running deployment
 - Installers: `dash -n` on each `json-scada-install*.sh` and on `install-lib.sh`; upgrade test = install the previous release, change configs and `autostart`, `git pull`, run the installer again, check `log/upgrade.log`, the `.jsnew` files and that data and running programs are back

@@ -219,6 +219,15 @@ RUN if [ "${TARGETARCH:-$(dpkg --print-architecture)}" = "amd64" ]; then \
          src/cim-ems/install.sh && test -x src/cim-ems/.venv/bin/python; \
        else echo "CIM-EMS skipped: no pypowsybl wheel for ${TARGETARCH}"; fi
 
+# Optional shadow comparison binary. Never enable it in the SCADA service set.
+ARG JS_BUILD_ALARM_SHADOW=0
+RUN case "$JS_BUILD_ALARM_SHADOW" in \
+      0) ;; \
+      1) cd /app/json-scada/src/alarm-management-go && \
+         GOWORK=off CGO_ENABLED=0 go build -mod=readonly -buildvcs=false -trimpath -ldflags="-s -w" -o /app/json-scada/bin/alarm-shadow . ;; \
+      *) echo "JS_BUILD_ALARM_SHADOW must be 0 or 1" >&2; exit 1 ;; \
+    esac
+
 # ==============================================================================
 # FINAL IMAGE
 # ==============================================================================
@@ -391,6 +400,8 @@ COPY ./platform-ubuntu/telegraf-input-mqtt.conf /etc/telegraf/telegraf.d/telegra
 COPY ./platform-ubuntu/telegraf-input-mongodb.conf /etc/telegraf/telegraf.d/telegraf-input-mongodb.conf
 COPY ./platform-ubuntu/telegraf-output-json-scada.conf /etc/telegraf/telegraf.d/telegraf-output-json-scada.conf
 
+# Inert templates outside Supervisor includes and the writable conf volume.
+COPY ./conf-templates/alarm-shadow.json ./conf-templates/alarm-shadow.ini /app/json-scada/conf-templates/
 COPY ./platform-ubuntu/calculations.ini /etc/supervisor/conf.d/calculations.ini
 COPY ./platform-ubuntu/cim_ems.ini /etc/supervisor/conf.d/cim_ems.ini
 COPY ./platform-ubuntu/cim_ems_demo_field.ini /etc/supervisor/conf.d/cim_ems_demo_field.ini
