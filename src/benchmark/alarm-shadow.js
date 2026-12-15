@@ -393,7 +393,7 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
       const pressure =
         managed && on
           ? managed(store, lang, pair, bursts * 50).then(
-              (count) => ({ count }),
+              (actions) => ({ actions }),
               (error) => ({ error }),
             )
           : null
@@ -430,7 +430,7 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
         lang,
         pair,
         on,
-        ...(load ? { managedAcks: load.count } : {}),
+        ...load?.actions,
         offered: Math.round((count * bursts) / duration),
         sent: count * bursts,
         processed: final.counters.changesProcessed,
@@ -496,7 +496,13 @@ async function main(managed) {
     path.join(work, 'results.json'),
     JSON.stringify(
       {
-        comparison: managed
+        comparison: results.some((r) => r.inspections)
+          ? 'configuration inspection, shelving, unshelving, silence and acknowledgements with shadow on in both legs'
+          : results.some((r) => r.controlActions)
+          ? 'managed shelving, restoration, silence and acknowledgement load with shadow on in both legs'
+          : results.some((r) => r.silences)
+          ? 'managed overview, silence and acknowledgement load with shadow on in both legs'
+          : managed
           ? 'managed acknowledgement load with shadow on in both legs'
           : 'shadow off vs on',
         date: new Date(),

@@ -23,6 +23,9 @@
 
 ## Verification
 
+- For H5, distinguish guarded write paths from changes detected at inspection. Verify closed issues leave both release pointers untouched, and label the simulated readiness and private activation boundary. Keep automatic creation and direct database writers outside the trusted manifest.
+- For H4, verify shelf expiry, uncertain mode evidence and overdue service independently. Check replay, station rights, owner changes and handover in the private ledger. Keep fixture inputs and request-time reconciliation distinct from continuous operation.
+- Distinguish H3 test tone delivery from verified physical audibility. Keep station and position silence evidence separate from global point −1 behavior.
 - Phase H evidence must distinguish private test acknowledgements from live ownership. Measure both unchanged processors with identical shadow capture in each leg. Keep any latency or throughput regressions visible and leave live activation disabled.
 - `alarm-benchmark.json` records the Phase A reference environment, measurements and proposed comparison tolerances. Reproduce the fixtures and comparison method in phase A before evaluating another build.
 

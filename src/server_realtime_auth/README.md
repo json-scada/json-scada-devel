@@ -267,7 +267,9 @@ Set the following environment variables on each authenticated server and restart
 - `JS_ALARM_ISSUE_MANAGEMENT=true` enables investigation, inbox and audit operations.
 - `JS_ALARM_ISSUE_READ_ONLY=true` rejects all issue writes, including inbox confirmation. Leave the relevant feature switches on for reads.
 
-Use a transaction-capable MongoDB replica set for writes. On first write each process ensures the five collection index sets exist. Provide index creation privileges for this upgrade. Existing roles need explicit grants in AdminUI. The fresh admin seed includes them. The server reloads roles and station scope for each request. Reporters need `reportAlarmIssues`. Any of `triageAlarmIssues`, `investigateAlarmIssues`, `reviewAlarmIssues` or `auditAlarmIssues` permits scoped case reading. Live acknowledgement rights remain independent.
+Use a transaction-capable MongoDB replica set for writes. On first write each process ensures the five collection index sets exist and initializes the issue counter. Provide index creation privileges for this upgrade. Existing roles need explicit grants in AdminUI. The fresh admin seed includes them. The server reloads roles and station scope for each request. Reporters need `reportAlarmIssues`. Any of `triageAlarmIssues`, `investigateAlarmIssues`, `reviewAlarmIssues` or `auditAlarmIssues` permits scoped case reading. Live acknowledgement rights remain independent.
+
+New issues receive short references such as `AM-142`. The sequence starts at `AM-1` and is shared across stations in one database. A station-filtered queue can therefore have gaps. Only a committed new case advances the counter. Retries and reports attached to an existing issue return its reference. Older references remain valid. Use `ref` for display and exact search and `issueId` for links and mutations.
 
 Send authenticated POST requests with a JSON object to `/Invoke/auth/alarmIssues/<operation>`. Use lowercase 24-digit hexadecimal IDs and ISO timestamps with an explicit offset. Successful responses carry `error` set to false and a `result`. Service errors carry a string in both `error` and `code`. Handle 400 for invalid inputs or actions, 403 for denied access or read-only mode, 404 for disabled or inaccessible resources, 409 for stale versions or changed submissions, and 503 for overload, unavailable storage or missing transaction support.
 
@@ -309,9 +311,9 @@ The Phase D procedure in `isa18-2_plan/release-1.md` covers migration, rollback,
 
 #### Issue backup and restore
 
-Keep these collections together outside project configuration import. Enable issue read-only mode across all writers and drain outstanding requests before starting a sequential dump. For each of `alarmIssues`, `alarmIssueReports`, `alarmIssueEvidence`, `alarmIssueHistory` and `alarmIssueNotifications`, run `mongodump --db <db> --collection <name> --out <directory>` with the appropriate connection options. Use one new protected directory per backup. Record counts and verify all dumps before restoring normal access.
+Keep these collections together outside project configuration import. Enable issue read-only mode across all writers and drain outstanding requests before starting a sequential dump. For each of `alarmIssueCounters`, `alarmIssues`, `alarmIssueReports`, `alarmIssueEvidence`, `alarmIssueHistory` and `alarmIssueNotifications`, run `mongodump --db <db> --collection <name> --out <directory>` with the appropriate connection options. Use one new protected directory per backup. Record counts and verify all dumps before restoring normal access.
 
-Restore to a separate empty database with `mongorestore --nsFrom '<db>.*' --nsTo '<restoreDb>.*' <directory>`. Verify counts, indexes, report receipts, evidence counts and latest IDs, consecutive history versions through each case version, and inbox history references. Preserve original user IDs and verify current station permissions before serving restored records. Test scoped reads with the service in read-only mode before enabling writes. Never replace live alarm or command collections during issue recovery.
+Restore to a separate empty database with `mongorestore --nsFrom '<db>.*' --nsTo '<restoreDb>.*' <directory>`. Verify counts, indexes, report receipts, evidence counts and latest IDs, consecutive history versions through each case version, and inbox history references. Verify that the `AM` counter is at least the largest stored issue `number` before resuming writes. Preserve original user IDs and verify current station permissions before serving restored records. Test scoped reads with the service in read-only mode before enabling writes. Never replace live alarm or command collections during issue recovery.
 
 ### Alarm definition register
 
@@ -337,7 +339,7 @@ Use authenticated POST under `/Invoke/auth/alarmRegister/` with exact station `g
 
 Assessments use retained `alarmsData` matching station, point, tag, type, generation and analog range where applicable. Frequency divides starts by elapsed hours. Recurrence counts starts within the selected interval of the preceding start in the window. Fleeting occurrences have a known nonnegative duration within the brief threshold and returned before window end. Standing includes earlier occurrences still outstanding at the end. Unknown durations are counted separately. The issue handoff needs at least one start within the window. Retention gaps, missing generation identifiers and absent delivery records limit interpretation. No metric proves delivery or completeness.
 
-Back up the four register collections with the five issue collections under the same write freeze. Preserve user identities, revision IDs and references during recovery. Disabling the register hides its routes and leaves records intact. This release has no runtime publisher or automatic expiry action.
+Back up the four register collections with the six issue collections under the same write freeze. Preserve user identities, revision IDs and references during recovery. Disabling the register hides its routes and leaves records intact. This release has no runtime publisher or automatic expiry action.
 
 ### Read History Service Request
 
@@ -594,20 +596,55 @@ If the user is not found in the database it will be created a new user. This new
 
 ## Managed acknowledgement laboratory
 
-Use only the disposable replica set from `node --test alarm-regression.js`. The server registers the laboratory routes and schema only with `NODE_ENV=test`, `JS_IP_BIND=127.0.0.1` and `JS_ALARM_MANAGED_TEST=true`. Operations require the database name `alarm_test`. There is no live importer, audio action or change of processor ownership. Stop the test server and discard the fixture to reset it.
+Use only the disposable replica set from `node --test alarm-regression.js`. The server registers the laboratory routes and schema only with `NODE_ENV=test`, `JS_IP_BIND=127.0.0.1` and `JS_ALARM_MANAGED_TEST=true`. Operations require the database name `alarm_test`. There is no live importer, live audio action or change of processor ownership. Stop the test server and discard the fixture to reset it.
 
 Use the same authenticated session for these POST requests under `/Invoke/auth/managedAlarms/` or their GraphQL equivalents.
 
 | POST | GraphQL | Contract |
 | --- | --- | --- |
 | `list` | `managedAlarms` | Send an empty object. Returns up to 100 active or unacknowledged rows in station scope, newest first. Check `limited` before interpreting the result. |
-| `overview` | — | Send an empty object. Adds `summary` (active-unacknowledged, active-acknowledged and returned-unacknowledged counts per position and priority, counted before the row limit) and `asOf`. Rows sort unacknowledged first, then by priority. Called only when a user opens or refreshes the Alarms Viewer panel. |
+| `overview` | — | Send an empty object. Adds `summary` (active-unacknowledged, active-acknowledged and returned-unacknowledged counts per position and priority, counted before the row limit) and `asOf`. Rows sort unacknowledged first, then by priority. Includes a position audio projection on open, refresh and after confirmed actions. |
+| `configuration` | — | Supply a numeric `point`. Returns the ownership epoch, changed field names in `drift`, `quarantined` and the private effective revision list. |
+| `activate` | — | Supply `point`, `epoch`, `definitionId`, approved `version`, expected `previous` version (null for first release) and `reason`. Returns a sequenced test receipt. |
+| `control` | — | Supply one `id`, `version`, `epoch`, `action` and the action fields below. Returns the revised control. Refresh on a conflict before making another decision. |
+| `silence` | — | Send the exact `route` and `generation` from the audio projection. Requires `ackAlarms` and current station access. Returns a receipt for that generation. A stale selection requires a refresh. |
 | `prepare` | `prepareManagedAck` | Send `targets` with 1–100 distinct reviewed occurrences, each carrying `id`, `version` and `epoch`. The ID contains the definition ObjectId, point generation and qualifying sequence separated by slashes. Returns `snapshot`, `count` and `expiresAt`. |
 | `ack` | `ackManagedAlarms` | Within 30 seconds send the returned `snapshot`. The receipt contains the snapshot, count and commit action time `at`. Retry an uncertain result with the same snapshot and login. |
 
-Both mutations require current `ackAlarms` and station access. Re-read and review after expiry, an ownership change or a version conflict. Never substitute a point-wide legacy action. The server checks expiry independently of TTL cleanup. A majority transaction advances one sequence per selected point, acknowledges the exact versions, consumes the snapshot and stores a receipt. Concurrent confirmations return one result. The service limits concurrent operations to four and returns `BUSY` when saturated.
+Preparation, acknowledgement and silence require current `ackAlarms` and station access. Re-read and review after expiry, an ownership change or a version conflict. Never substitute a point-wide legacy action. The server checks expiry independently of TTL cleanup. A majority transaction advances one sequence per selected point, acknowledges the exact versions, consumes the snapshot and stores a receipt. Concurrent confirmations return one result. The service limits concurrent operations to four and returns `BUSY` when saturated.
 
 With the laboratory enabled, the session capability `managedAlarmTest` shows **Managed alarms · Test** in realtime Alarms Viewer mode only. The panel never polls. F8 and other viewer shortcuts are inactive while it is open. Users without `ackAlarms` see counts and response guidance without selection controls.
+
+The optional `managedAlarmAudio` fixture supplies one route per station and position with an immutable ID, a positive revision and one output (`browser` or `speaker`). The test copy of point −1 supplies the active station list and `audioGenerations` with one station, monotonic generation and tone per active station. The actual processors lack these generation IDs. A missing or ambiguous input shows an audio warning. Limits are 64 scoped routes and 4,096 unacknowledged occurrences. Exceeding a limit disables the projection instead of silently truncating it.
+
+The coordinator reads all outstanding managed rows for each route, including returned rows. Priority zero selects the critical tone. Managed identity includes the occurrence, epoch, priority and `audioGeneration` (default 1). Increment the generation on each reannunciation. The strongest unsilenced tone wins. Silence stores only the demand keys reviewed at that position and a login-bound receipt. Removing one demand cannot replay another silenced demand. A new arrival has a different key. Never recycle a route ID or a source generation.
+
+#### Test configuration and release
+
+Use a fixed enrollment in the disposable database. The fixture stores a reviewed point `baseline`, generation, epoch and `deployers` user IDs in `managedAlarmOwners`. After staging, the fixture supplies `ready` per definition using the service's SHA-256 digest of the stored BSON approval and enrolled point identity, epoch and baseline. This simulates a readiness decision. Requests cannot set readiness, policy, content or permissions.
+
+1. An editor, approver or stager with current station access requests `configuration`. Compare identity, source addressing, acquisition settings, conversions, limits and alarm settings. Ignore changing values and alarm state summaries. A missing or moved key reports only `missing`. A changed or missing pinned approval reports `revision`. Each observed change in drift status adds a sequenced action. Investigate, correct the source and inspect again to clear quarantine.
+2. Submit and approve through the register, then stage with an independent account. A listed deployer with `stageAlarmRegister` may request `activate` when the register is enabled and writable. The deployer may also stage but must be independent of the authors and approver. Recheck the current station philosophy, unexpired evidence, staged head and snapshots, live baseline, ownership epoch, expected prior release and readiness. A retry of the same current release by the same actor returns its receipt. The private pointer and audit action commit together. Neither issue closure nor staging moves a pointer.
+3. Use the authenticated tag, property and GraphQL APIs to verify refusals. The server blocks reserved point creation, update and deletion. Alarm limits and disabling are protected through both property APIs, including CLI and MCP callers. Notes remain available with the normal right. While any owner exists the lab blocks project imports, confirmed pruning and connection deletion. Set the same test flags on the Excel bridge to reject an entire mixed sheet before writes.
+
+Automatic creation and direct database maintenance can change the test source. They cannot supply an effective revision through the point document. The next inspection reports drift and activation always rechecks the source. No background scanner, driver hook, production validator or ownership transfer runs. Keep direct access to the private ledger restricted to trusted fixture setup. These checks assume stable enrollment and do not fence concurrent external database writers. Run `MANAGED_CLI=1 MANAGED_MCP=1 node --test --test-name-pattern='managed configuration' alarm-regression.js` after building MCP and installing the Excel bridge dependencies. The CLI test generates the actual set-tag operation and sends it through the authenticated test client.
+
+#### Test restrictions and shift handover
+
+The test importer owns `managedAlarmControls`. Each binding uses the definition ObjectId string as its key and pins the station, position, point, generation, revision and epoch. A trusted, approved policy supplies eligibility, actor ID lists and time limits. Operators must be listed and have current `ackAlarms`. Maintenance access uses the separate maintainer list. All actions require current station access. Neither alarm acknowledgement nor issue rights alone authorize a restriction.
+
+| Action | Required fields and behavior |
+| --- | --- |
+| `shelve` | `reason`, integer `minutes`. Respect the smaller of the single limit and remaining budget. Charge the requested duration to the binding even if ended early. No extension in place. |
+| `unshelve` | `reason`. Removes the shelf only. |
+| `service` | `reason`, `minutes` until review, `workRef`, `risk`, `alternative` monitoring and `coordination` with operations. The initiating maintainer is responsible. |
+| `test` | Boolean `passed` and nonempty `evidence`. A failed test blocks return. |
+| `restore` | `reason`. An authorized operator other than the tester must explicitly return the definition to service after a passing test. |
+| `handover`, `accept` | The outgoing operator records `reason`. A different authorized operator accepts the current version. Changes invalidate prior acceptance. |
+
+A single approved versioned equality rule can suppress new qualification in the configured mode. The trusted signal must match the source, remain stable long enough, have good quality and be within the configured age. Missing, future, stale, conflicting or oscillating evidence withdraws automatic suppression. The operator API cannot supply rules or samples.
+
+The fixture stages one `pending` qualification and a matching timestamped `sample` per definition. Process each observation before replacing it. List, overview, silence and control requests evaluate server time and reconcile private state in a transaction. The next snapshot following an outage expires shelves and flags overdue maintenance. Overdue work persists until explicit restoration. Changes advance the owner sequence and control version and append events to `managedAlarmActions`. Only a fresh active sample with no remaining restriction can publish the pending occurrence. A cleared sample is recorded without a new demand. Existing presented occurrences retain their acknowledgement obligations. Uncertain detection remains pending. The lab accepts at most 100 scoped bindings. There is no background deadline worker or external notification service.
 
 The fixture supplies `managedAlarmOwners` and `managedAlarmOccurrences`. The service also uses `managedAlarmSnapshots` and `managedAlarmActions`. These collections belong only to the laboratory. The issue workflow, shadow journal, processor state and audio remain independent.
 

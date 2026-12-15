@@ -10,7 +10,7 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 
 - Owns `run-benchmark.js` (orchestration, seeding, measurement, report), `package.json`
 - Owns the standalone Phase F capture experiment in `alarm-capture.js`. Keep the fixture, failure injection and measurements isolated from both deployed processors.
-- Owns `alarm-shadow.js` and its paired processor measurements. Keep the same replica topology and workload for both legs. For Phase G vary the shadow reader. For Phase H keep it running in both legs and vary only the separate action workload. Use fresh local containers and a dedicated test store. Never accept external connection strings.
+- Owns `alarm-shadow.js` and its paired processor measurements. Keep the same replica topology and workload for both legs. For Phase G vary the shadow reader. For Phase H keep it running in both legs and vary only the separate action workload. Record configuration inspections, silence and control actions separately from acknowledgements for the optional Phase H loads. Use fresh local containers and a dedicated test store. Never accept external connection strings.
 - Protocol components are the load generator and client in [iec60870-5](../iec60870-5/AGENTS.md), [dnp3-go](../dnp3-go/AGENTS.md) and [OPC-UA-Client-Go](../OPC-UA-Client-Go/AGENTS.md). All use the same data processors ([Go](../cs_data_processor-go/AGENTS.md), [Node.js](../cs_data_processor/AGENTS.md)).
 - Not part of any installer, image or service: a development tool only
 

@@ -15,6 +15,8 @@ Node.js service that reads the state of the reserved `realtimeData` point `_id =
 - **Pattern:** standard Node.js app (`app-defs.js`, `load-config.js`, `simple-logger.js`)
 - **Config:** `conf/json-scada.json` (`JS_CONFIG_FILE`); `JS_ALARM_BEEP_INSTANCE` / `JS_ALARM_BEEP_LOGLEVEL`
 
+- `position-speaker.js` owns the isolated one-shot Phase H3 speaker adapter. Keep it outside the installed poller. Bind it to one route and use the ALSA null device in automated checks.
+
 ## Work Guidance
 
 - Polls `realtimeData` for `_id = -1` once per second; `value != 0` means alarms are present
@@ -27,3 +29,4 @@ Node.js service that reads the state of the reserved `realtimeData` point `_id =
 
 - `npm install` — dependencies install cleanly
 - Test with alarm-producing data and verify audio playback
+- From `src/server_realtime_auth` run `node --test --test-name-pattern="position audio" alarm-regression.js` to exercise the adapter with the private projection. Audible hardware commissioning remains separate.

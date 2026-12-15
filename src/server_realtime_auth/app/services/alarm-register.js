@@ -701,4 +701,4 @@ async function execute(db, token, op, input, session) {
   return { definitionId, version: next.version, state: next.state }
 }
 
-module.exports = { execute, migrate, operations, writes }
+module.exports = { execute, migrate, operations, writes, settings, incomplete }

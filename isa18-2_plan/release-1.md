@@ -4,7 +4,7 @@
 
 Deploy the authenticated Node server and the built AdminUI together. This release uses the existing alarmsData feed. It adds no process, alarm engine, SQL service, driver or data processor requirement. Keep the existing live alarm configuration and any site-specific static assets.
 
-1. Back up the current server, static UI and role configuration. If an earlier trial has issue data, drain issue writes and back up all five issue collections together as described in `src/server_realtime_auth/README.md`. Keep user IDs stable.
+1. Back up the current server, static UI and role configuration. If an earlier trial has issue data, drain issue writes and back up all six issue collections, including the sequence counter when present, together as described in `src/server_realtime_auth/README.md`. Keep user IDs stable.
 2. Confirm transaction support on the MongoDB replica set, majority writes and permissions to create collections and indexes. The application creates missing indexes idempotently on the first issue write. Compare the resulting indexes to `docs/schema.md`. Do not rerun the full database seed on an existing site.
 3. Stage the replacement `src/server_realtime_auth` with its lockfile and run `npm ci --omit=dev` there. Stage `src/AdminUI/dist` in full, preserving site overrides. Retain the previous pair for rollback. Restart all authenticated server instances with the issue switches off. Verify live list, audio, filters and acknowledgement in a test environment.
 4. Assign explicit report, triage, investigation, review and audit rights to the appropriate station-scoped roles. Verify assignments using separate operator, investigator and reviewer accounts. Existing roles receive no automatic grants. Fresh seed grants are a separate installation path.

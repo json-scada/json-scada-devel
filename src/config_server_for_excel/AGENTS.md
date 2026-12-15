@@ -21,6 +21,7 @@ HTTP server that feeds the `json-scada-config.xlsm` workbook with JSON-SCADA con
 
 - Read endpoints export CSV/JSON for `protocolDriverInstances`, `protocolConnections` and `realtimeData`
 - `POST /excel/realtimeDataUpdate` receives a JSON array as text; empty `tag` deletes, otherwise upsert by `_id`
+- In the opt-in `alarm_test` laboratory only, preflight the entire sheet against `managedAlarmOwners` before dispatch. Refuse the batch with HTTP 409 if it includes a reserved key, including a blank-tag deletion.
 - Numeric inputs are converted to BSON `Double`; JSON-encoded fields accept text
 - No authentication: keep the loopback bind or protect the port with a reverse proxy
 - `index.js` contains the endpoint list and field projections; `app-defs.js` holds port/bind defaults
@@ -28,4 +29,5 @@ HTTP server that feeds the `json-scada-config.xlsm` workbook with JSON-SCADA con
 ## Verification
 
 - `npm install` — dependencies install cleanly
+- Run `node --test --test-name-pattern='managed configuration' alarm-regression.js` in `src/server_realtime_auth` to check protected Excel batches on a disposable replica set.
 - Start the server and request `/excel/realtimeData.json`; post a small edit array and confirm the point changes

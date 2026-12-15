@@ -71,7 +71,7 @@ async function loadPrincipal(db, opts, id) {
   }
 }
 
-// All database writes below target only the five alarm issue collections.
+// All database writes below target only the alarm issue collections.
 // Only the register service supplies a server-computed finding. Request
 // bodies cannot assert assessment provenance.
 async function execute(db, token, op, input, session, finding) {
@@ -243,9 +243,23 @@ async function execute(db, token, op, input, session, finding) {
       check(issue.version === input.version, 'CONFLICT')
       check(!['linked', 'closed'].includes(issue.status), 'ACTION_NOT_ALLOWED')
     } else {
+      // Allocate only for a new case. A failed report rolls the increment
+      // back with its receipt, and competing writers retry the transaction.
+      const counter = await db
+        .collection('alarmIssueCounters')
+        .findOneAndUpdate(
+          { _id: 'AM' },
+          { $inc: { last: 1 } },
+          { ...opts, returnDocument: 'after' }
+        )
+      check(
+        Number.isSafeInteger(counter?.last) && counter.last > 0,
+        'UNAVAILABLE'
+      )
       issue = {
         _id: issueId,
-        ref: 'AM-' + issueId.toHexString().toUpperCase(),
+        number: counter.last,
+        ref: 'AM-' + counter.last,
         group1,
         createdAt: now,
         version: 0,
@@ -499,7 +513,11 @@ async function execute(db, token, op, input, session, finding) {
     const direction = input.ascending === true ? 1 : -1
     const items = await issues
       .find(filter, opts)
-      .sort({ [sort]: direction, _id: direction })
+      .sort(
+        sort === 'ref' ?
+          { number: direction, ref: direction, _id: direction }
+        : { [sort]: direction, _id: direction }
+      )
       .skip(skip)
       .limit(limit)
       .toArray()
@@ -618,6 +636,11 @@ async function execute(db, token, op, input, session, finding) {
 
 // Same indexes as both mongosh seeds. Do not accept writes before these exist.
 async function migrate(db) {
+  // Create the singleton outside the report transaction, including on
+  // upgrades from ObjectId references. Never reset an existing sequence.
+  await db
+    .collection('alarmIssueCounters')
+    .updateOne({ _id: 'AM' }, { $setOnInsert: { last: 0 } }, { upsert: true })
   await db
     .collection('alarmIssues')
     .createIndexes([

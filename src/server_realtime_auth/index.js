@@ -264,6 +264,7 @@ const FilteredReadFields = Object.fromEntries(
   )
 )
 // fields of a point read before a property write (the rest is not needed)
+const managedConfig = require('./app/services/managed-configuration')
 const PropertyWriteFields = Object.fromEntries(
   ['_id', 'tag', 'type', 'group1', 'value', 'description', 'unit', 'priority',
     'annotation', 'notes', 'alarmDisabled', ...LimitFields, 'hysteresis',
@@ -424,7 +425,7 @@ function maskConnectionString(cs) {
   require('./app/routes/auth.routes')(app, OPCAPI_AP)
   const managed = require('./app/services/managed-alarms')
   if (managed.enabled) {
-    for (const op of ['list', 'overview', 'prepare', 'ack']) {
+    for (const op of ['list', 'overview', 'prepare', 'ack', 'silence', 'control', 'configuration', 'activate']) {
       app.post(
         OPCAPI_AP + 'auth/managedAlarms/' + op,
         authJwt.verifyToken,
@@ -1690,6 +1691,13 @@ function maskConnectionString(cs) {
                         },
                       }
 
+                      if (managedConfig.enabled) {
+                        if (await managedConfig.locked(db, prevData._id, set.$set)) {
+                          OpcResp.Body.Results.push(opc.StatusCode.BadUserAccessDenied)
+                          continue
+                        }
+                        findPoint._id = prevData._id
+                      }
                       let result = await db
                         .collection(COLL_REALTIME)
                         .updateOne(findPoint, set)

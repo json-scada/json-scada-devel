@@ -41,6 +41,12 @@ const SystemSettings = require('../services/system-settings')
 const User = db.user
 const Role = db.role
 const Tag = db.tag
+const managedConfig = require('../services/managed-configuration')
+async function rejectManagedEdit(res, id) {
+  if (!(await managedConfig.locked(db.mongoose.connection.db, id))) return false
+  res.status(409).send({ code: 'MANAGED_CONFIGURATION', error: 'Managed alarm configuration is protected' })
+  return true
+}
 const ProtocolDriverInstance = db.protocolDriverInstance
 const ProtocolConnection = db.protocolConnection
 const UserAction = db.userAction
@@ -294,6 +300,7 @@ exports.createTag = async (req, res) => {
     }
     if (req.body?._id && req.body?._id != 0) {
       req.body._id = Math.trunc(parseFloat(req.body._id))
+      if (managedConfig.enabled && await rejectManagedEdit(res, req.body._id)) return
       const existingTag = await Tag.findOne({ _id: req.body._id })
       if (existingTag) {
         res.status(200).send({ error: 'Tag already exists' })
@@ -322,6 +329,7 @@ exports.createTag = async (req, res) => {
       biggestTagId = Math.trunc(parseFloat(resBiggest[0]._id))
     if (biggestTagId < 0) biggestTagId = 0
     req.body._id = Math.trunc(parseFloat(biggestTagId + 1))
+    if (managedConfig.enabled && await rejectManagedEdit(res, req.body._id)) return
     if (!req.body.tag || req.body.tag.trim() == '')
       req.body.tag = 'new_tag_' + req.body._id
     req.body.tag = req.body.tag.trim()
@@ -379,6 +387,7 @@ exports.updateTag = async (req, res) => {
     if ('_id' in req.body && scalarId(req.body._id) !== null) {
       let _id = req.body._id
       delete req.body._id
+      if (managedConfig.enabled && await rejectManagedEdit(res, _id)) return
       const csTag = await findCommStatusTag(_id)
       if (
         csTag
@@ -428,6 +437,7 @@ exports.deleteTag = async (req, res) => {
       res.status(200).send({ error: 'No valid _id in delete request.' })
       return
     }
+    if (managedConfig.enabled && await rejectManagedEdit(res, id)) return
     registerUserAction(req, 'deleteTag')
     if (await findCommStatusTag(id)) {
       res.status(200).send({ error: commStatusTagError })
@@ -1474,6 +1484,7 @@ exports.deleteProtocolConnection = async (req, res) => {
     const id = scalarId(req.body?._id)
     if (id === null)
       return res.status(200).send({ error: 'Invalid connection id!' })
+    if (managedConfig.enabled && await rejectManagedEdit(res)) return
     registerUserAction(req, 'deleteProtocolConnection')
 
     // the connection first: its tags are those of the number stored in it
@@ -2764,6 +2775,7 @@ exports.importProject = async (req, res) => {
   let started = false
   let release = () => {}
   try {
+    if (managedConfig.enabled && await rejectManagedEdit(res)) return
     if (!req.files || !req.files.projectFileData)
       throw new Error('No project file uploaded!')
 
@@ -2977,6 +2989,7 @@ exports.pruneConfiguration = async (req, res) => {
   try {
     const b = req.body || {}
     const execute = b.confirm === true
+    if (execute && managedConfig.enabled && await rejectManagedEdit(res)) return
     const want = (k) => b[k] !== false
     const svgDir = path.resolve(__dirname, '..', '..', '..', '..', 'svg')
     const out = { error: false, dryRun: !execute, warnings: [] }

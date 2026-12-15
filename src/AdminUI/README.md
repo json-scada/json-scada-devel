@@ -27,6 +27,10 @@ The [authenticated server guide](../server_realtime_auth/README.md#asynchronous-
 
 When the server reports the `managedAlarmTest` capability, realtime Alarms Viewer shows **Managed alarms · Test**. It opens a manual snapshot of station-scoped counts by position and priority, with each occurrence's response guidance. Acknowledgement requires reviewing an exact selection before confirming it within 30 seconds. After a lost response, confirm again to fetch the stored receipt. The panel does not affect the legacy grid, history, audio, Tabular Viewer, point dialogs or SVG alarm boxes. See the [laboratory contract](../server_realtime_auth/README.md#managed-acknowledgement-laboratory).
 
+When test audio routes exist, the panel shows the station, position, output and tone. Tone 0 is quiet, 1 is ordinary and 2 is critical. **Play test tone** plays a browser route once. **Silence** applies to the displayed desk generation only. Refresh to see later demands. Speaker routes are handled separately by the laboratory adapter. Keep normal playback available independently.
+
+Expand a test alarm under impairments to review its definition, reasons, time remaining, work record and shift handover. An operator can shelve an eligible alarm or end its shelf. A maintainer can start work and record a functional test. A different authorized operator must restore service. Shift turnover uses separate handover and acceptance actions. Mode suppression is read-only. The countdown runs locally. Refresh for current state after expiry or a conflict. Existing alarm rows remain available.
+
 ## Engineering register
 
 The [register service](../server_realtime_auth/README.md#alarm-definition-register) is opt-in. Open **Engineering → Alarm register**, enter an exact station and preview changes. Each condition shows the legacy setting, differences and diagnostics. Import individual candidates with a reason. A missing or ambiguous source binding requires investigation before use.

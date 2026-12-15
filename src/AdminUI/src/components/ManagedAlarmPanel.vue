@@ -25,6 +25,23 @@
         <v-alert v-if="data.limited" type="warning" density="compact" class="mb-2">
           {{ t('managed.limited') }}
         </v-alert>
+        <v-alert v-if="data.audioUnavailable || blocked" type="warning" density="compact">
+          {{ t('managed.audioUnavailable') }}
+        </v-alert>
+        <template v-if="!preview">
+          <div v-for="desk in data.audio" :key="desk.route" class="d-flex flex-wrap align-center ga-2 mb-2">
+            <v-icon :icon="desk.point.value ? 'mdi-volume-high' : 'mdi-volume-off'" />
+            <b>{{ desk.group1 }} · {{ desk.position }}</b>
+            <span>{{ t('managed.' + desk.output) }} · {{ t('managed.tone') }} {{ desk.point.beepType }}</span>
+            <v-spacer />
+            <v-btn v-if="desk.output === 'browser' && desk.point.value" size="small"
+              :disabled="busy" variant="tonal" @click="play(desk)">{{ t('managed.play') }}</v-btn>
+            <v-btn v-if="canAck && desk.point.value" size="small" variant="outlined"
+              :disabled="busy" @click="silence(desk)">{{ t('tabularViewer.silenceBeep') }}</v-btn>
+          </div>
+        </template>
+        <ManagedControls v-if="data.controls?.length && !preview" :key="data.asOf"
+          :controls="data.controls" :as-of="data.asOf" :busy="busy" @control="control" />
         <table v-if="total" class="counts">
           <thead>
             <tr>
@@ -76,6 +93,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import ManagedControls from './ManagedControls.vue'
 
 defineProps({ canAck: Boolean })
 const emit = defineEmits(['close'])
@@ -89,6 +107,39 @@ const receipt = shallowRef(null)
 const error = ref('')
 const busy = ref(false)
 const lifetime = new AbortController()
+const blocked = ref(false)
+let sound
+function stopSound() {
+  sound?.pause()
+  sound = null
+}
+async function play(desk) {
+  stopSound()
+  blocked.value = false
+  const player = new Audio(desk.point.beepType === 2 ? '/sounds/critical.wav' : '/sounds/noncritical.wav')
+  sound = player
+  try {
+    await player.play()
+  } catch {
+    if (sound === player) blocked.value = true
+  }
+}
+function control(body) {
+  return run(async () => {
+    await request('control', body)
+    resetPreview()
+    data.value = null
+    if (!lifetime.signal.aborted) data.value = await request('overview')
+  })
+}
+function silence({ route, generation }) {
+  return run(async () => {
+    await request('silence', { route, generation })
+    resetPreview()
+    data.value = null
+    if (!lifetime.signal.aborted) data.value = await request('overview')
+  })
+}
 const total = computed(() => data.value.summary.reduce(
   (sum, row) => sum + row.active + row.acknowledged + row.returned, 0))
 const reviewed = computed(() => data.value.items.filter(row => selected.value.includes(row.id)))
@@ -107,12 +158,15 @@ async function request(op, body = {}) {
     signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(10000)]),
   })
   const result = await response.json()
+  if (result.ok === false && !result.code) throw new Error('FORBIDDEN')
   if (!response.ok || result.error) throw new Error(result.code)
   return result
 }
 
 async function run(action) {
   if (busy.value) return
+  stopSound()
+  blocked.value = false
   busy.value = true
   error.value = ''
   receipt.value = null
@@ -120,7 +174,13 @@ async function run(action) {
     await action()
   } catch (e) {
     if (lifetime.signal.aborted) return
-    if (['FORBIDDEN', 'DISABLED', 'STALE', 'STALE_OWNER', 'UNAVAILABLE_TARGET',
+    if (e.message === 'INVALID_INPUT') {
+      error.value = t('issues.invalid')
+    } else if (e.message === 'AUDIO_UNAVAILABLE') {
+      data.value = null
+      resetPreview()
+      error.value = t('managed.audioUnavailable')
+    } else if (['FORBIDDEN', 'DISABLED', 'STALE', 'STALE_OWNER', 'UNAVAILABLE_TARGET',
       'EXPIRED', 'UNKNOWN_SNAPSHOT'].includes(e.message)) {
       data.value = null
       resetPreview()
@@ -157,7 +217,7 @@ function confirm() {
   })
 }
 onMounted(refresh)
-onUnmounted(() => lifetime.abort())
+onUnmounted(() => { stopSound(); lifetime.abort() })
 </script>
 
 <style scoped>

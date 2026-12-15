@@ -32,6 +32,7 @@ const { getPgPool } = require('./pg-pool') // historian pool shared with /Invoke
 const { authJwt } = require('./app/middlewares')
 const { propertyProblem } = require('./app/services/point-properties')
 const AlarmList = require('./app/services/alarm-list')
+const managedConfig = require('./app/services/managed-configuration')
 const managed = require('./app/services/managed-alarms')
 const {
   findCommandPoint,
@@ -1960,6 +1961,11 @@ const resolvers = {
 
       if (Object.keys(set).length === 0) return { ok: true, matchedCount: 0 }
 
+      if (managedConfig.enabled) {
+        if (await managedConfig.locked(mdb, prevData._id, set))
+          throw gqlError('Managed alarm configuration is protected', 'FORBIDDEN')
+        findPoint._id = prevData._id
+      }
       const result = await mdb.collection(COLL_REALTIME).updateOne(findPoint, { $set: set })
       if (!result.acknowledged) throw gqlError('Could not update point!')
 

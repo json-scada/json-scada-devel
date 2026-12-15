@@ -245,6 +245,7 @@ async function login(base, username) {
   }
   await post('/Invoke/auth/signin', { username, password })
   return {
+    post,
     managed: (op, body = {}, error) =>
       post('/Invoke/auth/managedAlarms/' + op, body, error),
     register: async (op, body, error) =>
@@ -538,6 +539,8 @@ test('issue API stays independent of the live alarm path', async (t) => {
   await migrate(db)
   await migrate(db)
   assert.deepEqual(await indexes(), expected)
+  // The counter only needs MongoDB's built-in _id index.
+  collections.push('alarmIssueCounters')
   const live = () =>
     Promise.all(
       ['realtimeData', 'alarmsData', 'commandsQueue', 'soeData'].map((name) =>
@@ -600,6 +603,8 @@ test('issue API stays independent of the live alarm path', async (t) => {
   ])
   const { issueId } = receipts[0]
   assert.deepEqual(receipts[0], receipts[1])
+  assert.equal(receipts[0].ref, 'AM-1')
+  await migrate(db)
   assert.equal(await db.collection('alarmIssueReports').countDocuments(), 1)
   assert.equal(await db.collection('alarmIssueHistory').countDocuments(), 1)
   assert.deepEqual(
@@ -618,6 +623,8 @@ test('issue API stays independent of the live alarm path', async (t) => {
   }
   await report('report', restricted, 'NOT_FOUND')
   const hidden = await other('report', restricted)
+  assert.equal(hidden.ref, 'AM-2')
+  assert.equal((await manage('list', { ref: hidden.ref })).total, 0)
   await manage('get', hidden, 'NOT_FOUND')
   assert.equal((await manage('list', {})).total, 1)
   assert.equal((await manage('list', { group1: 'S02' })).total, 0)
@@ -770,6 +777,7 @@ test('issue API stays independent of the live alarm path', async (t) => {
     ...request,
     submissionKey: 'another',
   })
+  assert.equal(duplicate.ref, 'AM-3')
   const firstPage = await manage('list', { view: 'open', limit: 1 })
   const secondPage = await manage('list', {
     view: 'open',
@@ -795,7 +803,9 @@ test('issue API stays independent of the live alarm path', async (t) => {
   await historyIs(duplicate.issueId, ['report', 'link'])
   const attached = { ...request, issueId, version: 10, submissionKey: 'attach' }
   await report('report', attached, 'FORBIDDEN')
-  assert.equal((await manage('report', attached)).issueId, issueId)
+  const attachment = await manage('report', attached)
+  assert.equal(attachment.issueId, issueId)
+  assert.equal(attachment.ref, 'AM-1')
   assert.equal((await manage('evidence', { issueId })).total, 2)
   await db
     .collection('alarmIssueEvidence')
@@ -911,6 +921,22 @@ test('issue API stays independent of the live alarm path', async (t) => {
     'NOT_FOUND'
   )
   await historyIs(issueId, actions)
+  await untouched()
+  // The failed insert and attachment must not consume a number. Cross the
+  // decimal boundary under concurrent submissions and check numeric ordering.
+  for (const first of [4, 8]) {
+    const batch = Array.from({ length: 4 }, (_, i) => 'AM-' + (first + i))
+    const results = await Promise.all(
+      batch.map((submissionKey) => report('report', { ...request, submissionKey }))
+    )
+    assert.deepEqual(results.map((row) => row.ref).sort(), batch.sort())
+  }
+  const ordered = await manage('list', { sort: 'ref', ascending: true })
+  assert.deepEqual(
+    ordered.items.map((row) => row.ref),
+    [1, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((n) => 'AM-' + n)
+  )
+  assert.equal((await manage('list', { ref: 'AM-10' })).total, 1)
   await untouched()
   // Hold every issue slot in MongoDB. Live routes must still complete
   // before the blocked reads return, and excess issue traffic must back off.
@@ -1136,6 +1162,7 @@ if (process.env.ISSUE_UI === '1')
     )
     assert(submitted.occurrenceId.equals(reference70821))
     assert(submitted.receipt.issueId.equals(issue._id))
+    assert.equal(submitted.receipt.ref, 'AM-1')
     assert.equal(submitted.receipt.ref, issue.ref)
     assert.equal(
       submitted.actor,
@@ -1547,6 +1574,7 @@ test('station register imports, reviews and stages without runtime writes', asyn
   const handoff = () =>
     author('handoff', { ...interval, digest: finding.digest })
   const [receipt, retry] = await Promise.all([handoff(), handoff()])
+  assert.equal(receipt.ref, 'AM-1')
   assert.deepEqual(receipt, retry)
   const proof = await db
     .collection('alarmIssueEvidence')
@@ -1651,6 +1679,395 @@ test('station register imports, reviews and stages without runtime writes', asyn
   await step(author, 'save', 11, { content }, 'ACTION_NOT_ALLOWED')
   assert.deepEqual(await live(), before)
 })
+
+async function labAdminClient(base) {
+  const { AdminApiClient } =
+    await import('../mcp-json-scada-db/dist/jsonscada/admin-api.js')
+  const saved = process.env
+  let api
+  try {
+    process.env = {
+      ...saved,
+      JS_MCPJSDB_ADMIN_URL: base,
+      JS_MCPJSDB_ADMIN_USERNAME: 'all',
+      JS_MCPJSDB_ADMIN_PASSWORD: password,
+    }
+    api = new AdminApiClient()
+  } finally {
+    process.env = saved
+  }
+  return api
+}
+
+test('managed configuration protects edits and releases only an approved stage', async (t) => {
+  const { db, uri } = await replica(t)
+  await seed(db)
+  const grant = (name, rights) =>
+    db.collection('roles').updateOne({ name }, { $set: rights })
+  const user = async (username) =>
+    (await db.collection('users').findOne({ username }))._id.toString()
+  await grant('north', {
+    editAlarmRegister: true,
+    reportAlarmIssues: true,
+    triageAlarmIssues: true,
+    investigateAlarmIssues: true,
+  })
+  await grant('reviewer', {
+    approveAlarmRegister: true,
+    reviewAlarmIssues: true,
+  })
+  await grant('reporter', { stageAlarmRegister: true })
+  await grant('all', { isAdmin: true, disableAlarms: true, enterNotes: true })
+  const points = db.collection('realtimeData')
+  await points.updateOne(
+    { _id: 1 },
+    { $set: { pointGeneration: 1, priority: 2, alarmState: 1 } }
+  )
+  const original = await points.findOne({ _id: 1 })
+  const owners = db.collection('managedAlarmOwners')
+  const {
+    baseline,
+    readiness,
+  } = require('./app/services/managed-configuration')
+  await owners.insertOne({
+    _id: 1,
+    group1: 'N01',
+    mode: 'managed',
+    generation: 1,
+    epoch: 7,
+    sequence: 0,
+    baseline: baseline(original),
+    deployers: [await user('reporter')],
+  })
+  const base = await start(t, uri, true, false, __dirname, true)
+  const author = await login(base, 'north'),
+    reviewer = await login(base, 'reviewer'),
+    release = await login(base, 'reporter'),
+    admin = await login(base, 'all')
+  const status = () => release.managed('configuration', { point: 1 })
+  const empty = {
+    point: 1,
+    epoch: 7,
+    drift: [],
+    quarantined: false,
+    effective: [],
+  }
+  assert.deepEqual(await status(), empty)
+  await admin.managed('configuration', { point: 1 }, 'FORBIDDEN')
+  for (const [op, body] of [
+    ['createTag', { _id: 1, tag: 'REUSE' }],
+    ['updateTag', { _id: '1', priority: 7 }],
+    ['deleteTag', { _id: 1 }],
+    ['importProject', {}],
+    ['pruneConfiguration', { confirm: true }],
+    ['deleteProtocolConnection', { _id: 1, deleteTags: true }],
+  ]) {
+    await admin.post('/Invoke/auth/' + op, body, 'MANAGED_CONFIGURATION')
+  }
+  await assert.rejects(
+    admin.graphql(
+      'mutation {updateTagProperties(tagOrId:"OIL",properties:{alarmDisabled:true}){ok}}'
+    ),
+    /Managed alarm configuration is protected/
+  )
+  const write = await admin.post('/Invoke/', {
+    ServiceId: 671,
+    Body: {
+      RequestHeader: { RequestHandle: 1, Timestamp: new Date() },
+      NodesToWrite: [
+        {
+          NodeId: { Id: 1, IdType: 0, Namespace: 2 },
+          AttributeId: 5,
+          Value: { Type: 22, _Properties: { alarmDisabled: true } },
+        },
+      ],
+    },
+  })
+  assert.deepEqual(write.Body.Results, [StatusCode.BadUserAccessDenied])
+  if (process.env.MANAGED_MCP === '1') {
+    const { registerTagTools } =
+      await import('../mcp-json-scada-db/dist/tools/tags.js')
+    const api = await labAdminClient(base)
+    let edit
+    registerTagTools(
+      {
+        registerTool(name, definition, fn) {
+          if (name === 'update_tag')
+            edit = (args) => fn(definition.inputSchema.parse(args))
+        },
+      },
+      api
+    )
+    const denied = await edit({ tag: 'OIL', fields: { priority: 7 } })
+    assert.ok(denied.isError)
+    assert.match(
+      denied.content[0].text,
+      /Managed alarm configuration is protected/
+    )
+  }
+  if (process.env.MANAGED_CLI === '1') {
+    // Generate the CLI's actual mutation and variables. Keep its HTTPS-only
+    // transport intact by using the fixture's authenticated loopback client.
+    const operation = execFileSync(
+      'python3',
+      [
+        '-B',
+        '-c',
+        `
+import json
+from argparse import Namespace
+from jscli.shortcuts import prepare
+class Capture:
+    def graphql(self, endpoint, document, variables, operation):
+        print(json.dumps(dict(query=document, variables=variables)))
+        return dict(updateTagProperties=dict(ok=True))
+op, rows, _ = prepare(Namespace(command="set-tag",shortcut_operation=None,input="sheet"),[dict(point="1",alarmDisabled=True)])
+op.execute(Capture(),"/apollo",rows[0])
+`,
+      ],
+      { cwd: path.resolve(__dirname, '../jscli'), encoding: 'utf8' }
+    )
+    await assert.rejects(
+      admin.post('/apollo', JSON.parse(operation)),
+      /Managed alarm configuration is protected/
+    )
+  }
+  await checkExcel(t, uri)
+  assert.deepEqual(await points.findOne({ _id: 1 }), original)
+  assert.equal(await points.countDocuments({ _id: 96 }), 0)
+  assert.equal(
+    (
+      await admin.graphql(
+        'mutation {updateTagProperties(tagOrId:"NEW",properties:{alarmDisabled:true}){ok}}'
+      )
+    ).updateTagProperties.ok,
+    true
+  )
+  const reason = 'Test release'
+  const { issueId, ref } = await author.issue('report', {
+    submissionKey: 'release',
+    begin: '2026-12-14T00:00:00Z',
+    end: '2026-12-15T00:00:00Z',
+    occurrenceId: reference70821.toString(),
+    category: 'repeat',
+    note: reason,
+  })
+  const station = { group1: 'N01', reason }
+  await author.register('policy', {
+    ...station,
+    action: 'submit',
+    version: 0,
+    policy: 'Policy A',
+  })
+  await reviewer.register('policy', {
+    ...station,
+    action: 'approve',
+    version: 1,
+  })
+  const item = (await author.register('preview', station)).items.find(
+    (row) => row.pointKey === 1
+  )
+  const { definitionId } = await author.register('import', { ...item, reason })
+  const args = { ...station, definitionId }
+  await author.register('save', {
+    ...args,
+    version: 1,
+    content: {
+      philosophyVersion: 2,
+      cause: 'Heat',
+      consequence: 'Trip',
+      response: 'Inspect',
+      seconds: 20,
+      priority: 1,
+      rationale: 'Risk',
+      classification: 'Process',
+      routing: 'A',
+      testDays: 30,
+      suppression: false,
+      issueRef: ref,
+      impact: 'Workload',
+      test: 'Test',
+      restoration: 'Restore',
+    },
+  })
+  await author.register('submit', { ...args, version: 2 })
+  await reviewer.register('approve', { ...args, version: 3 })
+  const request = {
+    point: 1,
+    epoch: 7,
+    definitionId,
+    version: 4,
+    previous: null,
+    reason,
+  }
+  const activate = (extra = {}, err) =>
+    release.managed('activate', { ...request, ...extra }, err)
+  await activate({}, 'NOT_STAGED')
+  await release.register('stage', { ...args, version: 4 })
+  await activate({}, 'NOT_READY')
+  const revisions = db.collection('alarmDefinitionRevisions')
+  const binding = { definitionId: new ObjectId(definitionId), version: 4 }
+  const approved = await revisions.findOne(binding)
+  const digest = readiness(await owners.findOne({ _id: 1 }), approved)
+  await owners.updateOne(
+    { _id: 1 },
+    { $set: { ready: { [definitionId]: digest } } }
+  )
+  // Even a coordinated rewrite of the approval and stage cannot reuse readiness.
+  const heads = db.collection('alarmDefinitions')
+  const both = { definitionId: binding.definitionId, version: { $in: [4, 5] } }
+  for (const response of ['Unexpected edit', approved.content.response]) {
+    await heads.updateOne(
+      { _id: binding.definitionId },
+      { $set: { 'content.response': response } }
+    )
+    await revisions.updateMany(both, { $set: { 'content.response': response } })
+    if (response !== approved.content.response) await activate({}, 'NOT_READY')
+  }
+  await grant('reviewer', { stageAlarmRegister: true })
+  await owners.updateOne(
+    { _id: 1 },
+    { $push: { deployers: await user('reviewer') } }
+  )
+  await reviewer.managed('activate', request, 'NOT_APPROVED')
+  await grant('reporter', { stageAlarmRegister: false })
+  await activate({}, 'FORBIDDEN')
+  await grant('reporter', { stageAlarmRegister: true })
+  await admin.managed('activate', request, 'FORBIDDEN')
+  await activate({ priority: 0 }, 'INVALID_INPUT')
+  await activate({ epoch: 8 }, 'STALE_OWNER')
+  await activate({ previous: 1 }, 'STALE')
+  let version = 1
+  const transition = (actor, action, fields) =>
+    actor.issue('transition', {
+      issueId,
+      version: version++,
+      reason,
+      action,
+      ...fields,
+    })
+  await author.issue('assign', {
+    issueId,
+    version: version++,
+    reason,
+    owner: await user('north'),
+    reviewer: await user('reviewer'),
+    urgency: 'routine',
+    dueAt: '2027-01-01T00:00:00Z',
+  })
+  await transition(author, 'start', { baseline: 'Inspection' })
+  await transition(author, 'submit', {
+    route: 'change',
+    finding: 'Fault',
+    criteria: 'Check',
+  })
+  await transition(reviewer, 'approve', { workRef: 'WO1' })
+  await transition(author, 'complete', {
+    result: 'Done',
+    test: 'Bench',
+    begin: '2025-01-01T00:00:00Z',
+    end: '2025-01-08T00:00:00Z',
+    reviewAt: '2025-01-09T00:00:00Z',
+  })
+  await transition(reviewer, 'close', {
+    disposition: 'administrative',
+    resolution: 'Retired',
+  })
+  assert.equal((await author.issue('get', { issueId })).status, 'closed')
+  assert.deepEqual(await status(), empty)
+  const actions = db.collection('managedAlarmActions')
+  assert.equal(await actions.countDocuments({ action: 'activate' }), 0)
+  await points.updateOne({ _id: 1 }, { $set: { priority: 7 } })
+  await activate({}, 'CONFIG_DRIFT')
+  assert.deepEqual((await status()).drift, ['priority'])
+  assert.equal((await status()).quarantined, true)
+  assert.equal(await actions.countDocuments({ action: 'drift' }), 1)
+  await points.replaceOne({ _id: 1 }, original)
+  await activate({}, 'CONFIG_DRIFT')
+  assert.deepEqual(await status(), empty)
+  const policies = db.collection('alarmPhilosophies')
+  const superseded = await policies.insertOne({
+    group1: 'N01', state: 'approved', version: 3, policy: 'Replacement',
+  })
+  await activate({}, 'STALE')
+  await policies.deleteOne({ _id: superseded.insertedId })
+  const [result, retry] = await Promise.all([activate(), activate()])
+  assert.deepEqual(result, retry)
+  assert.equal(await actions.countDocuments({ action: 'activate' }), 1)
+  assert.equal(result.version, 4)
+  assert.equal((await author.register('get', args)).head.effectiveVersion, null)
+  await revisions.updateOne(binding, {
+    $set: { 'content.response': 'Changed after approval' },
+  })
+  assert.deepEqual((await status()).drift, ['revision'])
+  await revisions.replaceOne(binding, approved)
+  assert.equal((await status()).quarantined, false)
+  const notes = await admin.graphql(
+    'mutation {updateTagProperties(tagOrId:"OIL",properties:{notes:"Inspection"}){ok matchedCount}}'
+  )
+  assert.equal(notes.updateTagProperties.matchedCount, 1)
+  await points.updateOne({ _id: 1 }, { $set: { value: 0, alarmed: false } })
+  assert.deepEqual((await status()).drift, [])
+  await points.deleteOne({ _id: 1 })
+  assert.deepEqual((await status()).drift, ['missing'])
+  await points.insertOne({ ...original, pointGeneration: 2, tag: 'NEW_AUTO' })
+  const changed = await status()
+  assert.deepEqual(changed.drift, ['tag', 'pointGeneration'])
+  assert.deepEqual(changed.effective, [
+    { definitionId, version: 4, sequence: result.sequence },
+  ])
+  await activate({}, 'CONFIG_DRIFT')
+  await grant('reporter', { group1List: ['S02'] })
+  await release.managed('configuration', { point: 1 }, 'STALE_OWNER')
+})
+
+async function checkExcel(t, uri) {
+  const cwd = path.resolve(__dirname, '../config_server_for_excel')
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'alarm-excel-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const config = path.join(dir, 'test.json')
+  writeFileSync(
+    config,
+    JSON.stringify({
+      mongoConnectionString: uri,
+      mongoDatabaseName: 'alarm_test',
+    })
+  )
+  const socket = createServer().listen(0, host)
+  await once(socket, 'listening')
+  const port = socket.address().port
+  await new Promise((resolve) => socket.close(resolve))
+  const server = spawn(process.execPath, ['index.js'], {
+    cwd,
+    env: {
+      PATH: process.env.PATH,
+      JS_CONFIG_FILE: config,
+      NODE_ENV: 'test',
+      JS_ALARM_MANAGED_TEST: 'true',
+      JS_CSEXCEL_IP_BIND: host,
+      JS_CSEXCEL_HTTP_PORT: String(port),
+    },
+    stdio: ['ignore', 'ignore', 'inherit'],
+  })
+  t.after(() => server.kill())
+  const url = 'http://' + host + ':' + port + '/excel/realtimeData'
+  for (let i = 0; i < 100; i++) {
+    if ((await fetch(url + '.json').catch(() => null))?.ok) break
+    assert.equal(server.exitCode, null)
+    await delay(100)
+  }
+  for (const tag of ['RENAME', '']) {
+    const response = await fetch(url + 'Update', {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify([
+        { _id: 96, tag: 'UNRELATED' },
+        { _id: '1', tag },
+      ]),
+    })
+    assert.equal(response.status, 409)
+  }
+}
 
 // A copy of Phase G's private occurrence shape with a separate ownership
 // manifest. Nothing here designates a live point for transfer.
@@ -1854,25 +2271,12 @@ test('managed acknowledgement laboratory', async (t) => {
   if (process.env.MANAGED_MCP === '1') {
     const { registerManagedAlarmTools } =
       await import('../mcp-json-scada-db/dist/tools/operator.js')
-    const { AdminApiClient } =
-      await import('../mcp-json-scada-db/dist/jsonscada/admin-api.js')
     const { isConfidentialCollection } =
       await import('../mcp-json-scada-db/dist/tools/util.js')
-    for (const coll of [rows, owners, snapshots, audit])
+    for (const coll of [rows, owners, snapshots, audit, db.collection('managedAlarmAudio'), db.collection('managedAlarmControls')])
       assert.ok(isConfidentialCollection(coll.collectionName))
-    const saved = process.env
-    let api, invoke
-    try {
-      process.env = {
-        ...saved,
-        JS_MCPJSDB_ADMIN_URL: base,
-        JS_MCPJSDB_ADMIN_USERNAME: 'all',
-        JS_MCPJSDB_ADMIN_PASSWORD: password,
-      }
-      api = new AdminApiClient()
-    } finally {
-      process.env = saved
-    }
+    const api = await labAdminClient(base)
+    let invoke
     registerManagedAlarmTools(
       {
         registerTool(name, definition, fn) {
@@ -1908,6 +2312,70 @@ if (process.env.ALARM_MANAGED_BENCH === '1')
     const actor = await login(base, 'all')
     const rows = db.collection('managedAlarmOccurrences')
     const owners = db.collection('managedAlarmOwners')
+    const configLoad = process.env.ALARM_CONFIG_BENCH === '1'
+    const controlLoad = configLoad || process.env.ALARM_CONTROL_BENCH === '1'
+    if (configLoad) {
+      const { baseline } = require('./app/services/managed-configuration')
+      const source = {
+        _id: 41,
+        tag: 'LAB-CONTROL',
+        type: 'digital',
+        group1: 'N01',
+        pointGeneration: 1,
+        priority: 1,
+      }
+      await db
+        .collection('roles')
+        .updateOne({ name: 'all' }, { $set: { editAlarmRegister: true } })
+      await db.collection('realtimeData').insertOne(source)
+      await owners.insertOne({
+        _id: 41,
+        group1: 'N01',
+        epoch: 7,
+        generation: 1,
+        mode: 'managed',
+        sequence: 0,
+        baseline: baseline(source),
+      })
+    }
+    const audioLoad = controlLoad || process.env.ALARM_AUDIO_BENCH === '1'
+    if (controlLoad) {
+      // Exercise control traffic on an independent private definition.
+      if (!configLoad)
+        await db.collection('managedAlarmOwners').insertOne({
+          _id: 41,
+          group1: 'N01',
+          epoch: 7,
+          generation: 1,
+          mode: 'managed',
+          sequence: 0,
+        })
+      const id = await controlFixture(db)
+      await db
+        .collection('managedAlarmControls')
+        .updateOne({ _id: id }, { $set: { 'policy.budgetMinutes': 100 } })
+    }
+    if (audioLoad) {
+      await db.collection('managedAlarmAudio').insertOne({
+        _id: 'lab',
+        group1: 'LAB',
+        position: 'LAB-1',
+        output: 'browser',
+        revision: 1,
+      })
+      await db.collection('realtimeData').replaceOne(
+        { _id: -1 },
+        {
+          _id: -1,
+          tag: 'BEEP',
+          value: 1,
+          beepType: 1,
+          beepGroup1List: ['LAB'],
+          audioGenerations: [{ group1: 'LAB', generation: 1, beepType: 1 }],
+        },
+        { upsert: true }
+      )
+    }
     const { run } = require('../benchmark/alarm-shadow')
     let watermark
     await run(async (store, lang, pair, durationMs) => {
@@ -1930,7 +2398,10 @@ if (process.env.ALARM_MANAGED_BENCH === '1')
         )
       }
       const since = performance.now()
-      let count = 0
+      let count = 0,
+        changes = 0,
+        inspections = 0,
+        silences = 0
       do {
         const completed = await store
           .collection('occurrences')
@@ -1959,7 +2430,43 @@ if (process.env.ALARM_MANAGED_BENCH === '1')
             }))
           )
           watermark = completed[0].raised.sequence
-          const { items } = await actor.managed('list')
+          const { items, audio, controls } = await actor.managed(
+            audioLoad ? 'overview' : 'list'
+          )
+          if (configLoad) {
+            const inspection = await actor.managed('configuration', {
+              point: 41,
+            })
+            assert.equal(inspection.quarantined, false)
+            inspections++
+          }
+          if (controlLoad) {
+            const [{ id, epoch, version }] = controls
+            const target = { id, epoch, version, reason: 'Lab check' }
+            const held = await actor.managed('control', {
+              ...target,
+              action: 'shelve',
+              minutes: 1,
+            })
+            assert.ok(held.shelf)
+            const released = await actor.managed('control', {
+              ...target,
+              version: held.version,
+              action: 'unshelve',
+            })
+            assert.equal(released.shelf, null)
+            changes += 2
+          }
+          if (audioLoad) {
+            const [{ route, generation, point }] = audio
+            assert.equal(point.value, 1)
+            const receipt = await actor.managed('silence', {
+              route,
+              generation,
+            })
+            assert.equal(receipt.generation, generation)
+            silences++
+          }
           const targets = items
             .filter((r) => !r.acknowledged)
             .map(({ id, version, epoch }) => ({ id, version, epoch }))
@@ -1973,9 +2480,397 @@ if (process.env.ALARM_MANAGED_BENCH === '1')
         await delay(1000)
       } while (performance.now() - since < durationMs - 250)
       assert.ok(count > 0, lang + ' did not exercise the managed action path')
-      return count
+      if (audioLoad) assert.ok(silences > 0)
+      if (controlLoad) assert.ok(changes > 0)
+      if (configLoad) assert.ok(inspections > 0)
+      return {
+        managedAcks: count,
+        ...(configLoad ? { inspections } : {}),
+        ...(audioLoad ? { silences } : {}),
+        ...(controlLoad ? { controlActions: changes } : {}),
+      }
     })
   })
+
+async function audioFixture(db) {
+  await db.collection('managedAlarmAudio').insertMany([
+    {
+      _id: 'north',
+      group1: 'N01',
+      position: 'N01-desk',
+      output: 'browser',
+      revision: 1,
+    },
+    {
+      _id: 'backup',
+      group1: 'N01',
+      position: 'Backup',
+      output: 'speaker',
+      revision: 1,
+    },
+    {
+      _id: 'south',
+      group1: 'S02',
+      position: 'S02-desk',
+      output: 'browser',
+      revision: 1,
+    },
+  ])
+  await db.collection('realtimeData').replaceOne(
+    { _id: -1 },
+    {
+      _id: -1,
+      tag: 'BEEP',
+      value: 1,
+      beepType: 2,
+      beepGroup1List: ['N01', 'S02'],
+      audioGenerations: [
+        { group1: 'N01', generation: 1, beepType: 1 },
+        { group1: 'S02', generation: 1, beepType: 2 },
+      ],
+    },
+    { upsert: true }
+  )
+  await db
+    .collection('managedAlarmOccurrences')
+    .updateOne(
+      { _id: managedRow(2)._id },
+      { $set: { 'raised.rule.priority': 0 } }
+    )
+}
+
+test('position audio fences legacy and managed generations', async (t) => {
+  const { db, uri } = await replica(t)
+  await seed(db)
+  await managedSeed(db)
+  await audioFixture(db)
+  const base = await start(t, uri, false, false, __dirname, true)
+  const { managed } = await login(base, 'north')
+  const observer = await login(base, 'reporter')
+  const all = await login(base, 'all')
+  const state = async () =>
+    Object.fromEntries(
+      (await managed('overview')).audio.map((d) => [d.route, d])
+    )
+  const select = ({ route, generation }) => ({ route, generation })
+  const beep = db.collection('realtimeData')
+  const rows = db.collection('managedAlarmOccurrences')
+  const snapshot = async () =>
+    Promise.all(
+      [
+        beep,
+        rows,
+        db.collection('alarmsData'),
+        db.collection('managedAlarmOwners'),
+      ].map((c) => c.find().sort({ _id: 1 }).toArray())
+    )
+  const before = await snapshot()
+  const { north, backup } = await state()
+  assert.deepEqual(Object.keys(await state()).sort(), ['backup', 'north'])
+  assert.equal(north.point.beepType, 2)
+  assert.equal(backup.point.beepType, 1)
+  const south = (await all.managed('overview')).audio.find(
+    (d) => d.route === 'south'
+  )
+  await managed('silence', select(south), 'STALE')
+  await observer.managed('silence', select(north), 'FORBIDDEN')
+  const { positionSpeaker } = require('../alarm_beep/position-speaker')
+  const calls = []
+  const speaker = positionSpeaker('backup', 'null', async (...args) =>
+    calls.push(args)
+  )
+  assert.equal(await speaker(north), false)
+  assert.equal(await positionSpeaker('north')(north), false)
+  assert.equal(await speaker(backup), true)
+  assert.match(calls[0][1].at(-1), /noncritical.wav$/)
+  if (
+    process.platform === 'linux' &&
+    require('node:fs').existsSync('/usr/bin/aplay')
+  )
+    assert.equal(await positionSpeaker('backup')(backup), true)
+  const replies = await Promise.all(
+    [1, 2].map(() => managed('silence', select(north)))
+  )
+  assert.deepEqual(replies[0], replies[1])
+  assert.equal(
+    await db
+      .collection('managedAlarmActions')
+      .countDocuments({ action: 'silence' }),
+    1
+  )
+  assert.deepEqual(await snapshot(), before)
+  assert.equal((await state()).north.point.value, 0)
+  assert.deepEqual((await state()).backup, backup)
+  assert.deepEqual(
+    (await all.managed('overview')).audio.find((d) => d.route === 'south'),
+    south
+  )
+  // Removing one muted member must not replay the rest.
+  await rows.updateOne(
+    { _id: managedRow(2)._id },
+    { $set: { acknowledged: true } }
+  )
+  assert.equal((await state()).north.point.value, 0)
+  await rows.insertOne(managedRow(5))
+  const arrival = (await state()).north
+  assert.equal(arrival.point.beepType, 1)
+  await managed('silence', select(north))
+  assert.deepEqual((await state()).north, arrival)
+  await rows.updateOne(
+    { _id: managedRow(5)._id },
+    { $set: { audioGeneration: 2, 'raised.rule.priority': 0 } }
+  )
+  await managed('silence', select(arrival), 'STALE')
+  assert.equal((await state()).north.point.beepType, 2)
+  await managed('silence', select((await state()).north))
+  await managed('silence', select(backup))
+  assert.equal(await speaker((await state()).backup), false)
+  await beep.updateOne(
+    { _id: -1 },
+    { $inc: { 'audioGenerations.0.generation': 1 } }
+  )
+  assert.equal((await state()).north.point.beepType, 1)
+  assert.equal((await state()).backup.point.beepType, 1)
+  const pending = select((await state()).north)
+  await db
+    .collection('roles')
+    .updateOne({ name: 'north' }, { $set: { group1List: ['S02'] } })
+  await managed('silence', pending, 'STALE')
+  await managed('silence', select(north), 'STALE')
+  await db
+    .collection('roles')
+    .updateOne({ name: 'north' }, { $set: { group1List: ['N01'] } })
+  await beep.updateOne({ _id: -1 }, { $unset: { audioGenerations: '' } })
+  assert.equal((await managed('overview')).audioUnavailable, true)
+  await managed('silence', pending, 'AUDIO_UNAVAILABLE')
+})
+
+async function controlFixture(db) {
+  const row = managedRow(1)
+  const user = async (username) =>
+    String((await db.collection('users').findOne({ username }))._id)
+  const control = {
+    _id: row.raised.rule.id,
+    group1: row.group1,
+    tag: row.tag,
+    position: row.position,
+    point: 41,
+    generation: 1,
+    revision: 3,
+    version: 1,
+    epoch: 7,
+    mode: 'off',
+    policy: {
+      approved: true,
+      revision: 3,
+      shelvable: true,
+      maxMinutes: 15,
+      budgetMinutes: 20,
+      maintainable: true,
+      reviewMinutes: 60,
+      sampleAgeMs: 60000,
+      operators: [await user('north'), await user('all')],
+      maintainers: [await user('reviewer')],
+    },
+  }
+  await db.collection('managedAlarmControls').insertOne(control)
+  return control._id
+}
+
+test('managed impairment overlap, release, handover and restart', async (t) => {
+  const { db, uri } = await replica(t)
+  await seed(db)
+  await managedSeed(db)
+  await audioFixture(db)
+  const id = await controlFixture(db)
+  const store = db.collection('managedAlarmControls')
+  const rows = db.collection('managedAlarmOccurrences')
+  const audit = db.collection('managedAlarmActions')
+  const live = async () =>
+    Promise.all(
+      ['realtimeData', 'alarmsData', 'soeData', 'commandsQueue'].map((name) =>
+        db.collection(name).find().sort({ _id: 1 }).toArray()
+      )
+    )
+  const before = await live()
+  const base = await start(t, uri, false, false, __dirname, true)
+  const north = (await login(base, 'north')).managed
+  const incoming = (await login(base, 'all')).managed
+  const tech = (await login(base, 'reviewer')).managed
+  const reader = (await login(base, 'reporter')).managed
+  const get = async () => (await north('overview')).controls[0]
+  const patch = async (fields) => store.updateOne({ _id: id }, { $set: fields })
+  const action = async (who, action, fields = {}, error) => {
+    const { version, epoch } = await get()
+    return who('control', { id, version, epoch, action, ...fields }, error)
+  }
+  const shelf = { minutes: 15, reason: 'sensor check' }
+  await action(reader, 'shelve', shelf, 'FORBIDDEN')
+  await action(north, 'shelve', { ...shelf, minutes: 16 }, 'INVALID_INPUT')
+  await action(north, 'shelve', { ...shelf, reason: '' }, 'INVALID_INPUT')
+  await action(north, 'shelve', { ...shelf, mode: 'off' }, 'INVALID_INPUT')
+  await action(north, 'shelve', { ...shelf, epoch: 8 }, 'STALE')
+  await patch({ 'policy.shelvable': false })
+  await action(north, 'shelve', shelf, 'FORBIDDEN')
+  await patch({ 'policy.shelvable': true })
+  const racing = { id, version: 1, epoch: 7, action: 'shelve', ...shelf }
+  const results = await Promise.allSettled([
+    north('control', racing),
+    incoming('control', racing),
+  ])
+  assert.equal(results.filter((x) => x.status === 'fulfilled').length, 1)
+  await north('control', racing, 'STALE')
+  const pending = managedRow(6)
+  const sample = {
+    at: new Date(),
+    occurrence: pending._id,
+    quality: 'good',
+    active: true,
+  }
+  await patch({ pending, sample })
+  const first = await north('overview')
+  assert.equal(first.controls[0].pending, true)
+  assert.ok(
+    first.items.some((r) => r.id === managedRow(1)._id && !r.acknowledged)
+  )
+  assert.ok(!first.items.some((r) => r.id === pending._id))
+  await north('prepare', { targets: [target(pending)] }, 'UNAVAILABLE_TARGET')
+  // A different definition on this point remains eligible.
+  const high = managedRow(8)
+  high.raised.rule.id = new ObjectId().toString()
+  high._id = high.raised.occurrence = high.raised.rule.id + '/1/8'
+  await rows.insertOne(high)
+  assert.ok((await north('overview')).items.some((r) => r.id === high._id))
+  const service = {
+    minutes: 30,
+    workRef: 'WO-4',
+    reason: 'inspection',
+    risk: 'reviewed',
+    coordination: 'Desk A agreed',
+    alternative: 'independent indication',
+  }
+  await action(north, 'service', service, 'FORBIDDEN')
+  await action(
+    tech,
+    'service',
+    { ...service, alternative: '' },
+    'INVALID_INPUT'
+  )
+  await action(tech, 'service', service)
+  await action(north, 'handover', { reason: 'Shift 2' })
+  await action(north, 'accept', {}, 'FORBIDDEN')
+  assert.equal((await action(incoming, 'accept')).shift.accepted.name, 'all')
+  await action(north, 'unshelve', { reason: 'manual' })
+  assert.equal((await get()).service.workRef, 'WO-4')
+  await action(north, 'shelve', { ...shelf, minutes: 6 }, 'INVALID_INPUT')
+  await action(north, 'shelve', { ...shelf, minutes: 5 })
+  await patch({ 'shelf.until': new Date(0), 'service.until': new Date(0) })
+  const restart = await start(t, uri, false, false, __dirname, true)
+  const restored = (await (await login(restart, 'north')).managed('overview'))
+    .controls[0]
+  assert.equal(restored.shelf, null)
+  assert.equal(restored.remaining, 0)
+  assert.equal(restored.overdue, true)
+  assert.equal(restored.pending, true)
+  await action(north, 'restore', { reason: 'early' }, 'FORBIDDEN')
+  await action(tech, 'test', { passed: false, evidence: 'failed stroke' })
+  await action(north, 'restore', { reason: 'failed' }, 'FORBIDDEN')
+  await action(tech, 'test', { passed: true, evidence: 'verified indication' })
+  const rule = {
+    approved: true,
+    version: 2,
+    source: 'UNIT',
+    equals: 'STOP',
+    maxAgeMs: 60000,
+    stableMs: 500,
+  }
+  const signal = {
+    source: 'UNIT',
+    quality: 'good',
+    at: new Date(),
+    stableSince: new Date(Date.now() - 2000),
+    value: 'STOP',
+    oscillating: false,
+    conflict: false,
+  }
+  await patch({ 'policy.mode': rule, signal })
+  assert.equal((await get()).mode, 'suppressed')
+  await action(north, 'restore', { reason: 'return to service' })
+  assert.equal(await rows.findOne({ _id: pending._id }), null)
+  await patch({ 'sample.quality': 'bad', 'signal.conflict': true })
+  assert.equal((await get()).uncertain, true)
+  assert.equal((await get()).mode, 'uncertain')
+  assert.equal(await rows.findOne({ _id: pending._id }), null)
+  for (const bad of [
+    null,
+    { ...signal, at: new Date(0) },
+    { ...signal, oscillating: true },
+    { ...signal, quality: 'bad' },
+  ]) {
+    await patch({ signal: bad })
+    assert.equal((await get()).mode, 'uncertain')
+  }
+  await patch({ sample: { ...sample, at: new Date() } })
+  await Promise.all([north('overview'), incoming('overview')])
+  assert.equal(
+    await rows.countDocuments({ _id: pending._id, acknowledged: false }),
+    1
+  )
+  assert.equal(await audit.countDocuments({ 'events.action': 'presented' }), 1)
+  // Replayed input cannot reopen the acknowledged row.
+  await rows.updateOne({ _id: pending._id }, { $set: { acknowledged: true } })
+  await patch({ pending })
+  assert.equal((await get()).pending, false)
+  assert.equal((await rows.findOne({ _id: pending._id })).acknowledged, true)
+  assert.equal(await audit.countDocuments({ 'events.action': 'covered' }), 1)
+  const cleared = managedRow(10)
+  await patch({
+    pending: cleared,
+    signal,
+    sample: { ...sample, occurrence: cleared._id },
+  })
+  assert.equal((await get()).mode, 'suppressed')
+  await patch({ 'sample.active': false })
+  assert.equal((await get()).pending, false)
+  await patch({ 'signal.value': 'RUN' })
+  assert.equal((await get()).mode, 'off')
+  assert.equal(await rows.findOne({ _id: cleared._id }), null)
+  for (const event of [
+    'expired',
+    'overdue',
+    'cleared',
+    'accept',
+    'uncertain',
+    'restore',
+  ]) {
+    assert.equal(
+      await audit.countDocuments({ 'events.action': event }),
+      1,
+      event
+    )
+  }
+  await patch({ 'policy.mode.approved': false, signal })
+  assert.equal((await get()).mode, 'uncertain')
+  const current = await get()
+  const request = {
+    id,
+    version: current.version,
+    epoch: 7,
+    action: 'service',
+    ...service,
+  }
+  await db
+    .collection('managedAlarmOwners')
+    .updateOne({ _id: 41 }, { $inc: { epoch: 1 } })
+  await tech('control', request, 'STALE_OWNER')
+  assert.equal((await get()).version, current.version)
+  await db
+    .collection('roles')
+    .updateOne({ name: 'reviewer' }, { $set: { group1List: ['S02'] } })
+  await tech('control', request, 'STALE')
+  assert.equal((await tech('overview')).controls.length, 0)
+  assert.deepEqual(await live(), before)
+})
 
 if (process.env.MANAGED_UI === '1')
   test('managed viewer has an isolated manual snapshot and legacy displays stay live', async (t) => {
@@ -1983,6 +2878,8 @@ if (process.env.MANAGED_UI === '1')
     const { db, uri } = await replica(t)
     await seed(db)
     await managedSeed(db)
+    await audioFixture(db)
+    await controlFixture(db)
     await db.collection('realtimeData').updateOne({_id:1},{$set:{
       invalid:false,alarmDisabled:false,description:'Oil contact', ungroupedDescription:'Oil contact', group2:'Bay', priority:1, alarmState:1, timeTag:new Date()
     }})
@@ -2025,6 +2922,30 @@ if (process.env.MANAGED_UI === '1')
     assert.equal(await panel.locator('article').count(),3)
     assert.doesNotMatch(await panel.innerText(),/S02|TEST-42/)
     assert.match(await panel.innerText(),/Inspect the test contact/)
+    const play = panel.getByRole('button',{name:'Play test tone',exact:true})
+    assert.equal(await play.count(),1)
+    // Observe actual Chromium playback on the detached Audio element.
+    await page.evaluate(() => {
+      const NativeAudio = window.Audio
+      window.Audio = function (src) {
+        const player = new NativeAudio(src)
+        player.addEventListener('playing', () => { window.played = player.currentSrc })
+        if (window.blockAudio) player.play = () => Promise.reject(new DOMException('blocked', 'NotAllowedError'))
+        return player
+      }
+    })
+    const wav = page.waitForResponse(r=>r.url().endsWith('/sounds/critical.wav'))
+    await play.click()
+    assert.ok((await wav).ok())
+    await page.waitForFunction(() => window.played?.endsWith('/sounds/critical.wav'))
+    await page.evaluate(() => {
+      window.blockAudio = true
+    })
+    await play.click()
+    await panel.getByText(/Audio unavailable/).waitFor()
+    await page.evaluate(() => { window.blockAudio = false })
+    await play.click()
+    await panel.getByText(/Audio unavailable/).waitFor({state:'hidden'})
     const before = liveReads
     await page.keyboard.press('F8')
     await page.waitForResponse(base+'/Invoke/auth/listAlarms')
@@ -2063,6 +2984,25 @@ if (process.env.MANAGED_UI === '1')
     assert.equal(await actions.countDocuments({targets:{$elemMatch:{id:managedRow(2)._id}}}),1)
     assert.equal((await rows.findOne({_id:managedRow(2)._id})).version,managedRow(2).version+1)
     await page.unroute('**/managedAlarms/ack')
+    await panel.getByRole('button',{name:'Silence',exact:true}).first().click()
+    await panel.getByText('3 / 3').waitFor()
+    await page.waitForFunction(()=>document.querySelectorAll('.managed-panel .mdi-volume-off').length===1)
+    assert.equal(await actions.countDocuments({action:'silence'}),1)
+    const binding = panel.locator('.binding')
+    await binding.locator('summary').click()
+    await binding.getByRole('button',{name:'Shelve',exact:true}).click()
+    await binding.getByRole('spinbutton').fill('10')
+    await binding.getByRole('textbox').fill('Instrument inspection')
+    await binding.getByRole('button',{name:'Confirm'}).click()
+    await binding.locator('summary').filter({hasText:/Shelve · (10:00|9:5[0-9])/}).waitFor()
+    await binding.locator('summary').click()
+    await binding.getByText(/Instrument inspection/).waitFor()
+    await binding.getByRole('button',{name:'Unshelve',exact:true}).click()
+    await binding.getByRole('textbox').fill('Done')
+    await binding.getByRole('button',{name:'Confirm'}).click()
+    await binding.locator('form').waitFor({state:'detached'})
+    await panel.getByText('3 / 3').waitFor()
+    assert.deepEqual(calls.slice(-4),['control','overview','control','overview'])
     calls.length = 0
     await panel.getByRole('button',{name:'Close'}).click()
     // A station reader without the live acknowledgement right sees the same
@@ -2088,6 +3028,7 @@ if (process.env.MANAGED_UI === '1')
     const readerPanel = reader.locator('.managed-panel')
     await readerPanel.getByText('3 / 3').waitFor()
     assert.equal(await readerPanel.getByRole('checkbox').count(),0)
+    assert.equal(await readerPanel.getByRole('button',{name:'Silence',exact:true}).count(),0)
     assert.equal(await readerPanel.getByRole('button',{name:/Review selection|Acknowledge/}).count(),0)
     const denied = await readerContext.request.post(base+'/Invoke/auth/managedAlarms/prepare',
       {data:{targets:[target(await rows.findOne({_id:managedRow(5)._id}))]}})

@@ -1,0 +1,526 @@
+{
+  "comparison": "configuration inspection, shelving, unshelving, silence and acknowledgements with shadow on in both legs",
+  "date": "2026-12-15T02:01:34.030Z",
+  "node": "v26.15.0",
+  "mongo": "8.0.40",
+  "points": 100,
+  "enrolled": 1,
+  "bursts": 160,
+  "pairs": 5,
+  "results": [
+    {
+      "lang": "go",
+      "pair": 0,
+      "on": false,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 1994,
+      "p50": 81.408,
+      "p99": 148.48,
+      "receiveP99": 125.44
+    },
+    {
+      "lang": "go",
+      "pair": 0,
+      "on": true,
+      "managedAcks": 77,
+      "inspections": 6,
+      "silences": 6,
+      "controlActions": 12,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 1993,
+      "p50": 80.384,
+      "p99": 125.44,
+      "receiveP99": 78.336
+    },
+    {
+      "lang": "go",
+      "pair": 1,
+      "on": true,
+      "managedAcks": 86,
+      "inspections": 7,
+      "silences": 7,
+      "controlActions": 14,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 2000,
+      "p50": 79.36,
+      "p99": 122.368,
+      "receiveP99": 85.504
+    },
+    {
+      "lang": "go",
+      "pair": 1,
+      "on": false,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 1996,
+      "p50": 80.384,
+      "p99": 117.248,
+      "receiveP99": 70.144
+    },
+    {
+      "lang": "go",
+      "pair": 2,
+      "on": false,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 2000,
+      "p50": 78.336,
+      "p99": 118.272,
+      "receiveP99": 74.24
+    },
+    {
+      "lang": "go",
+      "pair": 2,
+      "on": true,
+      "managedAcks": 86,
+      "inspections": 7,
+      "silences": 7,
+      "controlActions": 14,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 2000,
+      "p50": 80.384,
+      "p99": 132.096,
+      "receiveP99": 124.416
+    },
+    {
+      "lang": "go",
+      "pair": 3,
+      "on": true,
+      "managedAcks": 86,
+      "inspections": 7,
+      "silences": 7,
+      "controlActions": 14,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 1989,
+      "p50": 83.456,
+      "p99": 126.464,
+      "receiveP99": 78.336
+    },
+    {
+      "lang": "go",
+      "pair": 3,
+      "on": false,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 1988,
+      "p50": 84.48,
+      "p99": 118.272,
+      "receiveP99": 81.408
+    },
+    {
+      "lang": "go",
+      "pair": 4,
+      "on": false,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 1989,
+      "p50": 80.384,
+      "p99": 117.248,
+      "receiveP99": 68.096
+    },
+    {
+      "lang": "go",
+      "pair": 4,
+      "on": true,
+      "managedAcks": 86,
+      "inspections": 7,
+      "silences": 7,
+      "controlActions": 14,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 1991,
+      "p50": 81.408,
+      "p99": 119.296,
+      "receiveP99": 66.048
+    },
+    {
+      "lang": "node",
+      "pair": 0,
+      "on": false,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 1990,
+      "p50": 78.336,
+      "p99": 317.44,
+      "receiveP99": 350.208
+    },
+    {
+      "lang": "node",
+      "pair": 0,
+      "on": true,
+      "managedAcks": 86,
+      "inspections": 7,
+      "silences": 7,
+      "controlActions": 14,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 1990,
+      "p50": 79.36,
+      "p99": 127.488,
+      "receiveP99": 100.864
+    },
+    {
+      "lang": "node",
+      "pair": 1,
+      "on": true,
+      "managedAcks": 86,
+      "inspections": 7,
+      "silences": 7,
+      "controlActions": 14,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 2000,
+      "p50": 80.384,
+      "p99": 124.416,
+      "receiveP99": 115.2
+    },
+    {
+      "lang": "node",
+      "pair": 1,
+      "on": false,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 2000,
+      "p50": 73.216,
+      "p99": 129.536,
+      "receiveP99": 83.456
+    },
+    {
+      "lang": "node",
+      "pair": 2,
+      "on": false,
+      "offered": 1996,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 1959,
+      "p50": 77.312,
+      "p99": 162.816,
+      "receiveP99": 195.584
+    },
+    {
+      "lang": "node",
+      "pair": 2,
+      "on": true,
+      "managedAcks": 77,
+      "inspections": 6,
+      "silences": 6,
+      "controlActions": 12,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 1887,
+      "p50": 94.72,
+      "p99": 1138.688,
+      "receiveP99": 1400.832
+    },
+    {
+      "lang": "node",
+      "pair": 3,
+      "on": true,
+      "managedAcks": 86,
+      "inspections": 6,
+      "silences": 6,
+      "controlActions": 12,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 2000,
+      "p50": 96.768,
+      "p99": 288.768,
+      "receiveP99": 634.88
+    },
+    {
+      "lang": "node",
+      "pair": 3,
+      "on": false,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 2000,
+      "p50": 78.336,
+      "p99": 132.096,
+      "receiveP99": 89.6
+    },
+    {
+      "lang": "node",
+      "pair": 4,
+      "on": false,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 2000,
+      "p50": 76.288,
+      "p99": 144.384,
+      "receiveP99": 104.96
+    },
+    {
+      "lang": "node",
+      "pair": 4,
+      "on": true,
+      "managedAcks": 86,
+      "inspections": 7,
+      "silences": 7,
+      "controlActions": 14,
+      "offered": 2000,
+      "sent": 16000,
+      "processed": 16000,
+      "rate": 2000,
+      "p50": 82.432,
+      "p99": 129.536,
+      "receiveP99": 94.72
+    }
+  ],
+  "summary": [
+    {
+      "lang": "go",
+      "key": "offered",
+      "off": 2000,
+      "on": 2000,
+      "percent": 0
+    },
+    {
+      "lang": "go",
+      "key": "rate",
+      "off": 1994,
+      "on": 1993,
+      "percent": -0.05
+    },
+    {
+      "lang": "go",
+      "key": "p50",
+      "off": 80.384,
+      "on": 80.384,
+      "percent": 0
+    },
+    {
+      "lang": "go",
+      "key": "p99",
+      "off": 118.272,
+      "on": 125.44,
+      "percent": 6.06
+    },
+    {
+      "lang": "go",
+      "key": "receiveP99",
+      "off": 74.24,
+      "on": 78.336,
+      "percent": 5.52
+    },
+    {
+      "lang": "node",
+      "key": "offered",
+      "off": 2000,
+      "on": 2000,
+      "percent": 0
+    },
+    {
+      "lang": "node",
+      "key": "rate",
+      "off": 2000,
+      "on": 2000,
+      "percent": 0
+    },
+    {
+      "lang": "node",
+      "key": "p50",
+      "off": 77.312,
+      "on": 82.432,
+      "percent": 6.62
+    },
+    {
+      "lang": "node",
+      "key": "p99",
+      "off": 144.384,
+      "on": 129.536,
+      "percent": -10.28
+    },
+    {
+      "lang": "node",
+      "key": "receiveP99",
+      "off": 104.96,
+      "on": 115.2,
+      "percent": 9.76
+    }
+  ],
+  "comparisons": [
+    {
+      "lang": "go",
+      "seq": 1,
+      "disposition": "match"
+    },
+    {
+      "lang": "go",
+      "seq": 2,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "go",
+      "seq": 3,
+      "disposition": "match"
+    },
+    {
+      "lang": "go",
+      "seq": 4,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "go",
+      "seq": 5,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "go",
+      "seq": 6,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "go",
+      "seq": 7,
+      "disposition": "match"
+    },
+    {
+      "lang": "go",
+      "seq": 8,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "go",
+      "seq": 9,
+      "disposition": "match"
+    },
+    {
+      "lang": "go",
+      "seq": 10,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "go",
+      "seq": 11,
+      "disposition": "match"
+    },
+    {
+      "lang": "go",
+      "seq": 12,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "go",
+      "seq": 13,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "go",
+      "seq": 14,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "go",
+      "seq": 15,
+      "disposition": "match"
+    },
+    {
+      "lang": "go",
+      "seq": 16,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "node",
+      "seq": 1,
+      "disposition": "match"
+    },
+    {
+      "lang": "node",
+      "seq": 2,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "node",
+      "seq": 3,
+      "disposition": "match"
+    },
+    {
+      "lang": "node",
+      "seq": 4,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "node",
+      "seq": 5,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "node",
+      "seq": 6,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "node",
+      "seq": 7,
+      "disposition": "match"
+    },
+    {
+      "lang": "node",
+      "seq": 8,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "node",
+      "seq": 9,
+      "disposition": "match"
+    },
+    {
+      "lang": "node",
+      "seq": 10,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "node",
+      "seq": 11,
+      "disposition": "match"
+    },
+    {
+      "lang": "node",
+      "seq": 12,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "node",
+      "seq": 13,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "node",
+      "seq": 14,
+      "disposition": "intentional"
+    },
+    {
+      "lang": "node",
+      "seq": 15,
+      "disposition": "match"
+    },
+    {
+      "lang": "node",
+      "seq": 16,
+      "disposition": "intentional"
+    }
+  ]
+}

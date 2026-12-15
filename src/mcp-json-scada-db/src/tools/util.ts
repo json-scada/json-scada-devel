@@ -51,6 +51,8 @@ export function referencesSensitive(v: unknown): boolean {
 // tools: result points (realtimeData) directly, models/bindings/runs/requests
 // through the AdminUI API with the rights of the MCP admin account.
 const CONFIDENTIAL_COLLECTIONS = [
+  'managedAlarmControls',
+  'managedAlarmAudio',
   'managedAlarmOwners',
   'managedAlarmOccurrences',
   'managedAlarmSnapshots',

@@ -62,7 +62,8 @@ Use the existing server database connection and authenticated route conventions.
 
 | Collection | Data and constraint |
 |---|---|
-| `alarmIssues` | Stable ID, human reference, station, category, status, owner, reviewer, deadlines, version and timestamps. Unique reference and compound indexes supporting station/status/due date and owner/status |
+| `alarmIssueCounters` | Database-wide AM sequence. Advance only on committed case creation, including register handoffs. Preserve the counter during backup and restore. |
+| `alarmIssues` | Stable ObjectId, sequential number, short reference such as `AM-142`, station, category, status, owner, reviewer, deadlines, version and timestamps. Unique reference and compound indexes supporting station/status/due date and owner/status |
 | `alarmIssueReports` | Original actor, submission key, request fingerprint, receipt, occurrence ID and note. The snapshot lives in `alarmIssueEvidence`. Unique actor plus submission key |
 | `alarmIssueEvidence` | Issue ID, source identity, time window, coverage, provenance and immutable supporting material. Index issue and observation time |
 | `alarmIssueHistory` | Actor, decision, reason, previous and resulting status, issue version and time. Unique issue plus version |
@@ -195,8 +196,8 @@ Integrate `src/server_realtime_auth/index.js`, `graphql-server.js`, both process
 - [x] **H1** Route managed actions through a common authorization and sequencing service behind the existing realtime and GraphQL interfaces. Cover MCP and custom clients. Reject malformed occurrence IDs, stale versions and expired bulk snapshots. Prevent newly arrived alarms from being included in an earlier bulk request.
 - [x] **H2** Add managed status, response guidance, priority and position counts to the live viewer. Test the dashboard, Tabular Viewer, point dialogs and SVG alarm box. Preserve existing history and station scoping. Keep issue submission optional.
 - [ ] **H3** Coordinate legacy and managed audio at the position level. Exercise reserved point −1, physical speakers and browser playback. Verify that silencing one generation cannot mute later arrivals or another desk.
-- [ ] **H4** Implement bounded shelving, approved mode-based suppression and tracked out-of-service work as independent reasons. Test overlap, expiry during outage, uncertain mode input, manual restoration, functional testing and shift handover.
-- [ ] **H5** Protect managed configuration across tag editing, Excel, imports, CLI, GraphQL, MCP and automatic point creation. Report drift and require approved activation. Verify that issue closure never releases a revision.
+- [x] **H4** (isolated laboratory only, performance gate open) Implement bounded shelving, approved mode-based suppression and tracked out-of-service work as independent reasons. Test overlap, expiry during outage, uncertain mode input, manual restoration, functional testing and shift handover.
+- [x] **H5** (isolated laboratory only, performance gate open) Protect managed configuration across tag editing, Excel, imports, CLI, GraphQL, MCP and automatic point creation. Report drift and require approved activation. Verify that issue closure never releases a revision.
 - [ ] **H6** Exercise ownership transfer in an isolated replica set. Fence stale writers and drain queued updates. Preserve unacknowledged and returned occurrences, timers, shelves and actions that cross the transfer boundary.
 
 **Exit evidence** — The integrated system passes the state table in section 6 of the main plan and the independent workflow scenarios in the walkthrough. Stop integration on any duplicate writer, hidden demand or cross-station effect. Restore the isolated baseline and replay the failure before resuming.
@@ -207,13 +208,70 @@ The authenticated HTTP and GraphQL routes and opt-in MCP tool exercise a private
 
 Run `npm run build` in `src/mcp-json-scada-db`, then `MANAGED_MCP=1 node --test alarm-regression.js` in `src/server_realtime_auth`. The isolated replica test covers competing confirmations, changed permissions, an expired snapshot, a changed owner, a stale row and a new demand after preparation. The separate legacy tests cover the viewer’s combined ACK and silence and station restrictions for reused point keys.
 
-Keep managed operation disabled. H3–H6 remain open, including audio, suppression, configuration protection and writer transfer. No installed processor, deployment configuration or database migration enables this experiment.
+Keep managed operation disabled. H3 through H5 run only in the laboratory. Physical output qualification, continuous input and deadline processing, production configuration enforcement and writer transfer remain open. No installed processor, deployment configuration or database migration enables this experiment.
 
 ### H2 viewer boundary
 
-The **Managed alarms · Test** panel appears only in realtime Alarms Viewer mode when the server reports `managedAlarmTest`. Opening or refreshing it makes one `overview` request. Counts per position and priority are computed before the 100-row limit in the same snapshot. The panel adds no polling, so processor load is unchanged while it is closed and limited to one bounded read of the private test collection per user action.
+The **Managed alarms · Test** panel appears only in realtime Alarms Viewer mode when the server reports `managedAlarmTest`. Opening or refreshing it makes one `overview` request. Counts per position and priority are computed before the 100-row limit in the same snapshot. The panel adds no polling. The snapshot reads the private test ledger and, for configured audio routes, the test copy of point −1. A committed action refreshes the panel.
 
-Run `npm run build` in `src/AdminUI`, then `MANAGED_UI=1 node --test --test-name-pattern='managed viewer' alarm-regression.js` in `src/server_realtime_auth`. The browser test covers station scoping, the count total beyond visible rows, F8 being inactive while the panel is open, a new arrival excluded from an earlier selection, a dropped acknowledgement response recovered as one receipt, and a reader without `ackAlarms` who gets no controls and a server `403`. It then visits the dashboard, Tabular Viewer, point dialog and SVG alarm box, and asserts they make no managed requests. The Phase A viewer regression (`ALARM_REGRESSION=1 node tools/benchmark-alarms.mjs` in `src/AdminUI`) asserts zero managed requests while the capability is absent.
+Run `npm run build` in `src/AdminUI`, then `MANAGED_UI=1 node --test --test-name-pattern='managed viewer' alarm-regression.js` in `src/server_realtime_auth`. The browser test covers station scoping, the count total beyond visible rows, F8 being inactive while the panel is open, a new arrival excluded from an earlier selection, a dropped acknowledgement response recovered as one receipt, and a reader without `ackAlarms` who gets no acknowledgement controls and a server `403`. It then visits the dashboard, Tabular Viewer, point dialog and SVG alarm box, and asserts they make no managed requests. The Phase A viewer regression (`ALARM_REGRESSION=1 node tools/benchmark-alarms.mjs` in `src/AdminUI`) asserts zero managed requests while the capability is absent.
+
+### H3 position audio laboratory
+
+An authorized overview combines test point −1 with unacknowledged managed occurrences, including returned occurrences. The desk receives a point-shaped projection and a generation identifying the exact demand set. Silence rechecks station scope and acknowledgement permission. Its transaction stores the reviewed keys and a receipt against one route. A concurrent arrival remains audible even when it arrives just before commit. The other desk keeps its own state.
+
+The legacy point alone cannot distinguish successive arrivals of the same tone. The fixture supplies a generation and tone per active station. If those inputs are missing, the panel warns and the server refuses silence. No live writer or automatic audio service is enabled. The physical adapter and manual browser playback consume mutually exclusive routes. Hardware audibility, continuous delivery, coordinator health, fallback and live legacy generation capture still need qualification before mixed operation.
+
+Run the H2 production build, then `MANAGED_UI=1 node --test --test-name-pattern='position audio|managed viewer' alarm-regression.js` with Playwright Core available. Exercise workstation speakers on an isolated bench before enabling any hardware. Linux automation uses the ALSA null device. Verify legacy and managed priority, silence, repeats, stale snapshots, blocked playback and scope changes. Stop on hidden demand or a cross-position effect.
+
+#### H3 processor measurements
+
+From `src/server_realtime_auth`, run `ALARM_AUDIO_BENCH=1 ALARM_MANAGED_BENCH=1 node --test --test-name-pattern='managed processor isolation' alarm-regression.js`. The `phase-h3-results.json` run used the H1 topology with shadow enabled in both legs, 100 points, one enrolled contact and 2,000 offered updates/s. The loaded legs performed 69 position silences and acknowledged 846 occurrences. Each processor completed five alternating eight-second pairs. All 320,000 updates drained with correct final values and zero drops or errors.
+
+| Processor | Median processed/s idle → loaded | Median end-to-end p99 ms | Median receive p99 ms | Worst receive p99 ms |
+|---|---:|---:|---:|---:|
+| Go | 1,990 → 2,000 | 150.528 → 122.368 | 142.336 → 87.552 | 1,744.896 → 831.488 |
+| Node.js | 2,000 → 1,996 | 132.096 → 128.512 | 104.960 → 91.648 | 651.264 → 774.144 |
+
+The run passed the median screening thresholds. The worst Node.js receive window increased, and one idle Go window measured 1,449.984 ms end-to-end p99. Shared hardware remains unqualified. The comparison measures combined test API load and excludes continuous speaker or browser delivery. Preserve the earlier H1 failures and repeat on independent infrastructure before any live transfer.
+
+### H4 shelving, suppression and out-of-service laboratory
+
+The test viewer shows independent restrictions per definition. The server charges the full requested shelf duration against the binding budget even after early removal. Approved mode rules require a fresh, stable, good-quality match. Missing, stale, conflicting or oscillating signals withdraw automatic suppression and display a warning. Overdue work remains open. A maintainer records the work reference, risk, coordination, alternative monitoring and test evidence. A different authorized operator restores service after a passing test. The outgoing operator records a handover and another operator accepts it.
+
+The trusted fixture supplies the approved binding, mode evidence and one pending qualification per binding. On refresh or action the server checks deadlines, including after restart. The countdown is local. An active qualification requires fresh evidence and release of every restriction before presentation. An inactive qualification clears without presentation. The owner sequence, version, event history and publication commit together. Replay preserves earlier acknowledgements. Existing visible and returned demands retain their acknowledgement requirements.
+
+After building AdminUI, run `MANAGED_UI=1 node --test --test-name-pattern='managed impairment|managed viewer' alarm-regression.js` in `src/server_realtime_auth` with Playwright Core available. Verify concurrent release, shelf expiry across downtime, failed testing, changed authority, shift acceptance and unchanged live collections. Production still needs a qualified input feed, independent deadline processing, escalation delivery and H5–H6 protection.
+
+#### H4 processor measurements
+
+Run `ALARM_CONTROL_BENCH=1 ALARM_MANAGED_BENCH=1 node --test --test-name-pattern='managed processor isolation' alarm-regression.js` from `src/server_realtime_auth`. The `phase-h4-results.json` run kept shadow capture on in both legs and added 69 shelf and unshelve pairs, 69 position silences and 856 acknowledgements in the loaded windows. Both processors ran five alternating eight-second pairs with 100 points, one enrolled and 2,000 updates/s offered. All 320,000 updates drained. The lowest measured rate was 1,987 updates/s.
+
+| Processor | Median processed/s idle → loaded | Median end-to-end p99 ms | Median receive p99 ms | Worst receive p99 ms |
+|---|---:|---:|---:|---:|
+| Go | 2,000 → 1,992 | 119.296 → 122.368 | 80.384 → 90.624 | 91.648 → 121.344 |
+| Node.js | 2,000 → 1,997 | 132.096 → 160.768 | 123.392 → 119.296 | 130.560 → 346.112 |
+
+**Performance gate failed.** Node.js median end-to-end p99 rose 21.71%, above the 20% screen. Go median receive p99 rose 12.74%. Both processors met the throughput floor. This shared-host comparison combines overview, shelving, audio and acknowledgement traffic. It cannot isolate the cause of the increase. Keep live activation disabled and repeat with independent management compute and storage before any ownership transfer.
+
+### H5 configuration and release laboratory
+
+Protect enrolled point keys in the disposable database. The tag API rejects edits, deletion and reuse. The GraphQL and Invoke property paths reject alarm changes, including CLI and MCP requests. Excel checks the full sheet before dispatch. Import, confirmed prune and connection deletion are blocked while keys are reserved. Automatic creation and direct maintenance are outside these request guards. Compare the observed point with a trusted baseline at inspection and activation. A changed source cannot replace the approved manifest. Retain the last release and report the drift for investigation.
+
+Run `MANAGED_CLI=1 MANAGED_MCP=1 node --test --test-name-pattern='managed configuration' alarm-regression.js` from `src/server_realtime_auth` with the Excel dependencies, compiled MCP package and Python 3.10+ installed. Verify that an independently approved and staged definition stays inactive when its issue closes. Check replay, competing release attempts, stale ownership, changed permissions, altered approval evidence and generation reuse. The release transaction advances only a private owner sequence and pointer with its audit receipt. The register effective version and production ownership remain unchanged.
+
+The fixture supplies deployment authority and readiness. A site still needs trusted readiness attestations, continuous drift notification, database access restrictions and the H6 writer fence. Keep managed operation disabled.
+
+#### H5 processor measurements
+
+From `src/server_realtime_auth`, run `ALARM_CONFIG_BENCH=1 ALARM_MANAGED_BENCH=1 node --test --test-name-pattern='managed processor isolation' alarm-regression.js`. The `phase-h5-results.json` run used five alternating eight-second pairs per processor, 100 points, one enrolled contact, 2,000 updates/s offered and shadow capture in both legs. Loaded windows added 67 clean configuration inspections, 67 shelf and unshelve pairs, 67 silences and 842 acknowledgements. The inspection fixture had no effective releases. This test excludes release verification, drift writes and deployment.
+
+| Processor | Median processed/s idle → loaded | Median end-to-end p99 ms | Median receive p99 ms | Worst receive p99 ms |
+|---|---:|---:|---:|---:|
+| Go | 1,994 → 1,993 | 118.272 → 125.440 | 74.240 → 78.336 | 125.440 → 124.416 |
+| Node.js | 2,000 → 2,000 | 144.384 → 129.536 | 104.960 → 115.200 | 350.208 → 1,400.832 |
+
+**Performance gate failed.** In Node.js pair 2 (zero-based), both the idle and loaded windows missed the 1,960 updates/s minimum at 1,959 and 1,887 respectively. End-to-end p99 in that pair rose from 162.816 to 1,138.688 ms. All 320,000 updates drained with correct final values and zero processor errors or backpressure drops. Shared resources and combined API traffic prevent attribution to any one action. Preserve the failed run and repeat on isolated hardware before considering production use.
 
 ### H1 processor measurements
 

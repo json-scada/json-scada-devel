@@ -61,6 +61,8 @@ Vue.js single-page application (SPA) for the JSON-SCADA web administration inter
 
 - The Alarms Viewer report flag pins one occurrence. Keep the report panel lazy, stop click propagation and keep polling independent. Scope drafts to the authorized tab session. Gate `/alarm-issues` and its detail route on the current management capability and explicit case rights. Keep all case operations in `lib/alarmIssues.js` separate from live writes.
 
+- Show every authorized test restriction independently. Keep the shelf countdown local, refresh the snapshot after each action and use only server-provided permissions and versions. Never change an acknowledgement as part of impairment work.
+- Test audio is manual. Display separate station and position routes, play only the reviewed browser tone on request and submit the exact route generation for silence. Keep legacy playback and global silence independent.
 - Show the lazy managed alarms panel only in realtime Alarms Viewer mode with the `managedAlarmTest` capability. It reads on open or refresh, never polls, suspends viewer shortcuts while open, acknowledges only a reviewed server snapshot, and leaves legacy displays without managed requests.
 - Gate the lazy register and definition pages on current register capabilities and grants. Preview source changes before importing a condition. Keep staged and effective values distinct. Use server-provided actions and preserve the assessment revision on links from cases.
 

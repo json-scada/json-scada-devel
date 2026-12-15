@@ -284,6 +284,18 @@ MongoClient.connect(
       Log.log(req.body)
       let data = JSON.parse(req.body)
 
+      // Check the whole sheet before dispatching even the first upsert or delete.
+      if (process.env.NODE_ENV === 'test' && process.env.JS_ALARM_MANAGED_TEST === 'true' &&
+          db.databaseName === 'alarm_test') {
+        if (!Array.isArray(data) || data.length > 10000) return res.sendStatus(400)
+        const ids = data.map((row) => toMongoDouble(row._id))
+        const owner = await db.collection('managedAlarmOwners').findOne(
+          { _id: { $in: ids } },
+          { projection: { _id: 1 }, readPreference: 'primary', maxTimeMS: 2000 }
+        )
+        if (owner) return res.status(409).send({ code: 'MANAGED_CONFIGURATION' })
+      }
+
       await data.forEach(async (elem) => {
         Log.log(elem.tag)
 

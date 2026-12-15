@@ -51,6 +51,10 @@ fields become `Double` (including `Double` limits where appropriate), booleans
 accept `"true"`/`"false"`, and `location`, `parcels` and `protocolDestinations`
 accept JSON text.
 
+## Managed alarm test fixture
+
+In the disposable `alarm_test` database only, set `NODE_ENV=test` and `JS_ALARM_MANAGED_TEST=true` together with the realtime server and keep the bridge on loopback. The test bridge accepts up to 10,000 rows per sheet. It checks all submitted point keys before dispatching writes. If any key belongs to `managedAlarmOwners`, including an empty-tag deletion, it returns HTTP 409 with `MANAGED_CONFIGURATION` and dispatches no row. This preflight assumes fixed ownership during the test. The ordinary workbook service makes no ownership queries.
+
 ## Security
 
 The server has no authentication and is meant to be reachable only from the

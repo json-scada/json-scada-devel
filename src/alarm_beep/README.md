@@ -48,3 +48,9 @@ installer registers it as a service with manual start
 (`JSON_SCADA_alarm_beep`); on Linux start it from the operator's desktop session
 or add your own Supervisor/systemd entry. Since the sound must reach the
 operator, run it on the workstation rather than alongside the database.
+
+## Position audio laboratory
+
+The test harness calls `positionSpeaker(route, device)` from `position-speaker.js` with a specific route ID. The returned function accepts one position from the authenticated laboratory overview. It ignores muted, browser-routed, misaddressed and overlapping playback requests. A valid request plays the matching critical or noncritical AdminUI WAV once. A player error rejects the call.
+
+Linux defaults to the ALSA `null` device. A bench operator can select an isolated ALSA device explicitly. Windows requires the explicit device name `sounder` and the installed sounder executable. The automated Linux check exercises the player without broadcasting an alarm. The adapter has no scheduler or database client. The installed service continues to use point −1 unchanged.

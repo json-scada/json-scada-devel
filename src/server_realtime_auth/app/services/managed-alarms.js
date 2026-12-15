@@ -3,14 +3,13 @@
 // Phase H laboratory only. A private projection is populated by the test
 // importer. Neither the legacy collections nor the shadow journal are writable
 // through this service.
+const audio = require('./managed-audio')
+const controls = require('./managed-controls')
 const { randomUUID } = require('node:crypto')
 const { loadPrincipal } = require('./alarm-issue-repository')
 const { authJwt } = require('../middlewares')
 
-const enabled =
-  process.env.JS_ALARM_MANAGED_TEST === 'true' &&
-  process.env.NODE_ENV === 'test' &&
-  process.env.JS_IP_BIND === '127.0.0.1'
+const { enabled, configuration } = require('./managed-configuration')
 
 const MAX = 100
 const lifetime = 30000
@@ -61,7 +60,12 @@ async function operate(db, token, op, input, session) {
   const snapshots = db.collection('managedAlarmSnapshots')
   const actions = db.collection('managedAlarmActions')
   const identity = { actor: actor.id, login: token.jti }
+  if (op === 'configuration' || op === 'activate')
+    return configuration(db, scope, opts, actor, check, op, input)
+  if (op === 'control')
+    return (await controls.reconcile(db, scope, opts, actor, check, input))[0]
   if (op === 'list' || op === 'overview') {
+    const restrictions = await controls.reconcile(db, scope, opts, actor, check)
     const filter = {
       ...scope,
       $or: [{ active: true }, { acknowledged: false }],
@@ -125,7 +129,14 @@ async function operate(db, token, op, input, session) {
       .limit(MAX + 1)
       .toArray()
     return {
-      ...(overview ? { summary, asOf: new Date() } : {}),
+      ...(overview ?
+        {
+          summary,
+          controls: restrictions,
+          asOf: new Date(),
+          ...(await audio.overview(db, scope, opts, check)),
+        }
+      : {}),
       limited: items.length > MAX,
       items: items.slice(0, MAX).map((r) => ({
         id: r._id,
@@ -143,6 +154,10 @@ async function operate(db, token, op, input, session) {
     }
   }
   check(actor.rights.ackAlarms, 'FORBIDDEN', 403)
+  if (op === 'silence') {
+    await controls.reconcile(db, scope, opts, actor, check)
+    return audio.silence(db, scope, opts, check, input, identity)
+  }
   let selection, key
   if (op === 'prepare') {
     selection = targets(input.targets)
@@ -289,7 +304,14 @@ async function execute(db, token, op, input) {
     op === 'prepare' ? 'targets'
     : op === 'ack' ? 'snapshot'
     : null
-  check(Object.keys(input).every((key) => key === field))
+  check(
+    op === 'configuration' ||
+      op === 'activate' ||
+      op === 'control' ||
+      Object.keys(input).every((key) =>
+        op === 'silence' ? ['route', 'generation'].includes(key) : key === field
+      )
+  )
   check(inFlight < 4, 'BUSY', 503)
   inFlight++
   try {

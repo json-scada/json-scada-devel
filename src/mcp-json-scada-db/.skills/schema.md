@@ -9,7 +9,7 @@ The JSON-SCADA MongoDB database is comprised of the following collections.
 * _soeData_ - Sequence of Events data. Normal collection; events older than the SOE retention are removed once a day. See [_soeData_ collection](#soedata-collection).
 * _alarmsData_ - Alarm list: one document per alarm occurrence, acknowledged by the operators. See [_alarmsData_ collection](#alarmsdata-collection).
 * _alarmPhilosophies_, _alarmDefinitions_, _alarmDefinitionRevisions_ and _alarmAssessments_ - Engineering register: station alarm philosophy versions, definitions, revision history and saved assessment handoffs.
-* _alarmIssues_ and four supporting collections - Station-scoped investigations, reports, evidence, decisions and inbox items.
+* _alarmIssues_ and five supporting collections - Station-scoped investigations, reports, evidence, decisions and inbox items.
 * _secEvents_ - Cyber-security events reported by the protocol drivers. See [_secEvents_ collection](#secevents-collection).
 * _processInstances_ - Configuration and information about JSON-SCADA instances of processes.
 * _hist_ - MongoDB time series historian (secondary to the PostgreSQL historian). See [_hist_ collection](#hist-collection).
@@ -36,6 +36,7 @@ Collections, validation and indexes are created by [mongo_seed/b_create-db.js](.
 | alarmDefinitions | normal, no expiry | application | unique `group1 + pointKey + condition` |
 | alarmDefinitionRevisions | normal, no expiry | application | unique `definitionId + version`, `group1 + content.issueRef` |
 | alarmAssessments | normal, no expiry | application | `group1 + definitionId + at` |
+| alarmIssueCounters | normal, no expiry | application | built-in unique `_id` |
 | alarmIssues | normal, no expiry | application | unique `ref`, `group1 + status + dueAt`, `owner + status`, `group1 + updatedAt + _id` |
 | alarmIssueReports | normal, no expiry | application | unique `actor + submissionKey`, `issueId` |
 | alarmIssueEvidence | normal, no expiry | application | `issueId + observedAt + _id`, `occurrenceId` |
@@ -502,8 +503,9 @@ The alarm list. _cs_data_processor_ (and _cs_data_processor-go_) insert one docu
 
 ## Alarm issue collections
 
-The authenticated issue API owns these five collections. Each record carries the station (`group1`). Child records reference the case ObjectId through `issueId`. User references are lowercase ObjectId strings. Keep the collections together during backup and restore, independently of project configuration and alarm retention.
+The authenticated issue API owns these six collections. All records except the shared counter carry the station (`group1`). Child records reference the case ObjectId through `issueId`. User references are lowercase ObjectId strings. Keep the collections together during backup and restore, independently of project configuration and alarm retention.
 
+- `alarmIssueCounters` holds one document with `_id` equal to `AM`. Its `last` value starts at zero and increments in the same transaction that creates a case. New issues store this integer as `number` and its short display reference as `ref`, for example `AM-142`. Older cases retain their original references.
 - `alarmIssues` holds the current workflow status, reference, version, assignment, due date, findings, review and resolution. Each accepted change increments the version and appends an `alarmIssueHistory` entry with actor, time, action, reason, changed fields and old and new status in the same transaction.
 - `alarmIssueReports` retains the original category, note, occurrence ObjectId, actor, submission key, request fingerprint and receipt. Each report adds one immutable `alarmIssueEvidence` snapshot with source event time, capture time, optional observation window and selected source fields including point generation when available. The case tracks the evidence count and latest evidence ID. The case retains its original source evidence ID across later attachments. The optional observation and case comparison summaries contain 24 equal-duration bins, start, exclusive end and total. These count retained occurrences only. Missing source identity yields no summary. A zero count alone cannot establish continuous coverage. Verified and administrative closure are distinguished by `disposition`.
 - `alarmIssueNotifications` links an inbox recipient to a history entry. Pending entries become read on recipient confirmation. Ineligible recipients produce failed entries. No change in these collections acknowledges an alarm or edits the source occurrence.
