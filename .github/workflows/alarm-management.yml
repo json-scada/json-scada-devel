@@ -27,6 +27,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+          # The replica suite extracts the pre-alarm-management reference.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '26.15.0'

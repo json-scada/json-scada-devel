@@ -61,6 +61,8 @@ for (const key of Object.keys(env)) {
   )
     delete env[key]
 }
+// Last release before alarm management. See isa18-2_plan/release-1.md.
+const referenceRevision = '74e6e5dc'
 const testOptions =
   '--test-randomize --test-random-seed=' + seed + ' --test-reporter=tap'
 
@@ -143,6 +145,14 @@ async function main() {
         './...',
       ])
     }
+    // The K3 fault build must keep compiling alongside the release build.
+    await run('src/alarm-management-go', [
+      'go',
+      'vet',
+      '-tags',
+      'shadowfault',
+      './...',
+    ])
     const flags = { NODE_OPTIONS: testOptions }
     await run(
       'src/benchmark',
@@ -173,6 +183,8 @@ async function main() {
     }
     await run('src/backup-mongo', ['node', '--check', 'backup-mongo.js'])
     await run('src/benchmark', ['node', '--check', 'alarm-shadow.js'])
+    await run('src/benchmark', ['node', '--check', 'alarm-package.js'])
+    await run('src/benchmark', ['bash', '-n', 'alarm-release.sh'])
     await run('.', ['bash', '-n', 'platform-linux/export_project.sh'])
     // npm run lint includes --fix. CI must not silently fix the checkout.
     await run(ui, ['node', 'node_modules/eslint/bin/eslint.js', '.'])
@@ -201,7 +213,37 @@ async function main() {
         ALARM_TEST_TRACE: trace,
       },
     )
+    // K3 crashes and pauses the fault build at each pipeline boundary.
+    await run('src/benchmark', ['node', 'alarm-shadow.js', '--faults'], {
+      ALARM_TEST_TRACE: trace,
+    })
+    // K4 and the mixed-version viewer checks run the unmodified server and
+    // viewer from before alarm management. They share this checkout's
+    // dependencies, so their lockfiles must stay identical.
+    const reference = path.join(dir, 'reference')
+    fs.mkdirSync(path.join(reference, 'src', 'custom-developments'), {
+      recursive: true,
+    })
+    execFileSync('tar', ['-x', '-C', reference], {
+      input: execFileSync('git', ['archive', referenceRevision, server, ui], {
+        cwd: root,
+        maxBuffer: 1 << 30,
+      }),
+    })
+    for (const part of [server, ui]) {
+      const lock = (base) =>
+        fs.readFileSync(path.join(base, part, 'package-lock.json'))
+      if (!lock(root).equals(lock(reference)))
+        throw new Error(part + ' lockfile differs from ' + referenceRevision)
+      fs.symlinkSync(
+        path.join(root, part, 'node_modules'),
+        path.join(reference, part, 'node_modules'),
+      )
+    }
+    record({ reference: referenceRevision })
+    await run(path.join(reference, ui), ['npm', 'run', 'build'])
     await run(server, ['node', '--test', 'alarm-regression.js'], {
+      ALARM_LEGACY_ROOT: reference,
       NODE_OPTIONS: testOptions,
       NODE_PATH: path.join(__dirname, 'node_modules'),
       MANAGED_CLI: '1',

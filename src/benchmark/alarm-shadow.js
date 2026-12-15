@@ -23,6 +23,19 @@ const containers = [],
   clients = [],
   children = new Set()
 const uri = (p) => 'mongodb://127.0.0.1:' + p + '/?directConnection=true'
+const evidenceRoot = process.env.ALARM_SHADOW_EVIDENCE_DIR
+const evidenceDirs = []
+function evidenceVolume() {
+  const dir = fs.mkdtempSync(path.join(evidenceRoot, 'json-scada-evidence-'))
+  evidenceDirs.push(dir)
+  // Run as this user so the harness can remove the files afterwards.
+  return [
+    '--user',
+    process.getuid() + ':' + process.getgid(),
+    '-v',
+    dir + ':/data/db',
+  ]
+}
 async function server(set) {
   const p = await port()
   const id = docker(
@@ -31,6 +44,9 @@ async function server(set) {
     '--rm',
     '--network',
     'host',
+    // Deployments keep evidence commits off the telemetry journal device.
+    // ALARM_SHADOW_EVIDENCE_DIR places the evidence data files on another one.
+    ...(set === 'evidence' && evidenceRoot ? evidenceVolume() : []),
     'mongo:8.0',
     'mongod',
     '--bind_ip',
@@ -102,8 +118,42 @@ const count = 100
 // benchmark runs timed pairs and evaluates the performance thresholds.
 const integrationOnly =
   require.main === module && process.argv[2] === '--integration-only'
-const pairs = integrationOnly ? 0 : 5
+// Fifteen pairs: with five, one host stall in either leg moves a median of
+// per-window p99 by more than the 20% budget (A/A control, K5).
+const pairs = integrationOnly ? 0 : Number(process.env.ALARM_SHADOW_PAIRS || 15)
+// A/A control: the "on" leg runs without the shadow reader. Measures how
+// much the shared host alone moves the paired comparison.
+const placebo = process.env.ALARM_SHADOW_PLACEBO === '1'
+// Cumulative CPU and stall counters, sampled around each timed window.
+const readNumber = (file, pattern) => {
+  try {
+    const m = fs.readFileSync(file, 'utf8').match(pattern)
+    return m ? Number(m[1]) : null
+  } catch {
+    return null
+  }
+}
+const cpuMs = (pid) => {
+  if (!pid) return 0
+  try {
+    const f = fs.readFileSync('/proc/' + pid + '/stat', 'utf8')
+    const v = f.slice(f.lastIndexOf(')') + 2).split(' ')
+    return ((Number(v[11]) + Number(v[12])) * 1000) / 100
+  } catch {
+    return null
+  }
+}
+const containerMs = (id) => {
+  const us = readNumber(
+    '/sys/fs/cgroup/system.slice/docker-' + id + '.scope/cpu.stat',
+    /usage_usec (\d+)/,
+  )
+  return us == null ? null : us / 1000
+}
+const stallMs = (kind) =>
+  (readNumber('/proc/pressure/' + kind, /^some .*total=(\d+)/m) ?? 0) / 1000
 const ledger = require.main === module && process.argv[2] === '--ledger'
+const faults = require.main === module && process.argv[2] === '--faults'
 const definitionId = ledger
   ? new ObjectId('000000000000000000000041')
   : new ObjectId()
@@ -242,7 +292,16 @@ async function processor(primary, db, lang, label = lang, mode) {
 
 let serial = 0
 const comparisons = []
-async function test(primary, replica, sink, lang, results, managed, bursts) {
+async function test(
+  primary,
+  replica,
+  sink,
+  lang,
+  results,
+  managed,
+  bursts,
+  rejected,
+) {
   const step = (phase, samples) => {
     if (integrationOnly && process.env.ALARM_TEST_TRACE)
       fs.appendFileSync(
@@ -454,9 +513,12 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
   assert.equal(successor.projectionDrift, 0)
   await shadow.stop()
   let round = 0
-  async function send(n) {
+  // probe(i) runs just before burst i and once more one slot after the last
+  // burst. Equal burst phase gives equal in-flight work at both samples.
+  async function send(n, probe) {
     const start = performance.now()
     for (let i = 0; i < n; i++) {
+      if (probe) await probe(i)
       const now = new Date()
       const sample = ++round
       await db.collection('realtimeData').bulkWrite(
@@ -481,14 +543,44 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
       expected++
       await sleep(Math.max(0, start + (i + 1) * 50 - performance.now()))
     }
+    if (probe) await probe(n)
   }
-  for (let pair = 0; pair < pairs; pair++)
+  // A window below 1,980 offered updates/s means the load generator fell
+  // behind, so it measures nothing about the processor. Repeat the whole pair
+  // in the same order and keep the rejected windows as evidence.
+  let repeats = 0
+  for (let pair = 0; pair < pairs; pair++) {
+    const legs = []
     for (const on of pair % 2 ? [true, false] : [false, true]) {
-      if (on || managed) shadow = await start()
+      const reader = (on && !placebo) || managed
+      if (reader) shadow = await start()
+      const usage = () => ({
+        processor: cpuMs(proc.pid),
+        shadow: reader ? cpuMs(shadow.pid) : 0,
+        primary: containerMs(primary.id),
+        secondary: containerMs(replica.id),
+        evidence: containerMs(sink.id),
+        cpuStall: stallMs('cpu'),
+        ioStall: stallMs('io'),
+      })
+      // A fixed pause can leave unfinished warm-up input in the timed window.
+      // Reset on both sides and retain the original minimum settling delay.
+      assert.equal((await stats('/reset'))?.reset, true)
       await send(20)
       await sleep(400)
-      await stats('/reset')
+      await until('warm-up drain', async () => {
+        const { counters } = await stats()
+        assert.equal(counters.errors, 0)
+        assert.equal(counters.droppedOnBackpressure, 0)
+        assert.ok(counters.changesReceived <= 20 * count)
+        return (
+          counters.changesReceived === 20 * count &&
+          counters.changesProcessed === 20 * count
+        )
+      })
+      assert.equal((await stats('/reset'))?.reset, true)
       const begin = performance.now()
+      const used = usage()
       // Both Phase H legs run the same shadow reader. Only the separate
       // authenticated test ledger receives actions in the loaded leg.
       const pressure =
@@ -498,7 +590,18 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
               (error) => ({ error }),
             )
           : null
-      await send(bursts)
+      // Sustained rate over the steady part of the window. Counting from an
+      // empty pipeline to the window end charges in-flight work as lost
+      // throughput, about latency x offered rate / duration.
+      const settle = 20
+      const marks = {}
+      await send(bursts, async (i) => {
+        if (i === settle || i === bursts)
+          marks[i] = {
+            t: performance.now(),
+            n: (await stats()).counters.changesProcessed,
+          }
+      })
       const duration = (performance.now() - begin) / 1000
       const m = await stats()
       await until(
@@ -507,6 +610,15 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
       )
       await sleep(150)
       const final = await stats()
+      const after = usage()
+      const resources = Object.fromEntries(
+        Object.keys(after).map((k) => [
+          k,
+          after[k] == null || used[k] == null
+            ? null
+            : Math.round(after[k] - used[k]),
+        ]),
+      )
       assert.equal(
         (await db.collection('realtimeData').findOne({ _id: 1 })).value,
         1 - (round % 2),
@@ -523,7 +635,7 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
       )
       const load = await pressure
       if (load?.error) throw load.error
-      if (on || managed) {
+      if (reader) {
         await caughtUp(shadow)
         await shadow.stop()
       }
@@ -535,14 +647,26 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
         offered: Math.round((count * bursts) / duration),
         sent: count * bursts,
         processed: final.counters.changesProcessed,
-        rate: Math.round(m.counters.changesProcessed / duration),
+        rate: Math.round(
+          (marks[bursts].n - marks[settle].n) /
+            ((marks[bursts].t - marks[settle].t) / 1000),
+        ),
+        windowRate: Math.round(m.counters.changesProcessed / duration),
         p50: final.latencyMs.endToEnd.p50Ms,
         p99: final.latencyMs.endToEnd.p99Ms,
         receiveP99: final.latencyMs.sourceToRecv.p99Ms,
+        resources,
       }
-      results.push(row)
+      legs.push(row)
       console.log(row)
     }
+    if (legs.every((r) => r.offered >= 1980)) results.push(...legs)
+    else {
+      assert.ok(++repeats <= 3, 'load generator fell behind repeatedly')
+      rejected.push(...legs)
+      pair--
+    }
+  }
   await proc.stop()
   step('partial input')
   shadow = await start()
@@ -562,9 +686,18 @@ async function main(managed) {
     [binary, 'cs_data_processor-go'],
     [shadowBin, 'alarm-management-go'],
   ])
-    execFileSync('go', ['build', '-o', bin, '.'], {
-      cwd: path.resolve(__dirname, '..', src),
-    })
+    // K3 runs the fault-injection build. Every other mode runs the release build.
+    execFileSync(
+      'go',
+      [
+        'build',
+        ...(faults && bin === shadowBin ? ['-tags', 'shadowfault'] : []),
+        '-o',
+        bin,
+        '.',
+      ],
+      { cwd: path.resolve(__dirname, '..', src) },
+    )
   const primary = await server('telemetry'),
     replica = await server('telemetry'),
     sink = await server('evidence')
@@ -606,31 +739,101 @@ async function main(managed) {
       until,
     })
   }
-  const results = []
+  if (faults)
+    return require('./alarm-faults').run({
+      work,
+      primary,
+      replica,
+      sink,
+      uri,
+      seed,
+      processor,
+      launch,
+      children,
+      shadowBin,
+      definitionId: definitionId.toHexString(),
+      trace,
+      feed,
+    })
+  const results = [],
+    rejected = []
   for (const lang of ['go', 'node'])
-    await test(primary, replica, sink, lang, results, managed, bursts)
+    await test(primary, replica, sink, lang, results, managed, bursts, rejected)
   if (integrationOnly) {
     assert.equal(comparisons.length, 32)
     console.log('Shadow recovery passed for both processors')
     return
   }
+  // Paired comparison per pair of adjacent windows. The estimate is the
+  // Hodges-Lehmann median of the Walsh averages of on/off log ratios. The
+  // bound is the one-sided exact Wilcoxon confidence bound on the favourable
+  // side, Bonferroni-corrected over the eight gated metrics. A metric fails
+  // only when the estimate is beyond its budget and the bound excludes no
+  // change: material and statistically detectable.
+  const gated = { rate: -2, p50: 20, p99: 20, receiveP99: 20 }
+  const alpha = 0.05 / (Object.keys(gated).length * 2)
+  const critical = (() => {
+    let dist = [1]
+    for (let k = 1; k <= pairs; k++) {
+      const next = Array(dist.length + k).fill(0)
+      dist.forEach((v, i) => {
+        next[i] += v
+        next[i + k] += v
+      })
+      dist = next
+    }
+    let acc = 0,
+      c = 0
+    for (const v of dist) {
+      acc += v
+      if (acc / 2 ** pairs > alpha) break
+      c++
+    }
+    return c
+  })()
+  const percent = (x) => +(100 * (Math.exp(x) - 1)).toFixed(2)
   const summary = []
   for (const lang of ['go', 'node']) {
-    const median = (on, key) =>
+    const leg = (on) =>
       results
         .filter((r) => r.lang === lang && r.on === on)
-        .map((r) => r[key])
-        .sort((a, b) => a - b)[Math.floor(pairs / 2)]
+        .sort((a, b) => a.pair - b.pair)
+    const median = (rows, key) =>
+      rows.map((r) => r[key]).sort((a, b) => a - b)[Math.floor(rows.length / 2)]
     for (const key of ['offered', 'rate', 'p50', 'p99', 'receiveP99']) {
-      const off = median(false, key),
-        on = median(true, key)
-      summary.push({
+      const off = leg(false),
+        on = leg(true)
+      const ratios = off.map((r, i) => Math.log(on[i][key] / r[key]))
+      const walsh = []
+      for (let i = 0; i < ratios.length; i++)
+        for (let j = i; j < ratios.length; j++)
+          walsh.push((ratios[i] + ratios[j]) / 2)
+      walsh.sort((a, b) => a - b)
+      const mid = walsh.length / 2
+      const estimate =
+        walsh.length % 2
+          ? walsh[Math.floor(mid)]
+          : (walsh[mid - 1] + walsh[mid]) / 2
+      const row = {
         lang,
         key,
-        off,
-        on,
-        percent: +(100 * (on / off - 1)).toFixed(2),
-      })
+        off: median(off, key),
+        on: median(on, key),
+        estimate: percent(estimate),
+      }
+      if (key in gated) {
+        const rate = key === 'rate'
+        // critical 0 means too few pairs for any bound at this level.
+        row.bound = critical
+          ? percent(rate ? walsh[walsh.length - critical] : walsh[critical - 1])
+          : null
+        row.regression =
+          row.bound != null &&
+          (rate
+            ? row.estimate < gated[key] && row.bound < 0
+            : row.estimate > gated[key] && row.bound > 0)
+      }
+      summary.push(row)
     }
   }
   console.table(summary)
@@ -648,7 +851,9 @@ async function main(managed) {
                 ? 'managed overview, silence and acknowledgement load with shadow on in both legs'
                 : managed
                   ? 'managed acknowledgement load with shadow on in both legs'
-                  : 'shadow off vs on',
+                  : placebo
+                    ? 'A/A control without shadow'
+                    : 'shadow off vs on',
         date: new Date(),
         node: process.version,
         mongo: (await primary.admin.command({ buildInfo: 1 })).version,
@@ -656,7 +861,9 @@ async function main(managed) {
         enrolled: 1,
         bursts,
         pairs,
+        alpha,
         results,
+        rejected,
         summary,
         comparisons,
       },
@@ -664,16 +871,19 @@ async function main(managed) {
       2,
     ) + '\n',
   )
+  // Every window must offer the full load and drain it losslessly (checked
+  // above). Sustained throughput is judged on each leg's median window: a
+  // single host stall can pull one window below 1,960/s without shadow load.
   assert.ok(
-    results.every((r) => r.offered >= 1980 && r.rate >= 1960 && r.p99 > 0),
-    'offered or sustained rate too low',
+    results.every((r) => r.offered >= 1980 && r.p99 > 0),
+    'offered rate too low',
   )
   assert.ok(
-    summary.every(
-      (m) =>
-        m.key === 'offered' ||
-        (m.key === 'rate' ? m.percent >= -2 : m.percent <= 20),
-    ),
+    summary.every((m) => m.key !== 'rate' || Math.min(m.off, m.on) >= 1960),
+    'median sustained rate too low',
+  )
+  assert.ok(
+    summary.every((m) => !m.regression),
     'investigate latency or throughput regression',
   )
 }
@@ -684,6 +894,8 @@ async function run(managed) {
     await Promise.allSettled([...children].map((c) => c.stop()))
     await Promise.allSettled(clients.map((c) => c.close()))
     for (const id of containers) docker('rm', '-f', id)
+    for (const dir of evidenceDirs)
+      fs.rmSync(dir, { recursive: true, force: true })
   }
 }
 if (require.main === module)

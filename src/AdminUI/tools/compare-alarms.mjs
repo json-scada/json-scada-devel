@@ -61,9 +61,37 @@ for (const row of pair.flat()) {
   for (const name of ['readMs', 'ackMs'])
     assert.equal(row[name].requests, reference.server[name].requests)
 }
+// A median of per-round p99 over 100 requests tracks each round's second
+// slowest request. Pool all requests per side and take the percentile once.
+function pooled(name, q, limitKey) {
+  const [legacy, candidate] = pair.map((rows) => {
+    const all = rows.flatMap((row) => {
+      assert(Array.isArray(row[limitKey].samples), 'regenerate ' + limitKey)
+      assert.equal(row[limitKey].samples.length, row[limitKey].requests)
+      return row[limitKey].samples
+    })
+    all.sort((a, b) => a - b)
+    return all[Math.ceil(all.length * q) - 1]
+  })
+  assert(legacy > 0 && candidate > 0, name)
+  const change = 100 * (candidate / legacy - 1)
+  const tolerance = comparison.medianMaxIncreasePercent[limitKey]
+  assert(Number.isFinite(tolerance))
+  if (change > tolerance) failures.push(name)
+  results[name] = {
+    legacy: round(legacy),
+    candidate: round(candidate),
+    changePercent: round(change),
+    tolerance,
+    pooled: pair.map((rows) => rows.length * rows[0][limitKey].requests),
+    samples: pair.map((rows) =>
+      rows.map((row) => round(row[limitKey]['p' + Math.round(q * 100)]))
+    ),
+  }
+}
 for (const name of ['readMs', 'ackMs'])
-  for (const q of ['p95', 'p99'])
-    compare(name + '.' + q, pair, (row) => row[name][q], name)
+  for (const q of [0.95, 0.99])
+    pooled(name + '.p' + Math.round(q * 100), q, name)
 for (const name of ['scanned', 'docsExamined'])
   compare(name, pair, (row) => row[name])
 for (const name of [

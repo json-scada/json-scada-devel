@@ -8,13 +8,15 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 
 ## Ownership
 
-- `alarm-checks.js` runs the fast and replica suites locally and in the alarm management workflow. Keep the fast suite Docker-free and the replica suite on generated loopback instances. Use Node 26.15 or later for seeded test order.
+- `alarm-release.sh` runs sequential candidate checks. `alarm-package.js` stages the versioned component bundle under `work/release-*`. Include the replay delta, sanitized traces and both failed and passing comparisons. Keep site configuration, fault binaries and automatic activation out.
+- `alarm-checks.js` runs the fast and replica suites locally and in the alarm management workflow. The replica suite extracts the pre-alarm-management reference revision into its `work/check-*` directory and fails when its lockfiles differ from this checkout. Keep the fast suite Docker-free and the replica suite on generated loopback instances. Use Node 26.15 or later for seeded test order.
 - Preserve the build revision, seed, ordered operations and failed source locations in `work/check-*/trace.jsonl`. Upload only this trace. Exclude configs, credentials, request bodies, browser storage, raw assertions and database dumps.
 
 - Owns `run-benchmark.js` (orchestration, seeding, measurement, report), `package.json`
 - `alarm-ledger.js` owns the independent burst oracle and measurements. Compare original operations through an end marker after drain, preserving order per writer. Keep TTL queue coverage legacy-only and shadow evidence on the isolated replica set.
+- `alarm-faults.js` owns the K3 shadow fault matrix. Use only the `shadowfault` test build and the disposable evidence replica set. Compare recovery with the K2 oracle. Stop every shadow process after each scenario.
 - Owns the standalone Phase F capture experiment in `alarm-capture.js`. Keep the fixture, failure injection and measurements isolated from both deployed processors.
-- Owns `alarm-shadow.js` and its paired processor measurements. Keep the same replica topology and workload for both legs. For Phase G vary the shadow reader. For Phase H keep it running in both legs and vary only the separate action workload. Record configuration inspections, silence and control actions separately from acknowledgements for the optional Phase H loads. Use fresh local containers and a dedicated test store. Never accept external connection strings.
+- Owns `alarm-shadow.js` and its paired processor measurements. Keep the same replica topology and workload for both legs. Confirm every warm-up input was received and processed before resetting timed counters. Gate shadow effects with the paired Hodges-Lehmann estimate and Bonferroni-corrected Wilcoxon bound over at least 15 pairs, never medians of a few per-window tails. Keep the A/A control (`ALARM_SHADOW_PLACEBO=1`) in the release run; a control regression makes the result inconclusive, never a pass. Never change a budget without recording an A/A calibration. For Phase G vary the shadow reader. For Phase H keep it running in both legs and vary only the separate action workload. Record configuration inspections, silence and control actions separately from acknowledgements for the optional Phase H loads. Use fresh local containers and a dedicated test store. Never accept external connection strings.
 - Protocol components are the load generator and client in [iec60870-5](../iec60870-5/AGENTS.md), [dnp3-go](../dnp3-go/AGENTS.md) and [OPC-UA-Client-Go](../OPC-UA-Client-Go/AGENTS.md). All use the same data processors ([Go](../cs_data_processor-go/AGENTS.md), [Node.js](../cs_data_processor/AGENTS.md)).
 - Not part of any installer, image or service: a development tool only
 
@@ -38,11 +40,13 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 
 ## Verification
 
+- Run `npm run alarm-release` on an idle Linux host. Verify the extracted hashes, startup refusals and manifest. Preserve a nonzero exit for a blocked candidate.
 - Run `node alarm-checks.js fast` and `node alarm-checks.js replica` here. Set `ALARM_TEST_SEED` to repeat an order. Keep the two-processor recovery trace in integration mode and performance thresholds in the separate paired benchmark.
 
 - From `src/server_realtime_auth`, run `ALARM_MANAGED_BENCH=1 node --test --test-name-pattern='managed processor isolation' alarm-regression.js` without competing tests. Preserve failed comparisons and report processor latency and throughput separately.
 - `node --check run-benchmark.js`
 - `node --test alarm-ledger.test.js` checks the oracle without Docker. Run `npm run alarm-ledger` separately on Linux for the six indexed burst cases. Keep raw traces local.
+- `npm run alarm-faults` crashes and pauses the shadow at each pipeline boundary for both processors. The replica suite runs it.
 - `npm run alarm-capture` checks six processor/path combinations, transactional recovery, leader fencing, lost history and capture cost.
 - `npm run alarm-shadow` tests both processors, approval bindings, restart, projection replay, stale ownership, evidence gaps, end-to-end latency and throughput.
 - `npm run quick` (10k IEC 104 tags, both modes; expects 0 wrong final values and 0 dropped at 2k values/s)

@@ -822,3 +822,12 @@ Run `node --test --test-name-pattern='alarm configuration export|alarm runtime r
 3. Treat restored heartbeats and leases as historical. Fence prior writers before allowing replay. Check the manifest and retained input interval against the source. A copied resume token alone cannot establish stream continuity on another replica set. Stop on gaps, changed generations, missing receipts or an unverifiable source boundary.
 4. Reconcile pending actions, deadlines, alarms, audio and issue receipts. The test resumes a reviewed checkpoint, applies a buffered expiry once, retains the unacknowledged demand and rejects the previous writer. It checks a synthetic shadow epoch takeover, drains a partially processed reporting stream twice and verifies that a retried submission returns AM-1 before the next case receives AM-2.
 5. Require operational acceptance and writer qualification before presentation or takeover. The rehearsal verifies MongoDB application data on two disposable replicas. It does not restore replica-set configuration, the oplog, external historians, service secrets or a live leader.
+
+## Mixed-version operation
+
+Servers from before alarm management and current servers can share one database during an upgrade. The K4 regression checks this with revision `74e6e5dc`.
+
+- Set the same `JS_JWT_SECRET` on every server that shares sign-ins. Without it each process signs with a random secret and refuses sessions from other processes.
+- Signing out on any server reaches the others within the 10-second revocation refresh. Rights changes apply to legacy acknowledgements and lists within the 10-second rights cache. Changing a user's token version rejects earlier tokens at once. Managed laboratory actions read rights on every request.
+- Older servers and displays acknowledge by point and ignore occurrence IDs. For a point outside the user's stations an older server answers `GoodNoData` without writing. The current server answers `BadNodeIdInvalid`.
+- An older client's silence clears only its stations from the legacy beep point. Managed laboratory audio and issue records are invisible to older servers.

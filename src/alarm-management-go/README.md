@@ -31,7 +31,7 @@ The evidence store commits `inputs`, immutable `decisions`, condition state and 
 
 Inspect logs for input watermark age, outstanding deadlines, decision count, projection lag and epoch. A retained `checkpoint.gap` blocks automatic continuation. Investigate the last token, input interval and point binding before starting a fresh comparison. Partial updates, replacements, deleted points, configuration drift, invalidated streams and expired resume history must never be treated as normal returns. Queue ingestion, double-point encodings, bitstrings, calculated points and system points are outside this pilot.
 
-Run `go test ./...` and `go vet ./...` here. Use the paired benchmark on the target class of hardware before expanding the enrollment.
+Run `go test ./...`, `go vet ./...` and `go vet -tags shadowfault ./...` here. The `shadowfault` tag builds a test-only binary with crash and pause points for the [fault injection](../benchmark/README.md#alarm-fault-injection) check. Never deploy it. Use the paired benchmark on the target class of hardware before expanding the enrollment.
 
 ## Read-only diagnostics
 

@@ -23,6 +23,9 @@
 
 ## Verification
 
+- For K5, keep `release-3.md` aligned with the packaged compatibility matrix, schema upgrade, rollback and active blockers. Retain the rc.1 processor comparisons, the rc.2 API comparison and the `phase-k5-control`, `-paired` and `-shared` investigation results alongside later evidence. A new candidate number, never a re-run, supersedes a blocked candidate. Assembly never authorizes deployment.
+- For K4, run the reference server unmodified. Separate its documented legacy answers from defects. State cache and revocation bounds measured for session changes.
+- For K3, retain `faults.json` from `npm run alarm-faults` in `src/benchmark` as `phase-k3-results.json`. Keep shadow pipeline faults separate from managed acknowledgement coverage. State the shortened transaction lifetime of the test store.
 - For K2, retain the six-case `summary.json` from `npm run alarm-ledger` in `src/benchmark` as `phase-k2-results.json`. Distinguish point latency from alarm persistence and burst correctness from deployment qualification.
 - For K1, keep fast checks and disposable replica integration independent. Tie replay evidence to the actual revision, seed and ordered steps. Keep timing qualification separate.
 - For J5, document the scope and freshness of shadow readiness, the bounded drift sample and the distinction between private projection and operator delivery. Keep diagnostics outside processor measurement windows.

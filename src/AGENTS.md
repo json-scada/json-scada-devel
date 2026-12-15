@@ -59,7 +59,7 @@ All source code for the JSON-SCADA platform: protocol drivers, web UI, data proc
 - `alarm-management-go/AGENTS.md` — independent alarm shadow reader, qualification, recovery and private comparison projections. Keep its processing and writes out of both data processors.
 - [cs_data_processor](cs_data_processor/AGENTS.md) — Change stream data processor (Node.js)
 - [cs_data_processor-go](cs_data_processor-go/AGENTS.md) — Change stream data processor (Go, drop-in alternative)
-- [benchmark](benchmark/AGENTS.md) — Realtime data path benchmarks and seeded alarm CI checks on disposable fixtures (Node.js development tools)
+- [benchmark](benchmark/AGENTS.md) — Realtime data path benchmarks, seeded alarm CI checks and local release candidate assembly on disposable fixtures (Node.js development tools)
 - [process_pg_sql](process_pg_sql/AGENTS.md) — Loads the SQL files queued in `sql/` into PostgreSQL (Node.js; `process_pg_hist`/`process_pg_rtdata` services)
 - [OPC-UA-Client-Go](OPC-UA-Client-Go/AGENTS.md) — OPC UA client driver (Go; the only OPC UA client, no .NET runtime)
 - [OPC-UA-Server](OPC-UA-Server/AGENTS.md) — OPC UA server driver (Node.js)

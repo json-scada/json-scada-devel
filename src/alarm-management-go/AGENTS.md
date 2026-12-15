@@ -7,7 +7,7 @@ Evaluate approved supervised alarms independently of realtime operation.
 ## Ownership
 
 - `diagnostics.go` owns one-shot read-only shadow readiness. Use the evidence replica alone and bounded snapshot lookups. Never emit tag, occurrence or token identifiers. Persist leader identity, commit freshness and projection failures only on the fenced private checkpoint.
-- `engine.go` owns deterministic transitions and deadlines. `source.go` verifies immutable register references and decodes original change events. `store.go` owns epoch fencing, the checkpoint, input ledger, decisions and private projections. `main.go` controls the two clients and capture loop.
+- `engine.go` owns deterministic transitions and deadlines. `source.go` verifies immutable register references and decodes original change events. `store.go` owns epoch fencing, the checkpoint, input ledger, decisions and private projections. `main.go` controls the two clients and capture loop. `fault.go` (build tag `shadowfault`) owns K3 crash and pause points. `nofault.go` keeps release builds free of them.
 
 ## Local Contracts
 
@@ -18,11 +18,12 @@ Evaluate approved supervised alarms independently of realtime operation.
 
 ## Work Guidance
 
+- Never package or deploy a `shadowfault` build. Name a new fault point after the pipeline boundary it interrupts and cover it in `src/benchmark/alarm-faults.js`.
 - Keep event-time evaluation reproducible across restart. Test changes to conversion or thresholds against both legacy processors and explicitly classify differences.
 
 ## Verification
 
-- Run `go build -o /tmp/alarm-shadow .`, `go vet ./...` and `go test ./...` here.
+- Run `go build -o /tmp/alarm-shadow .`, `go vet ./...`, `go vet -tags shadowfault ./...` and `go test ./...` here.
 - Run `npm run alarm-shadow` in `src/benchmark` on a Docker host. Review paired latency, throughput, lost inputs and final values before accepting changes.
 
 ## Child DOX Index

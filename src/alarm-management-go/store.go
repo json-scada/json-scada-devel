@@ -92,6 +92,9 @@ func (s store) save(ctx context.Context, c *Checkpoint, inputs []Evidence, decis
 				return err
 			}
 		}
+		if len(inputs) > 0 || len(decisions) > 0 {
+			fault("journal")
+		}
 		return nil
 	})
 }

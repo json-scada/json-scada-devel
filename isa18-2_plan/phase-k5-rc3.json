@@ -1,0 +1,3632 @@
+{
+  "candidate": "isa18-2-3.0.0-rc.3",
+  "status": "local candidate for assessment",
+  "control": {
+    "comparison": "A/A control without shadow",
+    "date": "2026-12-15T23:07:04.804Z",
+    "node": "v26.15.0",
+    "mongo": "8.0.40",
+    "points": 100,
+    "enrolled": 1,
+    "bursts": 80,
+    "pairs": 15,
+    "alpha": 0.00625,
+    "results": [
+      {
+        "lang": "go",
+        "pair": 0,
+        "on": false,
+        "offered": 1995,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2018,
+        "windowRate": 1995,
+        "p50": 80.384,
+        "p99": 162.816,
+        "receiveP99": 158.72,
+        "resources": {
+          "processor": 1570,
+          "shadow": 0,
+          "primary": 9307,
+          "secondary": 11992,
+          "evidence": 95,
+          "cpuStall": 14,
+          "ioStall": 134
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 0,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2020,
+        "windowRate": 1997,
+        "p50": 85.504,
+        "p99": 138.24,
+        "receiveP99": 84.48,
+        "resources": {
+          "processor": 1660,
+          "shadow": 0,
+          "primary": 10084,
+          "secondary": 12094,
+          "evidence": 111,
+          "cpuStall": 15,
+          "ioStall": 165
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 1,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2004,
+        "windowRate": 1999,
+        "p50": 82.432,
+        "p99": 142.336,
+        "receiveP99": 71.168,
+        "resources": {
+          "processor": 1570,
+          "shadow": 0,
+          "primary": 9651,
+          "secondary": 12318,
+          "evidence": 91,
+          "cpuStall": 13,
+          "ioStall": 156
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 1,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2008,
+        "windowRate": 1999,
+        "p50": 85.504,
+        "p99": 121.344,
+        "receiveP99": 81.408,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 9657,
+          "secondary": 12514,
+          "evidence": 139,
+          "cpuStall": 14,
+          "ioStall": 150
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 2,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1993,
+        "windowRate": 1998,
+        "p50": 84.48,
+        "p99": 144.384,
+        "receiveP99": 78.336,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 10120,
+          "secondary": 12543,
+          "evidence": 82,
+          "cpuStall": 14,
+          "ioStall": 145
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 2,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1979,
+        "windowRate": 1974,
+        "p50": 81.408,
+        "p99": 122.368,
+        "receiveP99": 75.264,
+        "resources": {
+          "processor": 1510,
+          "shadow": 0,
+          "primary": 9836,
+          "secondary": 12473,
+          "evidence": 71,
+          "cpuStall": 13,
+          "ioStall": 154
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 3,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2007,
+        "windowRate": 1999,
+        "p50": 78.336,
+        "p99": 112.128,
+        "receiveP99": 68.096,
+        "resources": {
+          "processor": 1430,
+          "shadow": 0,
+          "primary": 9374,
+          "secondary": 12224,
+          "evidence": 79,
+          "cpuStall": 13,
+          "ioStall": 146
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 3,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2007,
+        "windowRate": 1998,
+        "p50": 82.432,
+        "p99": 132.096,
+        "receiveP99": 129.536,
+        "resources": {
+          "processor": 1540,
+          "shadow": 0,
+          "primary": 9796,
+          "secondary": 11939,
+          "evidence": 116,
+          "cpuStall": 14,
+          "ioStall": 145
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 4,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1990,
+        "windowRate": 1985,
+        "p50": 80.384,
+        "p99": 132.096,
+        "receiveP99": 74.24,
+        "resources": {
+          "processor": 1500,
+          "shadow": 0,
+          "primary": 9665,
+          "secondary": 12295,
+          "evidence": 121,
+          "cpuStall": 12,
+          "ioStall": 150
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 4,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2032,
+        "windowRate": 1999,
+        "p50": 87.552,
+        "p99": 140.288,
+        "receiveP99": 150.528,
+        "resources": {
+          "processor": 1550,
+          "shadow": 0,
+          "primary": 9158,
+          "secondary": 11481,
+          "evidence": 98,
+          "cpuStall": 11,
+          "ioStall": 163
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 5,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1999,
+        "p50": 79.36,
+        "p99": 136.192,
+        "receiveP99": 66.048,
+        "resources": {
+          "processor": 1570,
+          "shadow": 0,
+          "primary": 9760,
+          "secondary": 12714,
+          "evidence": 124,
+          "cpuStall": 12,
+          "ioStall": 167
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 5,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2013,
+        "windowRate": 1999,
+        "p50": 78.336,
+        "p99": 134.144,
+        "receiveP99": 94.72,
+        "resources": {
+          "processor": 1510,
+          "shadow": 0,
+          "primary": 9767,
+          "secondary": 12722,
+          "evidence": 85,
+          "cpuStall": 13,
+          "ioStall": 137
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 6,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1988,
+        "windowRate": 1993,
+        "p50": 81.408,
+        "p99": 117.248,
+        "receiveP99": 130.56,
+        "resources": {
+          "processor": 1470,
+          "shadow": 0,
+          "primary": 9589,
+          "secondary": 12590,
+          "evidence": 102,
+          "cpuStall": 13,
+          "ioStall": 154
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 6,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1974,
+        "p50": 80.384,
+        "p99": 119.296,
+        "receiveP99": 77.312,
+        "resources": {
+          "processor": 1590,
+          "shadow": 0,
+          "primary": 9762,
+          "secondary": 12585,
+          "evidence": 106,
+          "cpuStall": 14,
+          "ioStall": 168
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 7,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2004,
+        "windowRate": 1998,
+        "p50": 84.48,
+        "p99": 138.24,
+        "receiveP99": 77.312,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 10221,
+          "secondary": 12863,
+          "evidence": 100,
+          "cpuStall": 13,
+          "ioStall": 153
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 7,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1996,
+        "windowRate": 1994,
+        "p50": 82.432,
+        "p99": 129.536,
+        "receiveP99": 88.576,
+        "resources": {
+          "processor": 1550,
+          "shadow": 0,
+          "primary": 10165,
+          "secondary": 12721,
+          "evidence": 142,
+          "cpuStall": 14,
+          "ioStall": 136
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 8,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1988,
+        "windowRate": 1978,
+        "p50": 83.456,
+        "p99": 158.72,
+        "receiveP99": 82.432,
+        "resources": {
+          "processor": 1560,
+          "shadow": 0,
+          "primary": 9894,
+          "secondary": 12525,
+          "evidence": 122,
+          "cpuStall": 13,
+          "ioStall": 151
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 8,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2030,
+        "windowRate": 1999,
+        "p50": 90.624,
+        "p99": 171.008,
+        "receiveP99": 118.272,
+        "resources": {
+          "processor": 1720,
+          "shadow": 0,
+          "primary": 9978,
+          "secondary": 13113,
+          "evidence": 126,
+          "cpuStall": 13,
+          "ioStall": 237
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 9,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2012,
+        "windowRate": 1998,
+        "p50": 87.552,
+        "p99": 142.336,
+        "receiveP99": 88.576,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 10020,
+          "secondary": 12785,
+          "evidence": 99,
+          "cpuStall": 14,
+          "ioStall": 150
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 9,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2016,
+        "windowRate": 1997,
+        "p50": 80.384,
+        "p99": 126.464,
+        "receiveP99": 122.368,
+        "resources": {
+          "processor": 1510,
+          "shadow": 0,
+          "primary": 9556,
+          "secondary": 12262,
+          "evidence": 121,
+          "cpuStall": 13,
+          "ioStall": 144
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 10,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2159,
+        "windowRate": 1999,
+        "p50": 92.672,
+        "p99": 160.768,
+        "receiveP99": 444.416,
+        "resources": {
+          "processor": 1540,
+          "shadow": 0,
+          "primary": 9033,
+          "secondary": 11397,
+          "evidence": 104,
+          "cpuStall": 12,
+          "ioStall": 335
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 10,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1984,
+        "windowRate": 1999,
+        "p50": 99.84,
+        "p99": 144.384,
+        "receiveP99": 107.008,
+        "resources": {
+          "processor": 1490,
+          "shadow": 0,
+          "primary": 9552,
+          "secondary": 12306,
+          "evidence": 137,
+          "cpuStall": 13,
+          "ioStall": 211
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 11,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1966,
+        "windowRate": 1974,
+        "p50": 93.696,
+        "p99": 132.096,
+        "receiveP99": 103.936,
+        "resources": {
+          "processor": 1560,
+          "shadow": 0,
+          "primary": 9403,
+          "secondary": 12450,
+          "evidence": 87,
+          "cpuStall": 13,
+          "ioStall": 188
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 11,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2005,
+        "windowRate": 1999,
+        "p50": 78.336,
+        "p99": 1269.76,
+        "receiveP99": 1335.296,
+        "resources": {
+          "processor": 1370,
+          "shadow": 0,
+          "primary": 7968,
+          "secondary": 11007,
+          "evidence": 115,
+          "cpuStall": 12,
+          "ioStall": 230
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 12,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2006,
+        "windowRate": 1988,
+        "p50": 80.384,
+        "p99": 129.536,
+        "receiveP99": 83.456,
+        "resources": {
+          "processor": 1560,
+          "shadow": 0,
+          "primary": 9868,
+          "secondary": 12574,
+          "evidence": 107,
+          "cpuStall": 13,
+          "ioStall": 266
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 12,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2023,
+        "windowRate": 1999,
+        "p50": 80.384,
+        "p99": 118.272,
+        "receiveP99": 89.6,
+        "resources": {
+          "processor": 1460,
+          "shadow": 0,
+          "primary": 9725,
+          "secondary": 12687,
+          "evidence": 89,
+          "cpuStall": 12,
+          "ioStall": 151
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 13,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1999,
+        "windowRate": 1981,
+        "p50": 85.504,
+        "p99": 122.368,
+        "receiveP99": 89.6,
+        "resources": {
+          "processor": 1570,
+          "shadow": 0,
+          "primary": 9872,
+          "secondary": 12429,
+          "evidence": 119,
+          "cpuStall": 13,
+          "ioStall": 147
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 13,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2020,
+        "windowRate": 1999,
+        "p50": 85.504,
+        "p99": 134.144,
+        "receiveP99": 81.408,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 10034,
+          "secondary": 12844,
+          "evidence": 93,
+          "cpuStall": 13,
+          "ioStall": 151
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 14,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1977,
+        "windowRate": 1974,
+        "p50": 84.48,
+        "p99": 121.344,
+        "receiveP99": 101.888,
+        "resources": {
+          "processor": 1490,
+          "shadow": 0,
+          "primary": 10230,
+          "secondary": 13018,
+          "evidence": 138,
+          "cpuStall": 13,
+          "ioStall": 155
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 14,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1967,
+        "windowRate": 1998,
+        "p50": 88.576,
+        "p99": 132.096,
+        "receiveP99": 125.44,
+        "resources": {
+          "processor": 1530,
+          "shadow": 0,
+          "primary": 9982,
+          "secondary": 12772,
+          "evidence": 106,
+          "cpuStall": 12,
+          "ioStall": 155
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 0,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1972,
+        "windowRate": 1999,
+        "p50": 76.288,
+        "p99": 140.288,
+        "receiveP99": 152.576,
+        "resources": {
+          "processor": 1930,
+          "shadow": 0,
+          "primary": 9122,
+          "secondary": 11900,
+          "evidence": 79,
+          "cpuStall": 14,
+          "ioStall": 141
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 0,
+        "on": true,
+        "offered": 1996,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1996,
+        "p50": 73.216,
+        "p99": 129.536,
+        "receiveP99": 230.4,
+        "resources": {
+          "processor": 1520,
+          "shadow": 0,
+          "primary": 8571,
+          "secondary": 11699,
+          "evidence": 123,
+          "cpuStall": 12,
+          "ioStall": 138
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 1,
+        "on": true,
+        "offered": 1995,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2033,
+        "windowRate": 1995,
+        "p50": 75.264,
+        "p99": 156.672,
+        "receiveP99": 264.192,
+        "resources": {
+          "processor": 1640,
+          "shadow": 0,
+          "primary": 8627,
+          "secondary": 12086,
+          "evidence": 89,
+          "cpuStall": 13,
+          "ioStall": 138
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 1,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1993,
+        "windowRate": 1977,
+        "p50": 79.36,
+        "p99": 171.008,
+        "receiveP99": 183.296,
+        "resources": {
+          "processor": 1620,
+          "shadow": 0,
+          "primary": 9313,
+          "secondary": 11877,
+          "evidence": 118,
+          "cpuStall": 13,
+          "ioStall": 148
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 2,
+        "on": false,
+        "offered": 1994,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1994,
+        "p50": 81.408,
+        "p99": 130.56,
+        "receiveP99": 86.528,
+        "resources": {
+          "processor": 1630,
+          "shadow": 0,
+          "primary": 9394,
+          "secondary": 12092,
+          "evidence": 93,
+          "cpuStall": 13,
+          "ioStall": 144
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 2,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1970,
+        "windowRate": 1998,
+        "p50": 78.336,
+        "p99": 140.288,
+        "receiveP99": 107.008,
+        "resources": {
+          "processor": 1650,
+          "shadow": 0,
+          "primary": 9409,
+          "secondary": 12148,
+          "evidence": 109,
+          "cpuStall": 13,
+          "ioStall": 147
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 3,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2033,
+        "windowRate": 1999,
+        "p50": 80.384,
+        "p99": 144.384,
+        "receiveP99": 154.624,
+        "resources": {
+          "processor": 1660,
+          "shadow": 0,
+          "primary": 9550,
+          "secondary": 12563,
+          "evidence": 88,
+          "cpuStall": 14,
+          "ioStall": 147
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 3,
+        "on": false,
+        "offered": 1990,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2017,
+        "windowRate": 1990,
+        "p50": 77.312,
+        "p99": 116.224,
+        "receiveP99": 77.312,
+        "resources": {
+          "processor": 1740,
+          "shadow": 0,
+          "primary": 9273,
+          "secondary": 12353,
+          "evidence": 176,
+          "cpuStall": 13,
+          "ioStall": 155
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 4,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1970,
+        "windowRate": 1998,
+        "p50": 82.432,
+        "p99": 659.456,
+        "receiveP99": 84.48,
+        "resources": {
+          "processor": 1690,
+          "shadow": 0,
+          "primary": 9847,
+          "secondary": 12954,
+          "evidence": 87,
+          "cpuStall": 15,
+          "ioStall": 154
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 4,
+        "on": true,
+        "offered": 1992,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1992,
+        "p50": 79.36,
+        "p99": 122.368,
+        "receiveP99": 85.504,
+        "resources": {
+          "processor": 1650,
+          "shadow": 0,
+          "primary": 9163,
+          "secondary": 12426,
+          "evidence": 94,
+          "cpuStall": 14,
+          "ioStall": 142
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 5,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1986,
+        "windowRate": 1987,
+        "p50": 77.312,
+        "p99": 142.336,
+        "receiveP99": 140.288,
+        "resources": {
+          "processor": 1680,
+          "shadow": 0,
+          "primary": 8888,
+          "secondary": 11203,
+          "evidence": 100,
+          "cpuStall": 12,
+          "ioStall": 146
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 5,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1968,
+        "windowRate": 1975,
+        "p50": 76.288,
+        "p99": 118.272,
+        "receiveP99": 77.312,
+        "resources": {
+          "processor": 1700,
+          "shadow": 0,
+          "primary": 8879,
+          "secondary": 12594,
+          "evidence": 93,
+          "cpuStall": 13,
+          "ioStall": 147
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 6,
+        "on": false,
+        "offered": 1993,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1993,
+        "p50": 77.312,
+        "p99": 127.488,
+        "receiveP99": 75.264,
+        "resources": {
+          "processor": 1710,
+          "shadow": 0,
+          "primary": 9687,
+          "secondary": 12622,
+          "evidence": 105,
+          "cpuStall": 13,
+          "ioStall": 148
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 6,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1983,
+        "windowRate": 1981,
+        "p50": 82.432,
+        "p99": 136.192,
+        "receiveP99": 108.032,
+        "resources": {
+          "processor": 1670,
+          "shadow": 0,
+          "primary": 9520,
+          "secondary": 12895,
+          "evidence": 93,
+          "cpuStall": 13,
+          "ioStall": 152
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 7,
+        "on": true,
+        "offered": 1997,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2017,
+        "windowRate": 1997,
+        "p50": 73.216,
+        "p99": 122.368,
+        "receiveP99": 97.792,
+        "resources": {
+          "processor": 1610,
+          "shadow": 0,
+          "primary": 9533,
+          "secondary": 12581,
+          "evidence": 110,
+          "cpuStall": 14,
+          "ioStall": 142
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 7,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2004,
+        "windowRate": 1989,
+        "p50": 81.408,
+        "p99": 120.32,
+        "receiveP99": 82.432,
+        "resources": {
+          "processor": 1660,
+          "shadow": 0,
+          "primary": 9744,
+          "secondary": 12754,
+          "evidence": 97,
+          "cpuStall": 14,
+          "ioStall": 147
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 8,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1999,
+        "p50": 73.216,
+        "p99": 127.488,
+        "receiveP99": 85.504,
+        "resources": {
+          "processor": 1540,
+          "shadow": 0,
+          "primary": 9234,
+          "secondary": 12218,
+          "evidence": 93,
+          "cpuStall": 13,
+          "ioStall": 151
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 8,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1981,
+        "windowRate": 1998,
+        "p50": 79.36,
+        "p99": 120.32,
+        "receiveP99": 144.384,
+        "resources": {
+          "processor": 1530,
+          "shadow": 0,
+          "primary": 8890,
+          "secondary": 11645,
+          "evidence": 91,
+          "cpuStall": 13,
+          "ioStall": 150
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 9,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1941,
+        "windowRate": 1954,
+        "p50": 81.408,
+        "p99": 128.512,
+        "receiveP99": 168.96,
+        "resources": {
+          "processor": 1550,
+          "shadow": 0,
+          "primary": 9006,
+          "secondary": 12141,
+          "evidence": 121,
+          "cpuStall": 13,
+          "ioStall": 209
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 9,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2028,
+        "windowRate": 1977,
+        "p50": 99.84,
+        "p99": 522.24,
+        "receiveP99": 171.008,
+        "resources": {
+          "processor": 1550,
+          "shadow": 0,
+          "primary": 9410,
+          "secondary": 11906,
+          "evidence": 134,
+          "cpuStall": 13,
+          "ioStall": 182
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 10,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1962,
+        "windowRate": 1945,
+        "p50": 102.912,
+        "p99": 148.48,
+        "receiveP99": 128.512,
+        "resources": {
+          "processor": 1450,
+          "shadow": 0,
+          "primary": 9856,
+          "secondary": 12230,
+          "evidence": 118,
+          "cpuStall": 13,
+          "ioStall": 190
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 10,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1976,
+        "windowRate": 1965,
+        "p50": 99.84,
+        "p99": 150.528,
+        "receiveP99": 126.464,
+        "resources": {
+          "processor": 1610,
+          "shadow": 0,
+          "primary": 9339,
+          "secondary": 11906,
+          "evidence": 134,
+          "cpuStall": 13,
+          "ioStall": 166
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 11,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2004,
+        "windowRate": 1990,
+        "p50": 97.792,
+        "p99": 195.584,
+        "receiveP99": 162.816,
+        "resources": {
+          "processor": 1590,
+          "shadow": 0,
+          "primary": 9323,
+          "secondary": 11938,
+          "evidence": 107,
+          "cpuStall": 13,
+          "ioStall": 170
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 11,
+        "on": false,
+        "offered": 1996,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2008,
+        "windowRate": 1978,
+        "p50": 93.696,
+        "p99": 160.768,
+        "receiveP99": 115.2,
+        "resources": {
+          "processor": 1800,
+          "shadow": 0,
+          "primary": 9763,
+          "secondary": 12718,
+          "evidence": 133,
+          "cpuStall": 13,
+          "ioStall": 208
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 12,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1986,
+        "windowRate": 1999,
+        "p50": 85.504,
+        "p99": 166.912,
+        "receiveP99": 370.688,
+        "resources": {
+          "processor": 1620,
+          "shadow": 0,
+          "primary": 9006,
+          "secondary": 12422,
+          "evidence": 105,
+          "cpuStall": 13,
+          "ioStall": 190
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 12,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1966,
+        "windowRate": 1973,
+        "p50": 80.384,
+        "p99": 124.416,
+        "receiveP99": 79.36,
+        "resources": {
+          "processor": 1610,
+          "shadow": 0,
+          "primary": 9300,
+          "secondary": 12287,
+          "evidence": 99,
+          "cpuStall": 13,
+          "ioStall": 151
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 13,
+        "on": true,
+        "offered": 1993,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2008,
+        "windowRate": 1993,
+        "p50": 79.36,
+        "p99": 128.512,
+        "receiveP99": 78.336,
+        "resources": {
+          "processor": 1670,
+          "shadow": 0,
+          "primary": 9403,
+          "secondary": 12432,
+          "evidence": 113,
+          "cpuStall": 13,
+          "ioStall": 157
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 13,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2008,
+        "windowRate": 1983,
+        "p50": 74.24,
+        "p99": 116.224,
+        "receiveP99": 74.24,
+        "resources": {
+          "processor": 1590,
+          "shadow": 0,
+          "primary": 8977,
+          "secondary": 12079,
+          "evidence": 89,
+          "cpuStall": 13,
+          "ioStall": 145
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 14,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2020,
+        "windowRate": 1989,
+        "p50": 82.432,
+        "p99": 144.384,
+        "receiveP99": 101.888,
+        "resources": {
+          "processor": 1630,
+          "shadow": 0,
+          "primary": 9554,
+          "secondary": 12295,
+          "evidence": 111,
+          "cpuStall": 12,
+          "ioStall": 146
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 14,
+        "on": true,
+        "offered": 1991,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1998,
+        "windowRate": 1991,
+        "p50": 81.408,
+        "p99": 177.152,
+        "receiveP99": 108.032,
+        "resources": {
+          "processor": 1780,
+          "shadow": 0,
+          "primary": 9476,
+          "secondary": 12050,
+          "evidence": 91,
+          "cpuStall": 14,
+          "ioStall": 144
+        }
+      }
+    ],
+    "rejected": [],
+    "summary": [
+      {
+        "lang": "go",
+        "key": "offered",
+        "off": 1999,
+        "on": 1999,
+        "estimate": 0
+      },
+      {
+        "lang": "go",
+        "key": "rate",
+        "off": 2006,
+        "on": 2004,
+        "estimate": -0.11,
+        "bound": 0.85,
+        "regression": false
+      },
+      {
+        "lang": "go",
+        "key": "p50",
+        "off": 82.432,
+        "on": 85.504,
+        "estimate": 3.14,
+        "bound": -1.26,
+        "regression": false
+      },
+      {
+        "lang": "go",
+        "key": "p99",
+        "off": 132.096,
+        "on": 136.192,
+        "estimate": -2.98,
+        "bound": -15.17,
+        "regression": false
+      },
+      {
+        "lang": "go",
+        "key": "receiveP99",
+        "off": 94.72,
+        "on": 88.576,
+        "estimate": -20.48,
+        "bound": -62.24,
+        "regression": false
+      },
+      {
+        "lang": "node",
+        "key": "offered",
+        "off": 1999,
+        "on": 1998,
+        "estimate": -0.05
+      },
+      {
+        "lang": "node",
+        "key": "rate",
+        "off": 2000,
+        "on": 1998,
+        "estimate": -0.04,
+        "bound": 1.03,
+        "regression": false
+      },
+      {
+        "lang": "node",
+        "key": "p50",
+        "off": 81.408,
+        "on": 79.36,
+        "estimate": -1.25,
+        "bound": -6.95,
+        "regression": false
+      },
+      {
+        "lang": "node",
+        "key": "p99",
+        "off": 140.288,
+        "on": 136.192,
+        "estimate": 0.68,
+        "bound": -52.29,
+        "regression": false
+      },
+      {
+        "lang": "node",
+        "key": "receiveP99",
+        "off": 86.528,
+        "on": 126.464,
+        "estimate": 23.65,
+        "bound": -1.2,
+        "regression": false
+      }
+    ],
+    "comparisons": [
+      {
+        "lang": "go",
+        "seq": 1,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 2,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 3,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 4,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 5,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 6,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 7,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 8,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 9,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 10,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 11,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 12,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 13,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 14,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 15,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 16,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 1,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 2,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 3,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 4,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 5,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 6,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 7,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 8,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 9,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 10,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 11,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 12,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 13,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 14,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 15,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 16,
+        "disposition": "intentional"
+      }
+    ]
+  },
+  "shadow": {
+    "comparison": "shadow off vs on",
+    "date": "2026-12-15T23:13:36.512Z",
+    "node": "v26.15.0",
+    "mongo": "8.0.40",
+    "points": 100,
+    "enrolled": 1,
+    "bursts": 80,
+    "pairs": 15,
+    "alpha": 0.00625,
+    "results": [
+      {
+        "lang": "go",
+        "pair": 0,
+        "on": false,
+        "offered": 1997,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2028,
+        "windowRate": 1997,
+        "p50": 78.336,
+        "p99": 123.392,
+        "receiveP99": 89.6,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 9291,
+          "secondary": 12083,
+          "evidence": 95,
+          "cpuStall": 14,
+          "ioStall": 136
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 0,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1981,
+        "windowRate": 1997,
+        "p50": 81.408,
+        "p99": 120.32,
+        "receiveP99": 97.792,
+        "resources": {
+          "processor": 1570,
+          "shadow": 50,
+          "primary": 9779,
+          "secondary": 12596,
+          "evidence": 153,
+          "cpuStall": 13,
+          "ioStall": 162
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 1,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1998,
+        "windowRate": 1998,
+        "p50": 85.504,
+        "p99": 138.24,
+        "receiveP99": 120.32,
+        "resources": {
+          "processor": 1620,
+          "shadow": 60,
+          "primary": 9967,
+          "secondary": 12861,
+          "evidence": 130,
+          "cpuStall": 16,
+          "ioStall": 145
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 1,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2030,
+        "windowRate": 1999,
+        "p50": 82.432,
+        "p99": 123.392,
+        "receiveP99": 78.336,
+        "resources": {
+          "processor": 1560,
+          "shadow": 0,
+          "primary": 9950,
+          "secondary": 12810,
+          "evidence": 115,
+          "cpuStall": 14,
+          "ioStall": 173
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 2,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2007,
+        "windowRate": 1994,
+        "p50": 82.432,
+        "p99": 114.176,
+        "receiveP99": 71.168,
+        "resources": {
+          "processor": 1630,
+          "shadow": 0,
+          "primary": 10121,
+          "secondary": 12419,
+          "evidence": 83,
+          "cpuStall": 14,
+          "ioStall": 148
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 2,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2033,
+        "windowRate": 1999,
+        "p50": 83.456,
+        "p99": 115.2,
+        "receiveP99": 74.24,
+        "resources": {
+          "processor": 1560,
+          "shadow": 50,
+          "primary": 9845,
+          "secondary": 12644,
+          "evidence": 125,
+          "cpuStall": 13,
+          "ioStall": 144
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 3,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2009,
+        "windowRate": 1992,
+        "p50": 83.456,
+        "p99": 140.288,
+        "receiveP99": 88.576,
+        "resources": {
+          "processor": 1660,
+          "shadow": 40,
+          "primary": 10259,
+          "secondary": 12848,
+          "evidence": 216,
+          "cpuStall": 13,
+          "ioStall": 161
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 3,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2029,
+        "windowRate": 1999,
+        "p50": 84.48,
+        "p99": 130.56,
+        "receiveP99": 84.48,
+        "resources": {
+          "processor": 1650,
+          "shadow": 0,
+          "primary": 10073,
+          "secondary": 12179,
+          "evidence": 98,
+          "cpuStall": 14,
+          "ioStall": 154
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 4,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1998,
+        "p50": 82.432,
+        "p99": 144.384,
+        "receiveP99": 95.744,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 10097,
+          "secondary": 12837,
+          "evidence": 95,
+          "cpuStall": 13,
+          "ioStall": 151
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 4,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1982,
+        "windowRate": 1994,
+        "p50": 81.408,
+        "p99": 142.336,
+        "receiveP99": 71.168,
+        "resources": {
+          "processor": 1620,
+          "shadow": 60,
+          "primary": 9712,
+          "secondary": 12832,
+          "evidence": 140,
+          "cpuStall": 14,
+          "ioStall": 145
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 5,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1983,
+        "windowRate": 1974,
+        "p50": 83.456,
+        "p99": 166.912,
+        "receiveP99": 105.984,
+        "resources": {
+          "processor": 1610,
+          "shadow": 60,
+          "primary": 10056,
+          "secondary": 12700,
+          "evidence": 132,
+          "cpuStall": 14,
+          "ioStall": 158
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 5,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1998,
+        "windowRate": 1997,
+        "p50": 82.432,
+        "p99": 144.384,
+        "receiveP99": 121.344,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 10002,
+          "secondary": 12413,
+          "evidence": 117,
+          "cpuStall": 13,
+          "ioStall": 158
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 6,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1996,
+        "windowRate": 1999,
+        "p50": 81.408,
+        "p99": 122.368,
+        "receiveP99": 72.192,
+        "resources": {
+          "processor": 1640,
+          "shadow": 0,
+          "primary": 10164,
+          "secondary": 12686,
+          "evidence": 87,
+          "cpuStall": 14,
+          "ioStall": 149
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 6,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1991,
+        "windowRate": 1974,
+        "p50": 103.936,
+        "p99": 171.008,
+        "receiveP99": 109.056,
+        "resources": {
+          "processor": 1620,
+          "shadow": 50,
+          "primary": 10162,
+          "secondary": 13411,
+          "evidence": 146,
+          "cpuStall": 14,
+          "ioStall": 289
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 7,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1978,
+        "windowRate": 1983,
+        "p50": 86.528,
+        "p99": 132.096,
+        "receiveP99": 89.6,
+        "resources": {
+          "processor": 1620,
+          "shadow": 40,
+          "primary": 10492,
+          "secondary": 13412,
+          "evidence": 131,
+          "cpuStall": 13,
+          "ioStall": 166
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 7,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1979,
+        "windowRate": 1982,
+        "p50": 81.408,
+        "p99": 119.296,
+        "receiveP99": 69.12,
+        "resources": {
+          "processor": 1610,
+          "shadow": 0,
+          "primary": 10170,
+          "secondary": 13025,
+          "evidence": 93,
+          "cpuStall": 14,
+          "ioStall": 149
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 8,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2014,
+        "windowRate": 1990,
+        "p50": 82.432,
+        "p99": 132.096,
+        "receiveP99": 80.384,
+        "resources": {
+          "processor": 1530,
+          "shadow": 0,
+          "primary": 9924,
+          "secondary": 12867,
+          "evidence": 97,
+          "cpuStall": 13,
+          "ioStall": 153
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 8,
+        "on": true,
+        "offered": 1996,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1990,
+        "p50": 90.624,
+        "p99": 160.768,
+        "receiveP99": 211.968,
+        "resources": {
+          "processor": 1580,
+          "shadow": 50,
+          "primary": 9011,
+          "secondary": 11973,
+          "evidence": 135,
+          "cpuStall": 14,
+          "ioStall": 213
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 9,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2015,
+        "windowRate": 1999,
+        "p50": 94.72,
+        "p99": 218.112,
+        "receiveP99": 205.824,
+        "resources": {
+          "processor": 1510,
+          "shadow": 30,
+          "primary": 9350,
+          "secondary": 12455,
+          "evidence": 176,
+          "cpuStall": 14,
+          "ioStall": 228
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 9,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2026,
+        "windowRate": 1993,
+        "p50": 95.744,
+        "p99": 152.576,
+        "receiveP99": 175.104,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 9214,
+          "secondary": 11867,
+          "evidence": 121,
+          "cpuStall": 13,
+          "ioStall": 183
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 10,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2017,
+        "windowRate": 1999,
+        "p50": 99.84,
+        "p99": 509.952,
+        "receiveP99": 481.28,
+        "resources": {
+          "processor": 1450,
+          "shadow": 0,
+          "primary": 8583,
+          "secondary": 11282,
+          "evidence": 124,
+          "cpuStall": 12,
+          "ioStall": 287
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 10,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1988,
+        "windowRate": 1974,
+        "p50": 82.432,
+        "p99": 126.464,
+        "receiveP99": 107.008,
+        "resources": {
+          "processor": 1610,
+          "shadow": 50,
+          "primary": 9807,
+          "secondary": 12815,
+          "evidence": 169,
+          "cpuStall": 13,
+          "ioStall": 145
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 11,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1985,
+        "windowRate": 1981,
+        "p50": 86.528,
+        "p99": 124.416,
+        "receiveP99": 82.432,
+        "resources": {
+          "processor": 1660,
+          "shadow": 40,
+          "primary": 10257,
+          "secondary": 13514,
+          "evidence": 137,
+          "cpuStall": 14,
+          "ioStall": 140
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 11,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1967,
+        "windowRate": 1974,
+        "p50": 95.744,
+        "p99": 142.336,
+        "receiveP99": 99.84,
+        "resources": {
+          "processor": 1660,
+          "shadow": 0,
+          "primary": 10207,
+          "secondary": 13286,
+          "evidence": 113,
+          "cpuStall": 14,
+          "ioStall": 237
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 12,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1969,
+        "windowRate": 1976,
+        "p50": 84.48,
+        "p99": 127.488,
+        "receiveP99": 75.264,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 10063,
+          "secondary": 13101,
+          "evidence": 91,
+          "cpuStall": 14,
+          "ioStall": 151
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 12,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1966,
+        "windowRate": 1986,
+        "p50": 83.456,
+        "p99": 123.392,
+        "receiveP99": 90.624,
+        "resources": {
+          "processor": 1590,
+          "shadow": 50,
+          "primary": 10207,
+          "secondary": 12957,
+          "evidence": 132,
+          "cpuStall": 15,
+          "ioStall": 143
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 13,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2008,
+        "windowRate": 1999,
+        "p50": 81.408,
+        "p99": 127.488,
+        "receiveP99": 111.104,
+        "resources": {
+          "processor": 1640,
+          "shadow": 50,
+          "primary": 10051,
+          "secondary": 12997,
+          "evidence": 149,
+          "cpuStall": 14,
+          "ioStall": 143
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 13,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2009,
+        "windowRate": 1999,
+        "p50": 85.504,
+        "p99": 134.144,
+        "receiveP99": 76.288,
+        "resources": {
+          "processor": 1700,
+          "shadow": 0,
+          "primary": 10248,
+          "secondary": 13552,
+          "evidence": 99,
+          "cpuStall": 14,
+          "ioStall": 152
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 14,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2004,
+        "windowRate": 1999,
+        "p50": 86.528,
+        "p99": 125.44,
+        "receiveP99": 83.456,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 10000,
+          "secondary": 12695,
+          "evidence": 129,
+          "cpuStall": 14,
+          "ioStall": 151
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 14,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2014,
+        "windowRate": 1998,
+        "p50": 79.36,
+        "p99": 130.56,
+        "receiveP99": 73.216,
+        "resources": {
+          "processor": 1590,
+          "shadow": 50,
+          "primary": 10315,
+          "secondary": 13151,
+          "evidence": 129,
+          "cpuStall": 14,
+          "ioStall": 134
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 0,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1996,
+        "windowRate": 1981,
+        "p50": 78.336,
+        "p99": 134.144,
+        "receiveP99": 119.296,
+        "resources": {
+          "processor": 1910,
+          "shadow": 0,
+          "primary": 9002,
+          "secondary": 11514,
+          "evidence": 97,
+          "cpuStall": 15,
+          "ioStall": 157
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 0,
+        "on": true,
+        "offered": 1996,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1967,
+        "windowRate": 1971,
+        "p50": 84.48,
+        "p99": 144.384,
+        "receiveP99": 101.888,
+        "resources": {
+          "processor": 1860,
+          "shadow": 40,
+          "primary": 9454,
+          "secondary": 11893,
+          "evidence": 160,
+          "cpuStall": 13,
+          "ioStall": 150
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 1,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2002,
+        "windowRate": 1998,
+        "p50": 79.36,
+        "p99": 140.288,
+        "receiveP99": 124.416,
+        "resources": {
+          "processor": 1670,
+          "shadow": 50,
+          "primary": 9314,
+          "secondary": 11788,
+          "evidence": 177,
+          "cpuStall": 14,
+          "ioStall": 142
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 1,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2003,
+        "windowRate": 1976,
+        "p50": 82.432,
+        "p99": 134.144,
+        "receiveP99": 160.768,
+        "resources": {
+          "processor": 1630,
+          "shadow": 0,
+          "primary": 9251,
+          "secondary": 11448,
+          "evidence": 90,
+          "cpuStall": 13,
+          "ioStall": 164
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 2,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1999,
+        "p50": 81.408,
+        "p99": 119.296,
+        "receiveP99": 110.08,
+        "resources": {
+          "processor": 1730,
+          "shadow": 0,
+          "primary": 9769,
+          "secondary": 12229,
+          "evidence": 100,
+          "cpuStall": 12,
+          "ioStall": 159
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 2,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2015,
+        "windowRate": 1999,
+        "p50": 80.384,
+        "p99": 122.368,
+        "receiveP99": 80.384,
+        "resources": {
+          "processor": 1550,
+          "shadow": 50,
+          "primary": 9332,
+          "secondary": 12210,
+          "evidence": 123,
+          "cpuStall": 14,
+          "ioStall": 144
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 3,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1934,
+        "windowRate": 1949,
+        "p50": 82.432,
+        "p99": 144.384,
+        "receiveP99": 132.096,
+        "resources": {
+          "processor": 1550,
+          "shadow": 50,
+          "primary": 9921,
+          "secondary": 13243,
+          "evidence": 196,
+          "cpuStall": 14,
+          "ioStall": 153
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 3,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2028,
+        "windowRate": 1995,
+        "p50": 78.336,
+        "p99": 124.416,
+        "receiveP99": 101.888,
+        "resources": {
+          "processor": 1480,
+          "shadow": 0,
+          "primary": 9347,
+          "secondary": 12433,
+          "evidence": 99,
+          "cpuStall": 13,
+          "ioStall": 156
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 4,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1987,
+        "windowRate": 1996,
+        "p50": 78.336,
+        "p99": 113.152,
+        "receiveP99": 85.504,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 9254,
+          "secondary": 12277,
+          "evidence": 85,
+          "cpuStall": 13,
+          "ioStall": 149
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 4,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1967,
+        "windowRate": 1973,
+        "p50": 81.408,
+        "p99": 195.584,
+        "receiveP99": 154.624,
+        "resources": {
+          "processor": 1590,
+          "shadow": 50,
+          "primary": 9301,
+          "secondary": 11335,
+          "evidence": 162,
+          "cpuStall": 11,
+          "ioStall": 152
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 5,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2126,
+        "windowRate": 1999,
+        "p50": 80.384,
+        "p99": 236.544,
+        "receiveP99": 387.072,
+        "resources": {
+          "processor": 1480,
+          "shadow": 50,
+          "primary": 8475,
+          "secondary": 11319,
+          "evidence": 137,
+          "cpuStall": 12,
+          "ioStall": 225
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 5,
+        "on": false,
+        "offered": 1995,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1975,
+        "windowRate": 1977,
+        "p50": 88.576,
+        "p99": 171.008,
+        "receiveP99": 125.44,
+        "resources": {
+          "processor": 1810,
+          "shadow": 0,
+          "primary": 9094,
+          "secondary": 12757,
+          "evidence": 133,
+          "cpuStall": 14,
+          "ioStall": 214
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 6,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1966,
+        "windowRate": 1998,
+        "p50": 79.36,
+        "p99": 146.432,
+        "receiveP99": 144.384,
+        "resources": {
+          "processor": 1510,
+          "shadow": 0,
+          "primary": 9461,
+          "secondary": 12819,
+          "evidence": 102,
+          "cpuStall": 13,
+          "ioStall": 177
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 6,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1952,
+        "windowRate": 1951,
+        "p50": 78.336,
+        "p99": 160.768,
+        "receiveP99": 191.488,
+        "resources": {
+          "processor": 1450,
+          "shadow": 50,
+          "primary": 8439,
+          "secondary": 11910,
+          "evidence": 130,
+          "cpuStall": 12,
+          "ioStall": 173
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 7,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2001,
+        "windowRate": 1974,
+        "p50": 84.48,
+        "p99": 126.464,
+        "receiveP99": 89.6,
+        "resources": {
+          "processor": 1530,
+          "shadow": 50,
+          "primary": 8795,
+          "secondary": 12653,
+          "evidence": 159,
+          "cpuStall": 13,
+          "ioStall": 181
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 7,
+        "on": false,
+        "offered": 1995,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2013,
+        "windowRate": 1980,
+        "p50": 78.336,
+        "p99": 162.816,
+        "receiveP99": 134.144,
+        "resources": {
+          "processor": 1530,
+          "shadow": 0,
+          "primary": 8567,
+          "secondary": 11939,
+          "evidence": 102,
+          "cpuStall": 12,
+          "ioStall": 165
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 8,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1999,
+        "windowRate": 1978,
+        "p50": 80.384,
+        "p99": 136.192,
+        "receiveP99": 108.032,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 9150,
+          "secondary": 12311,
+          "evidence": 186,
+          "cpuStall": 13,
+          "ioStall": 160
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 8,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1981,
+        "p50": 83.456,
+        "p99": 134.144,
+        "receiveP99": 91.648,
+        "resources": {
+          "processor": 1550,
+          "shadow": 50,
+          "primary": 9644,
+          "secondary": 12758,
+          "evidence": 141,
+          "cpuStall": 13,
+          "ioStall": 138
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 9,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2030,
+        "windowRate": 1996,
+        "p50": 69.12,
+        "p99": 132.096,
+        "receiveP99": 86.528,
+        "resources": {
+          "processor": 1430,
+          "shadow": 50,
+          "primary": 8883,
+          "secondary": 12518,
+          "evidence": 134,
+          "cpuStall": 13,
+          "ioStall": 132
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 9,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1982,
+        "windowRate": 1999,
+        "p50": 78.336,
+        "p99": 130.56,
+        "receiveP99": 90.624,
+        "resources": {
+          "processor": 1390,
+          "shadow": 0,
+          "primary": 9130,
+          "secondary": 12500,
+          "evidence": 128,
+          "cpuStall": 13,
+          "ioStall": 145
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 10,
+        "on": false,
+        "offered": 1997,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2023,
+        "windowRate": 1994,
+        "p50": 74.24,
+        "p99": 118.272,
+        "receiveP99": 96.768,
+        "resources": {
+          "processor": 1330,
+          "shadow": 0,
+          "primary": 9390,
+          "secondary": 12709,
+          "evidence": 115,
+          "cpuStall": 13,
+          "ioStall": 156
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 10,
+        "on": true,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1984,
+        "windowRate": 1987,
+        "p50": 77.312,
+        "p99": 128.512,
+        "receiveP99": 84.48,
+        "resources": {
+          "processor": 1490,
+          "shadow": 50,
+          "primary": 9325,
+          "secondary": 12727,
+          "evidence": 161,
+          "cpuStall": 14,
+          "ioStall": 152
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 11,
+        "on": true,
+        "offered": 1989,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2033,
+        "windowRate": 1989,
+        "p50": 77.312,
+        "p99": 124.416,
+        "receiveP99": 100.864,
+        "resources": {
+          "processor": 1610,
+          "shadow": 30,
+          "primary": 8902,
+          "secondary": 12408,
+          "evidence": 182,
+          "cpuStall": 12,
+          "ioStall": 146
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 11,
+        "on": false,
+        "offered": 1993,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2000,
+        "windowRate": 1993,
+        "p50": 76.288,
+        "p99": 138.24,
+        "receiveP99": 87.552,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 9208,
+          "secondary": 12076,
+          "evidence": 109,
+          "cpuStall": 13,
+          "ioStall": 132
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 12,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2010,
+        "windowRate": 1981,
+        "p50": 77.312,
+        "p99": 132.096,
+        "receiveP99": 129.536,
+        "resources": {
+          "processor": 1610,
+          "shadow": 0,
+          "primary": 8986,
+          "secondary": 11689,
+          "evidence": 116,
+          "cpuStall": 13,
+          "ioStall": 142
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 12,
+        "on": true,
+        "offered": 1996,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1996,
+        "windowRate": 1946,
+        "p50": 73.216,
+        "p99": 138.24,
+        "receiveP99": 134.144,
+        "resources": {
+          "processor": 1510,
+          "shadow": 50,
+          "primary": 9296,
+          "secondary": 12292,
+          "evidence": 130,
+          "cpuStall": 12,
+          "ioStall": 167
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 13,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1968,
+        "windowRate": 1999,
+        "p50": 78.336,
+        "p99": 134.144,
+        "receiveP99": 107.008,
+        "resources": {
+          "processor": 1570,
+          "shadow": 50,
+          "primary": 9488,
+          "secondary": 12034,
+          "evidence": 171,
+          "cpuStall": 14,
+          "ioStall": 157
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 13,
+        "on": false,
+        "offered": 1998,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2172,
+        "windowRate": 1984,
+        "p50": 79.36,
+        "p99": 216.064,
+        "receiveP99": 366.592,
+        "resources": {
+          "processor": 1520,
+          "shadow": 0,
+          "primary": 8587,
+          "secondary": 11160,
+          "evidence": 122,
+          "cpuStall": 12,
+          "ioStall": 207
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 14,
+        "on": false,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 1994,
+        "windowRate": 1974,
+        "p50": 75.264,
+        "p99": 140.288,
+        "receiveP99": 86.528,
+        "resources": {
+          "processor": 1570,
+          "shadow": 0,
+          "primary": 9289,
+          "secondary": 12344,
+          "evidence": 101,
+          "cpuStall": 13,
+          "ioStall": 241
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 14,
+        "on": true,
+        "offered": 1999,
+        "sent": 8000,
+        "processed": 8000,
+        "rate": 2029,
+        "windowRate": 1999,
+        "p50": 78.336,
+        "p99": 132.096,
+        "receiveP99": 85.504,
+        "resources": {
+          "processor": 1740,
+          "shadow": 40,
+          "primary": 9258,
+          "secondary": 12369,
+          "evidence": 141,
+          "cpuStall": 14,
+          "ioStall": 140
+        }
+      }
+    ],
+    "rejected": [],
+    "summary": [
+      {
+        "lang": "go",
+        "key": "offered",
+        "off": 1999,
+        "on": 1999,
+        "estimate": 0
+      },
+      {
+        "lang": "go",
+        "key": "rate",
+        "off": 2007,
+        "on": 1991,
+        "estimate": -0.48,
+        "bound": 0.22,
+        "regression": false
+      },
+      {
+        "lang": "go",
+        "key": "p50",
+        "off": 82.432,
+        "on": 83.456,
+        "estimate": 0.01,
+        "bound": -6.32,
+        "regression": false
+      },
+      {
+        "lang": "go",
+        "key": "p99",
+        "off": 130.56,
+        "on": 132.096,
+        "estimate": 4.67,
+        "bound": -8.02,
+        "regression": false
+      },
+      {
+        "lang": "go",
+        "key": "receiveP99",
+        "off": 83.456,
+        "on": 97.792,
+        "estimate": 10.87,
+        "bound": -19.43,
+        "regression": false
+      },
+      {
+        "lang": "node",
+        "key": "offered",
+        "off": 1998,
+        "on": 1999,
+        "estimate": 0.03
+      },
+      {
+        "lang": "node",
+        "key": "rate",
+        "off": 2000,
+        "on": 2000,
+        "estimate": -0.33,
+        "bound": 1.7,
+        "regression": false
+      },
+      {
+        "lang": "node",
+        "key": "p50",
+        "off": 78.336,
+        "on": 79.36,
+        "estimate": 1.06,
+        "bound": -4.24,
+        "regression": false
+      },
+      {
+        "lang": "node",
+        "key": "p99",
+        "off": 134.144,
+        "on": 134.144,
+        "estimate": 3.6,
+        "bound": -11.35,
+        "regression": false
+      },
+      {
+        "lang": "node",
+        "key": "receiveP99",
+        "off": 110.08,
+        "on": 101.888,
+        "estimate": -3.7,
+        "bound": -26.98,
+        "regression": false
+      }
+    ],
+    "comparisons": [
+      {
+        "lang": "go",
+        "seq": 1,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 2,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 3,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 4,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 5,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 6,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 7,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 8,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 9,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 10,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 11,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 12,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 13,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 14,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 15,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 16,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 1,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 2,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 3,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 4,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 5,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 6,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 7,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 8,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 9,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 10,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 11,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 12,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 13,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 14,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 15,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 16,
+        "disposition": "intentional"
+      }
+    ]
+  },
+  "comparison": {
+    "reference": "74e6e5dc",
+    "environment": {
+      "node": "v26.15.0",
+      "mongo": "8.0.40",
+      "cpu": "Intel(R) Xeon(R) CPU E5-2666 v3 @ 2.90GHz",
+      "cores": 40,
+      "memoryGiB": 94.28,
+      "documents": 107,
+      "chromium": "Chromium 159.0.8154.58 Arch Linux",
+      "playwright": "1.66.0"
+    },
+    "plan": {
+      "isCached": false,
+      "stage": "SORT",
+      "sortPattern": {
+        "timeTag": -1,
+        "_id": -1
+      },
+      "memLimit": 104857600,
+      "type": "simple",
+      "inputStage": {
+        "stage": "FETCH",
+        "filter": {
+          "$or": [
+            {
+              "ack": {
+                "$eq": 0
+              }
+            },
+            {
+              "active": {
+                "$eq": true
+              }
+            }
+          ]
+        },
+        "inputStage": {
+          "stage": "IXSCAN",
+          "keyPattern": {
+            "group1": 1
+          },
+          "indexName": "alarmsGroup1Index",
+          "isMultiKey": false,
+          "multiKeyPaths": {
+            "group1": []
+          },
+          "isUnique": false,
+          "isSparse": false,
+          "isPartial": false,
+          "indexVersion": 2,
+          "direction": "forward",
+          "indexBounds": {
+            "group1": [
+              "[\"N01\", \"N01\"]"
+            ]
+          }
+        }
+      }
+    },
+    "lookup": [
+      "tagIndex"
+    ],
+    "interaction": [
+      {
+        "firstFrameMs": 982.1999999955297,
+        "firstLoadTaskMs": 803.468,
+        "initialJs": 684266,
+        "writes": 4,
+        "issueRequests": 0,
+        "managedRequests": 0,
+        "performanceRequests": 0
+      }
+    ],
+    "results": {
+      "readMs.p95": {
+        "legacy": 49.21,
+        "candidate": 51.15,
+        "changePercent": 3.94,
+        "tolerance": 20,
+        "pooled": [
+          1000,
+          1000
+        ],
+        "samples": [
+          [
+            56.74,
+            46.45,
+            46.06,
+            45.34,
+            42.74,
+            47.43,
+            47.21,
+            49.79,
+            50.69,
+            40.2
+          ],
+          [
+            55.65,
+            49.99,
+            41.02,
+            44.98,
+            46.52,
+            44.38,
+            50.64,
+            49.54,
+            52.91,
+            54.3
+          ]
+        ]
+      },
+      "readMs.p99": {
+        "legacy": 61.44,
+        "candidate": 63.14,
+        "changePercent": 2.78,
+        "tolerance": 20,
+        "pooled": [
+          1000,
+          1000
+        ],
+        "samples": [
+          [
+            68.94,
+            61.48,
+            52.9,
+            62.66,
+            54.28,
+            54.79,
+            59.72,
+            61.55,
+            59.95,
+            52.39
+          ],
+          [
+            63.14,
+            57.77,
+            57.28,
+            57.57,
+            59.45,
+            60.47,
+            60.14,
+            58.32,
+            62.82,
+            61
+          ]
+        ]
+      },
+      "ackMs.p95": {
+        "legacy": 18.34,
+        "candidate": 18.59,
+        "changePercent": 1.4,
+        "tolerance": 20,
+        "pooled": [
+          1000,
+          1000
+        ],
+        "samples": [
+          [
+            21.93,
+            16.05,
+            17.42,
+            16.39,
+            16.2,
+            19.62,
+            17.65,
+            17.88,
+            17.89,
+            15.72
+          ],
+          [
+            21.92,
+            16.53,
+            15.99,
+            15.61,
+            15.48,
+            16.37,
+            18.12,
+            18.1,
+            18.22,
+            24.82
+          ]
+        ]
+      },
+      "ackMs.p99": {
+        "legacy": 29.73,
+        "candidate": 32.01,
+        "changePercent": 7.66,
+        "tolerance": 20,
+        "pooled": [
+          1000,
+          1000
+        ],
+        "samples": [
+          [
+            29.73,
+            17.71,
+            25.64,
+            19.71,
+            17.28,
+            28.93,
+            26.13,
+            19.83,
+            21.9,
+            16.18
+          ],
+          [
+            36.96,
+            22.92,
+            17.3,
+            17.28,
+            31.97,
+            23.57,
+            19.96,
+            32.6,
+            20.45,
+            33.86
+          ]
+        ]
+      },
+      "scanned": {
+        "legacy": 11202,
+        "candidate": 11262,
+        "changePercent": 0.54,
+        "tolerance": 10,
+        "samples": [
+          [
+            11202,
+            11202,
+            11202,
+            11202,
+            11202,
+            11202,
+            11202,
+            11202,
+            11202,
+            11202
+          ],
+          [
+            11264,
+            11262,
+            11262,
+            11262,
+            11262,
+            11262,
+            11262,
+            11262,
+            11262,
+            11264
+          ]
+        ]
+      },
+      "docsExamined": {
+        "legacy": 11102,
+        "candidate": 11157,
+        "changePercent": 0.5,
+        "tolerance": 10,
+        "samples": [
+          [
+            11103,
+            11102,
+            11102,
+            11102,
+            11102,
+            11102,
+            11102,
+            11102,
+            11102,
+            11102
+          ],
+          [
+            11159,
+            11157,
+            11157,
+            11157,
+            11157,
+            11157,
+            11157,
+            11157,
+            11157,
+            11159
+          ]
+        ]
+      },
+      "firstFrameMs": {
+        "legacy": 868.4,
+        "candidate": 857.6,
+        "changePercent": -1.24,
+        "tolerance": 20,
+        "samples": [
+          [
+            1063,
+            764.3,
+            820.5,
+            868.4,
+            895.5,
+            880.4,
+            838.3
+          ],
+          [
+            799.9,
+            905.4,
+            953.9,
+            857.6,
+            944.5,
+            821.1,
+            837.4
+          ]
+        ]
+      },
+      "repeatMs": {
+        "legacy": 122.8,
+        "candidate": 91.31,
+        "changePercent": -25.64,
+        "tolerance": 20,
+        "samples": [
+          [
+            126.59,
+            129.44,
+            122.8,
+            117.19,
+            80.53,
+            124.95,
+            115.34
+          ],
+          [
+            60,
+            91.87,
+            91.31,
+            95.88,
+            87.08,
+            99.63,
+            85.66
+          ]
+        ]
+      },
+      "updateMs": {
+        "legacy": 180.04,
+        "candidate": 184.53,
+        "changePercent": 2.49,
+        "tolerance": 20,
+        "samples": [
+          [
+            180.04,
+            196.7,
+            159.32,
+            201.08,
+            151.91,
+            150.1,
+            186.1
+          ],
+          [
+            133.2,
+            198.5,
+            184.53,
+            190.37,
+            184.97,
+            155.68,
+            141.82
+          ]
+        ]
+      },
+      "scrollMs": {
+        "legacy": 990.65,
+        "candidate": 1019.76,
+        "changePercent": 2.94,
+        "tolerance": 20,
+        "samples": [
+          [
+            990.51,
+            1004.45,
+            990.65,
+            972.99,
+            1012.03,
+            970.56,
+            1009.76
+          ],
+          [
+            946.28,
+            956.13,
+            1027.74,
+            1019.76,
+            982.74,
+            1055.65,
+            1022.42
+          ]
+        ]
+      },
+      "aggregateMs": {
+        "legacy": 172.81,
+        "candidate": 125.38,
+        "changePercent": -27.45,
+        "tolerance": 20,
+        "samples": [
+          [
+            168.32,
+            185.85,
+            172.81,
+            161.25,
+            192.19,
+            136.66,
+            181.83
+          ],
+          [
+            128.57,
+            132.34,
+            128.37,
+            120.6,
+            113.36,
+            125.38,
+            105.19
+          ]
+        ]
+      },
+      "historyMs": {
+        "legacy": 215.16,
+        "candidate": 207.54,
+        "changePercent": -3.54,
+        "tolerance": 20,
+        "samples": [
+          [
+            232.61,
+            247.95,
+            175.25,
+            207.78,
+            206.57,
+            215.16,
+            257.43
+          ],
+          [
+            231.84,
+            226.18,
+            207.54,
+            207.16,
+            183.11,
+            216.78,
+            194.28
+          ]
+        ]
+      },
+      "heapMiB": {
+        "legacy": 15.99,
+        "candidate": 16.07,
+        "changePercent": 0.47,
+        "tolerance": 10,
+        "samples": [
+          [
+            15.99,
+            15.99,
+            16.04
+          ],
+          [
+            16.07,
+            16.07,
+            16.07
+          ]
+        ]
+      }
+    },
+    "failures": []
+  }
+}

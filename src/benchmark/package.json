@@ -10,7 +10,9 @@
     "compare-images": "node run-benchmark.js --mongo-image mongo,percona",
     "alarm-capture": "node alarm-capture.js",
     "alarm-shadow": "node alarm-shadow.js",
-    "alarm-ledger": "node alarm-shadow.js --ledger"
+    "alarm-ledger": "node alarm-shadow.js --ledger",
+    "alarm-faults": "node alarm-shadow.js --faults",
+    "alarm-release": "bash alarm-release.sh"
   },
   "license": "GPL-3.0",
   "dependencies": {

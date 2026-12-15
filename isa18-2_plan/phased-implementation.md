@@ -412,9 +412,9 @@ Run the [read-only diagnostics command](../src/alarm-management-go/README.md#rea
 
 - [x] **K1** Add fast per-change checks for the affected modules and a separate replica-set integration job. Use disposable data and synthetic identities. Record the test seed, build revision and exact failing sequence.
 - [x] **K2** Extend `src/benchmark` to compare the complete expected transition ledger with actual results under burst load. Compare both processor implementations separately. Exercise all supported capture paths and retain latency, memory, storage and backlog measurements.
-- [ ] **K3** Automate failures before capture, between capture and commit, after commit before publication, during leadership transfer and during timer expiry. Check for duplicate effects, silent gaps, stale acknowledgements and lost pending obligations.
-- [ ] **K4** Run older clients against mixed ownership, multiple stations and multiple operating positions. Verify legacy outputs, independent issue failures, cross-position audio isolation and access controls after session changes.
-- [ ] **K5** Assemble a versioned release candidate with binaries, UI assets, migration tooling, compatibility matrix, schema documentation, reproducible test traces, performance comparison and known limitations. Keep managed activation opt-in.
+- [x] **K3** Automate failures before capture, between capture and commit, after commit before publication, during leadership transfer and during timer expiry. Check for duplicate effects, silent gaps, stale acknowledgements and lost pending obligations.
+- [x] **K4** Run older clients against mixed ownership, multiple stations and multiple operating positions. Verify legacy outputs, independent issue failures, cross-position audio isolation and access controls after session changes.
+- [x] **K5** Assemble a versioned release candidate with binaries, UI assets, migration tooling, compatibility matrix, schema documentation, reproducible test traces, performance comparison and known limitations. Keep managed activation opt-in.
 
 ### K1 per-change checks and failure replay
 
@@ -436,6 +436,54 @@ Each of the four change-stream cases also matched 1,024 captured inputs, 384 rai
 | Node.js | TTL queue | 72.2 | 11,983 | 976 | 12,086 |
 
 Point writes can combine changes. Alarm insert latency covers every edge from batch submission to the MongoDB write. Under this single-contact burst, the alarm queue exceeded 960 entries in every case. The point histogram alone would hide that delay. Keep this as a correctness result and a latency finding. The shared-host run has no paired baseline and cannot establish production throughput or attribute the delay to shadow evaluation.
+
+### K3 shadow pipeline faults
+
+Run the [alarm fault injection](../src/benchmark/README.md#alarm-fault-injection) check on disposable replica sets. The replica CI job includes it. A build tag adds the crash and pause points to a separate test binary. Release builds carry an empty stub. `phase-k3-results.json` records the seven scenarios against each processor, all passing:
+
+| Scenario | Failure | Required outcome |
+|---|---|---|
+| `capture` | Crash after the reader receives an event, before decoding it | Checkpoint unchanged at 8 inputs. The restart recaptures from the committed token. |
+| `commit` | Crash with a decoded batch in memory | Nothing from the batch is visible. The restart recaptures it. |
+| `journal` | Crash inside the open journal transaction | The successor waits for MongoDB to abort the transaction (5,225 and 5,425 ms with a 5-second lifetime on the test store), then recaptures. |
+| `publish` | Crash after the journal commit, before projection | Diagnostics report `PENDING_DELIVERY`. The restart projects each pending decision once. |
+| `handover-commit` | Old leader paused with an uncommitted batch while a successor takes over | The successor recaptures the batch. The released leader exits as superseded and writes nothing. |
+| `handover-publish` | Old leader paused after its journal commit while a successor takes over | The successor projects the pending decisions. The released leader's projection is fenced. |
+| `timer` | Crash while a 5-second on-delay is pending, then a crash at its maturity | The deadline survives both crashes and fires once at its event-time deadline. The off-delay return behaves the same way. |
+
+Every crash and handover scenario then matched the K2 oracle for 16 captured inputs, 16 decisions and 6 occurrences, with contiguous sequences and no acknowledged occurrence. Diagnostics were `OK` at the end. Neither processor recorded errors or drops. A mutation run without the checkpoint epoch and version filter failed both handover scenarios for both processors. Stale operator acknowledgements belong to the managed laboratory, where existing tests reject expired snapshots, stale owner epochs and changed occurrence versions and return a stored receipt on retry. The shadow projection accepts no acknowledgement, and diagnostics count one as drift.
+
+### K4 mixed versions, stations and positions
+
+The `older clients share mixed ownership, stations and positions` regression runs the unmodified server from revision `74e6e5dc`, the last release before alarm management, next to the current server on one disposable replica set. The replica CI job extracts that revision and builds its viewer. It also enables the existing mixed-version viewer checks. The fixture has legacy points 1 to 3 and managed points 41 to 43 with legacy rows, stations `N01` and `S02`, and the `north`, `backup` and `south` operating positions.
+
+- **Legacy outputs.** Both servers return identical scoped lists for each persona. Acknowledgements and silences from the older server change only legacy rows and the legacy beep point. Managed owners, occurrences, controls and snapshots stay byte-identical.
+- **Station and position isolation.** An older `N01` silence removes only that station's legacy tone: `backup` goes silent and `south` keeps its tone. A managed silence on `north` leaves `backup`, `south` and the legacy beep point that older clients read unchanged.
+- **Independent issue failures.** A storage refusal for `S02` reports fails cleanly while a concurrent `N01` report receives `AM-1`. Older acknowledgements, lists and managed audio keep working. The retried report receives `AM-2`.
+- **Session changes.** Managed actions and audio read rights afresh and refuse at once. Legacy acknowledgement and lists use the shared rights cache on both server versions and apply a revoked right or a narrowed station list within its 10-second lifetime. With a shared `JS_JWT_SECRET`, a session works on either version. Signing out on either server rejected the session on the other after 6.9 and 9.1 seconds, within the 10-second revocation refresh. A token version change rejects earlier tokens on both servers at once.
+
+The older server ignores occurrence IDs and acknowledges by point. For a point outside the user's stations it answers `GoodNoData` without changing anything. The current server answers `BadNodeIdInvalid`. Servers without a shared `JS_JWT_SECRET` refuse each other's sessions.
+
+### K5 component candidate and release decision
+
+Run `npm run alarm-release` from `src/benchmark` using the [candidate assembly procedure](../src/benchmark/README.md#release-3-candidate). The package includes the authenticated server, AdminUI build, offline migration and recovery tools, three normal shadow binaries, schema and compatibility notes, replay traces, source patch when needed, paired comparisons and checksums. See `release-3.md` for staging and rollback. No installer or service is activated.
+
+**3.0.0-rc.1 remains blocked.** With seed 185 the fast checks, all 14 fault cases and all 32 replica tests passed. Both completed processor runs drained all 160,000 measured changes each. The rc.1 screen required 1,960 updates/s in every window and at most a 20% increase in the median of per-window p99 over five pairs.
+
+| Run | Processor | Median updates/s off → on | End-to-end p99 change | Receive p99 change | Below minimum |
+|---|---|---:|---:|---:|---|
+| Initial | Go | 2,000 → 1,981 | −11.70% | +92.16% | 1,901 on |
+| Initial | Node.js | 1,992 → 1,980 | +7.19% | +21.23% | None |
+| Repeat | Go | 1,988 → 1,988 | −1.62% | +32.21% | 1,941 off |
+| Repeat | Node.js | 2,000 → 1,978 | −1.53% | +0.83% | 1,950 off and on |
+
+An intervening trial stopped at 8,177 processed changes against 8,000 offered in a Node.js window. The repeat verifies warm-up completion before resetting counters. The cause of the overcount remains unresolved.
+
+**Performance investigation.** An A/A control without the shadow reader failed the same screen, so the misses came from the method and host noise rather than the shadow. Separate evidence storage did not change the outcome. rc.2 counts rate after pipeline fill and runs 15 pairs. It gates the paired Hodges-Lehmann estimate against the unchanged budgets, with a Bonferroni-corrected Wilcoxon bound, an A/A control and repeat of pairs whose generator fell behind. See the [paired gate](../src/benchmark/README.md#phase-g-processor-isolation-check). Under this gate the control and both shadow runs (`phase-k5-control.json`, `phase-k5-paired.json`, `phase-k5-shared.json`) showed no regression. The largest estimate was Node.js receive p99 +9.67% with evidence on the shared disk. `release-3.md` records the details and the remaining false-alarm risk. rc.2 then passed the processor gate but stayed blocked on acknowledgement p99 +62.47%. That figure was a median of five per-round p99 values, each the second slowest of 100 requests. From rc.3 the API comparison pools 1,000 requests per side (`phase-k5-rc2-comparison.json`).
+
+**3.0.0-rc.3 is a local candidate for assessment.** With seed 185 the fast and replica jobs, A/A control, processor gate and all 13 API, query, viewer and heap comparisons passed. No pair needed a repeat. The largest shadow estimate was Go receive p99 +10.87%, and no metric regressed. In the control, Node.js receive p99 reached +23.65% with a bound of −1.20%, so the host alone sits near that budget. Acknowledgement p99 rose 7.66% over pooled requests. See `phase-k5-rc3.json`. Treat this as shared-host screening evidence, not site qualification. The K2 alarm-insert delay of 11–18 seconds in a 1,024-transition single-point burst also occurs without the shadow reader. It is existing processor behavior outside this backlog.
+
+The 13 API, query, viewer and heap comparisons passed the A4 limits against `74e6e5dc`. Median read p95 rose 14.89% within the 20% allowance. Read p99 decreased 3.16% and acknowledgement p99 decreased 16.23%. See `phase-k5-comparison.json`, `phase-k5-initial.json` and `phase-k5-repeat.json` for rc.1. The archive passed extraction, hash, replay patch and missing-configuration checks. K5 assembly is complete. The separate Release 3 check remains open.
 
 ### Verification by repository component
 

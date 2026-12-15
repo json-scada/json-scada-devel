@@ -179,7 +179,8 @@ async function start(
   readOnly = false,
   cwd = __dirname,
   managed = false,
-  performanceUri = ''
+  performanceUri = '',
+  env = {}
 ) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'alarm-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -208,6 +209,7 @@ async function start(
       JS_ALARM_REGISTER: String(issues),
       JS_ALARM_PERFORMANCE_URI: performanceUri,
       JS_ALARM_ISSUE_READ_ONLY: String(readOnly),
+      ...env,
     },
     stdio: ['ignore', 'ignore', 'inherit'],
   })
@@ -226,7 +228,8 @@ async function start(
   assert.fail('API startup timed out')
 }
 
-async function login(base, username) {
+// Pass an existing session cookie to reuse one session on another server.
+async function login(base, username, cookie) {
   const headers = { 'content-type': 'application/json' }
   async function post(route, body, expectedError) {
     const request = ++requestSequence
@@ -268,9 +271,11 @@ async function login(base, username) {
     }
     return data
   }
-  await post('/Invoke/auth/signin', { username, password })
+  if (cookie) headers.cookie = cookie
+  else await post('/Invoke/auth/signin', { username, password })
   return {
     post,
+    cookie: () => headers.cookie,
     managed: (op, body = {}, error) =>
       post('/Invoke/auth/managedAlarms/' + op, body, error),
     register: async (op, body, error) =>
@@ -279,14 +284,15 @@ async function login(base, username) {
       (await post('/Invoke/auth/alarmIssues/' + op, body, error)).result,
     list: (options = {}) => post('/Invoke/auth/listAlarms', options),
     graphql: async (query) => (await post('/apollo', { query })).data,
-    ack: async (id, action = Acknowledge.AckOneAlarm) => {
+    // Older clients address the point. Only current clients add the occurrence.
+    ack: async (id, action = Acknowledge.AckOneAlarm, point = 1) => {
       const response = await post('/Invoke/', {
         ServiceId: 671,
         Body: {
           RequestHeader: { RequestHandle: 1, Timestamp: new Date() },
           NodesToWrite: [
             {
-              NodeId: { Id: 1, IdType: 0, Namespace: 2 },
+              NodeId: { Id: point, IdType: 0, Namespace: 2 },
               AttributeId: 100000004,
               Value: { Type: 27, Body: action },
               ...(id ? { _Properties: { alarm_id: id } } : {}),
@@ -358,6 +364,8 @@ async function baseline(db, client, north, pressure) {
       requests: samples.length,
       p95: percentile(0.95),
       p99: percentile(0.99),
+      // Raw durations let paired comparisons pool requests across rounds.
+      samples: samples.map((n) => Number(n.toFixed(3))),
     }
   }
   const cursor = plan.stages.find((s) => s.$cursor).$cursor
@@ -1424,7 +1432,10 @@ if (process.env.ALARM_PAIR_FILE)
     const alarms = db.collection('alarmsData')
     const original = await alarms.distinct('_id')
     const results = { legacy: [], candidate: [] }
-    for (let round = 0; round < 5; round++) {
+    // Ten alternating rounds of 100 requests give each side 1,000 pooled
+    // samples, so p99 rests on ten requests rather than one round's second
+    // slowest.
+    for (let round = 0; round < 10; round++) {
       const pair = round % 2 ? ['candidate', 'legacy'] : ['legacy', 'candidate']
       for (const key of pair) {
         const active = key === 'candidate'
@@ -4980,3 +4991,356 @@ test('alarm runtime restore resumes retained input and fences prior ownership on
     'AM-2'
   )
 })
+
+// K4. An unmodified pre-alarm-management server shares the database with the
+// current server. Legacy points and managed points coexist in two stations
+// with three operating positions. Run with ALARM_LEGACY_ROOT set.
+test(
+  'older clients share mixed ownership, stations and positions',
+  { skip: !legacyServer && 'Set ALARM_LEGACY_ROOT to the reference tree' },
+  async (t) => {
+    const { db, uri } = await replica(t)
+    await seed(db)
+    await managedSeed(db)
+    await audioFixture(db)
+    const roles = db.collection('roles')
+    await roles.updateMany(
+      { name: { $in: ['north', 'all'] } },
+      { $set: { reportAlarmIssues: true } }
+    )
+    // The processors keep writing legacy outputs for managed points.
+    const managedPoint = (_id, group1) => ({
+      _id,
+      tag: 'TEST-' + _id,
+      group1,
+      type: 'digital',
+      origin: 'supervised',
+      isEvent: true,
+      alarmed: true,
+      value: 1,
+      stateTextFalse: 'OFF',
+      valueString: 'ON',
+    })
+    await db
+      .collection('realtimeData')
+      .insertMany([managedPoint(41, 'N01'), managedPoint(42, 'S02')])
+    await db.collection('alarmsData').insertMany(
+      [41, 42].map((pointKey) => ({
+        tag: 'TEST-' + pointKey,
+        pointKey,
+        group1: pointKey === 42 ? 'S02' : 'N01',
+        type: 'digital',
+        active: true,
+        ack: 0,
+        timeTag: new Date(Date.UTC(2026, 11, 14, 15, pointKey - 40)),
+        priority: 1,
+      }))
+    )
+    // Servers that share sessions share JS_JWT_SECRET. Without it each
+    // process signs with its own random secret and refuses the other's tokens.
+    const shared = { JS_JWT_SECRET: randomUUID() }
+    const current = await start(
+      t,
+      uri,
+      true,
+      false,
+      __dirname,
+      true,
+      '',
+      shared
+    )
+    const reference = await start(
+      t,
+      uri,
+      false,
+      false,
+      legacyServer,
+      false,
+      '',
+      shared
+    )
+    const users = {}
+    for (const name of ['north', 'all', 'reviewer'])
+      users[name] = {
+        now: await login(current, name),
+        old: await login(reference, name),
+      }
+    const alarms = db.collection('alarmsData')
+    const beep = () => db.collection('realtimeData').findOne({ _id: -1 })
+    const managedNames = [
+      'managedAlarmOwners',
+      'managedAlarmOccurrences',
+      'managedAlarmControls',
+      'managedAlarmSnapshots',
+    ]
+    const managedState = () =>
+      Promise.all(
+        managedNames.map((name) =>
+          db.collection(name).find().sort({ _id: 1 }).toArray()
+        )
+      )
+    const tones = async (user = users.all.now) =>
+      Object.fromEntries(
+        (await user.managed('overview')).audio.map((d) => [
+          d.route,
+          d.point.beepType,
+        ])
+      )
+    const rows = (result) =>
+      result.alarms.map((a) => [a._id, a.tag, a.group1, a.ack, a.active])
+
+    await t.test(
+      'both servers return the same scoped legacy list',
+      async () => {
+        for (const name of Object.keys(users)) {
+          const [now, old] = [
+            await users[name].now.list(),
+            await users[name].old.list(),
+          ]
+          assert.deepEqual(rows(now), rows(old), name)
+          const stations = new Set(now.alarms.map((a) => a.group1))
+          assert.deepEqual(
+            [...stations].sort(),
+            name === 'all' ? ['N01', 'S02'] : ['N01']
+          )
+        }
+        assert(
+          (await users.north.old.list()).alarms.some((a) => a.tag === 'TEST-41')
+        )
+      }
+    )
+
+    const managedBefore = await managedState()
+    await t.test(
+      'older acknowledgements stay legacy and station scoped',
+      async () => {
+        const south = await alarms.findOne({ group1: 'S02', pointKey: 2 })
+        const outside = {}
+        for (const side of ['now', 'old'])
+          outside[side] = await users.north[side].ack(
+            south._id,
+            Acknowledge.AckOneAlarm,
+            2
+          )
+        t.diagnostic('Out-of-station point ack: ' + JSON.stringify(outside))
+        assert.equal(await alarms.countDocuments({ group1: 'S02', ack: 0 }), 2)
+        assert.equal(
+          await users.reviewer.old.ack(reference70821),
+          StatusCode.BadUserAccessDenied
+        )
+        assert.equal(
+          await users.north.old.ack(null, Acknowledge.AckAllAlarms),
+          StatusCode.GoodNoData
+        )
+        assert.equal(await alarms.countDocuments({ group1: 'N01', ack: 0 }), 0)
+        assert.equal(await alarms.countDocuments({ group1: 'S02', ack: 0 }), 2)
+        assert.equal(
+          await users.all.old.ack(south._id, Acknowledge.AckOneAlarm, 2),
+          StatusCode.GoodNoData
+        )
+        assert.equal(await alarms.countDocuments({ group1: 'S02', ack: 0 }), 1)
+        // Legacy acknowledgement of a managed point's legacy row leaves the
+        // managed obligation, owner fence and snapshots untouched.
+        assert.deepEqual(await managedState(), managedBefore)
+        assert.deepEqual(
+          rows(await users.all.now.list()),
+          rows(await users.all.old.list())
+        )
+      }
+    )
+
+    await t.test(
+      'silence on one position or station never crosses over',
+      async () => {
+        assert.deepEqual(await tones(), { north: 2, backup: 1, south: 2 })
+        // An older client silences only its own station's legacy demand.
+        assert.equal(
+          await users.north.old.ack(null, Acknowledge.SilenceBeep),
+          StatusCode.GoodNoData
+        )
+        const legacy = await beep()
+        assert.deepEqual(legacy.beepGroup1List, ['S02'])
+        assert.equal(legacy.value, 1)
+        assert.deepEqual(await tones(), { north: 2, backup: 0, south: 2 })
+        // A managed silence on one position changes neither the other
+        // positions nor the legacy beep point older clients read.
+        const north = (await users.north.now.managed('overview')).audio.find(
+          (d) => d.route === 'north'
+        )
+        await users.north.now.managed('silence', {
+          route: north.route,
+          generation: north.generation,
+        })
+        assert.deepEqual(await tones(), { north: 0, backup: 0, south: 2 })
+        assert.deepEqual(await beep(), legacy)
+        assert.equal(
+          await users.all.old.ack(null, Acknowledge.SilenceBeep),
+          StatusCode.GoodNoData
+        )
+        assert.equal((await beep()).value, 0)
+        assert.deepEqual(await tones(), { north: 0, backup: 0, south: 1 })
+        assert.deepEqual(await managedState(), managedBefore)
+      }
+    )
+
+    await t.test(
+      'an issue failure in one station leaves the rest running',
+      async () => {
+        const south = await alarms.findOne({ group1: 'S02', pointKey: 2 })
+        const request = (key, occurrenceId) => ({
+          submissionKey: key,
+          begin: '2026-12-14T00:00:00Z',
+          end: '2026-12-15T00:00:00Z',
+          occurrenceId: String(occurrenceId),
+          category: 'repeat',
+          note: 'K4',
+        })
+        await db.command({
+          collMod: 'alarmIssueReports',
+          validator: { group1: { $ne: 'S02' } },
+        })
+        try {
+          const [, north] = await Promise.all([
+            users.all.now.post(
+              '/Invoke/auth/alarmIssues/report',
+              request('south', south._id),
+              'UNAVAILABLE'
+            ),
+            users.north.now.issue('report', request('north', reference70821)),
+          ])
+          assert.equal(north.ref, 'AM-1')
+          // Live, managed and older paths keep working during the failure.
+          assert.equal(
+            await users.all.old.ack(south._id, Acknowledge.AckOneAlarm, 2),
+            StatusCode.GoodNoData
+          )
+          assert(rows(await users.all.old.list()).length)
+          assert((await users.all.now.managed('overview')).audio.length)
+          await users.all.now.issue(
+            'receipt',
+            { submissionKey: 'south' },
+            'NOT_FOUND'
+          )
+        } finally {
+          await db.command({ collMod: 'alarmIssueReports', validator: {} })
+        }
+        const retry = await users.all.now.issue(
+          'report',
+          request('south', south._id)
+        )
+        assert.equal(retry.ref, 'AM-2')
+      }
+    )
+
+    await t.test('rights follow session changes on both servers', async () => {
+      const until = async (label, check) => {
+        for (let i = 0; i < 150; i++) {
+          if (await check()) return
+          await delay(100)
+        }
+        assert.fail('Timeout waiting for ' + label)
+      }
+      await alarms.updateMany({}, { $set: { ack: 0 } })
+      const south = await alarms.findOne({ group1: 'S02', pointKey: 2 })
+      // Warm both rights caches, then change both roles.
+      for (const side of ['now', 'old']) {
+        await users.north[side].list()
+        await users.all[side].list()
+      }
+      await roles.updateOne({ name: 'north' }, { $set: { ackAlarms: false } })
+      await roles.updateOne({ name: 'all' }, { $set: { group1List: ['N01'] } })
+      const changed = performance.now()
+      // Managed actions and audio read rights afresh on every request.
+      await users.north.now.managed(
+        'prepare',
+        { targets: [{ id: managedRow(1)._id, version: 1 }] },
+        'FORBIDDEN'
+      )
+      assert.deepEqual(Object.keys(await tones()), ['north', 'backup'])
+      // Legacy acknowledgement and lists use the shared rights cache on both
+      // servers. Changes apply within its documented 10-second lifetime.
+      await delay(Math.max(0, 10500 - (performance.now() - changed)))
+      for (const side of ['now', 'old']) {
+        assert.equal(
+          await users.north[side].ack(reference70821),
+          StatusCode.BadUserAccessDenied,
+          side
+        )
+        await users.all[side].ack(south._id, Acknowledge.AckOneAlarm, 2)
+        assert.equal((await alarms.findOne({ _id: south._id })).ack, 0, side)
+        assert(
+          (await users.all[side].list()).alarms.every(
+            (a) => a.group1 === 'N01'
+          ),
+          side
+        )
+      }
+      assert.equal(
+        await users.all.now.ack(south._id, Acknowledge.AckOneAlarm, 2),
+        StatusCode.BadNodeIdInvalid
+      )
+      // Reporting is a separate right and keeps working.
+      assert.equal(
+        (
+          await users.north.now.issue('report', {
+            submissionKey: 'still-reporting',
+            begin: '2026-12-14T00:00:00Z',
+            end: '2026-12-15T00:00:00Z',
+            occurrenceId: String(reference70821),
+            category: 'repeat',
+          })
+        ).ref,
+        'AM-3'
+      )
+      // A session from either version works on the other. Signing out on
+      // either server ends it on both.
+      const crossed = {}
+      for (const [from, to, base] of [
+        ['now', 'old', reference],
+        ['old', 'now', current],
+      ]) {
+        const other = await login(base, 'all', users.all[from].cookie())
+        assert.equal(await other.ack(), StatusCode.GoodNoData)
+        const out = await fetch(
+          (from === 'now' ? current : reference) + '/Invoke/auth/signout',
+          { method: 'POST', headers: { cookie: users.all[from].cookie() } }
+        )
+        assert.equal(out.status, 200)
+        assert.equal(
+          await users.all[from].ack(),
+          StatusCode.BadIdentityTokenRejected
+        )
+        const signedOut = performance.now()
+        await until(
+          'revocation ' + from + '->' + to,
+          async () =>
+            (await other.ack()) === StatusCode.BadIdentityTokenRejected
+        )
+        crossed[from + '->' + to] = Math.round(performance.now() - signedOut)
+      }
+      t.diagnostic(
+        'Cross-version sign-out applied after ms: ' + JSON.stringify(crossed)
+      )
+      // A password change invalidates every earlier token on both servers.
+      await db
+        .collection('users')
+        .updateOne({ username: 'north' }, { $inc: { tokenVersion: 1 } })
+      for (const side of ['now', 'old'])
+        assert.equal(
+          await users.north[side].ack(reference70821),
+          StatusCode.BadIdentityTokenRejected,
+          side
+        )
+      const again = await login(reference, 'north')
+      assert.equal(
+        await again.ack(reference70821),
+        StatusCode.BadUserAccessDenied
+      )
+      await users.reviewer.now.managed(
+        'prepare',
+        { targets: [{ id: managedRow(1)._id, version: 1 }] },
+        'FORBIDDEN'
+      )
+    })
+  }
+)

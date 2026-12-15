@@ -1,0 +1,260 @@
+{
+  "revision": "c7e2dbcb4d7f10262086340422573410edb7e1e6",
+  "dirty": true,
+  "date": "2026-12-15T20:25:35.207Z",
+  "build": "alarm-management-go -tags shadowfault",
+  "node": "v26.15.0",
+  "go": "go version go1.27.5-X:nodwarf5 linux/amd64",
+  "mongo": "8.0.40",
+  "transactionLifetimeLimitSeconds": 5,
+  "runs": [
+    {
+      "lang": "go",
+      "scenario": "capture",
+      "passed": true,
+      "exit": 86,
+      "afterCrash": {
+        "inputs": 8,
+        "serial": 8,
+        "delivered": 8
+      },
+      "recoveryMs": 102,
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6,
+      "final": "OK"
+    },
+    {
+      "lang": "go",
+      "scenario": "commit",
+      "passed": true,
+      "exit": 86,
+      "afterCrash": {
+        "inputs": 8,
+        "serial": 8,
+        "delivered": 8
+      },
+      "recoveryMs": 101,
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6,
+      "final": "OK"
+    },
+    {
+      "lang": "go",
+      "scenario": "journal",
+      "passed": true,
+      "exit": 86,
+      "afterCrash": {
+        "inputs": 8,
+        "serial": 8,
+        "delivered": 8
+      },
+      "recoveryMs": 5225,
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6,
+      "final": "OK"
+    },
+    {
+      "lang": "go",
+      "scenario": "publish",
+      "passed": true,
+      "exit": 86,
+      "afterCrash": {
+        "inputs": 16,
+        "serial": 16,
+        "delivered": 8
+      },
+      "diagnostics": "PENDING_DELIVERY",
+      "recoveryMs": 102,
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6,
+      "final": "OK"
+    },
+    {
+      "lang": "go",
+      "scenario": "handover-commit",
+      "passed": true,
+      "pausedAt": {
+        "inputs": 8,
+        "epoch": 2
+      },
+      "exit": 1,
+      "final": "OK",
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6
+    },
+    {
+      "lang": "go",
+      "scenario": "handover-publish",
+      "passed": true,
+      "pausedAt": {
+        "inputs": 16,
+        "epoch": 2
+      },
+      "exit": 1,
+      "final": "OK",
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6
+    },
+    {
+      "lang": "go",
+      "scenario": "timer",
+      "passed": true,
+      "exit": 86,
+      "decisions": [
+        [
+          1,
+          "raise",
+          0
+        ],
+        [
+          2,
+          "return",
+          0
+        ]
+      ],
+      "mismatches": {}
+    },
+    {
+      "lang": "node",
+      "scenario": "capture",
+      "passed": true,
+      "exit": 86,
+      "afterCrash": {
+        "inputs": 8,
+        "serial": 8,
+        "delivered": 8
+      },
+      "recoveryMs": 102,
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6,
+      "final": "OK"
+    },
+    {
+      "lang": "node",
+      "scenario": "commit",
+      "passed": true,
+      "exit": 86,
+      "afterCrash": {
+        "inputs": 8,
+        "serial": 8,
+        "delivered": 8
+      },
+      "recoveryMs": 102,
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6,
+      "final": "OK"
+    },
+    {
+      "lang": "node",
+      "scenario": "journal",
+      "passed": true,
+      "exit": 86,
+      "afterCrash": {
+        "inputs": 8,
+        "serial": 8,
+        "delivered": 8
+      },
+      "recoveryMs": 5425,
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6,
+      "final": "OK"
+    },
+    {
+      "lang": "node",
+      "scenario": "publish",
+      "passed": true,
+      "exit": 86,
+      "afterCrash": {
+        "inputs": 16,
+        "serial": 16,
+        "delivered": 8
+      },
+      "diagnostics": "PENDING_DELIVERY",
+      "recoveryMs": 101,
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6,
+      "final": "OK"
+    },
+    {
+      "lang": "node",
+      "scenario": "handover-commit",
+      "passed": true,
+      "pausedAt": {
+        "inputs": 8,
+        "epoch": 2
+      },
+      "exit": 1,
+      "final": "OK",
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6
+    },
+    {
+      "lang": "node",
+      "scenario": "handover-publish",
+      "passed": true,
+      "pausedAt": {
+        "inputs": 16,
+        "epoch": 2
+      },
+      "exit": 1,
+      "final": "OK",
+      "mismatches": {},
+      "inputs": 16,
+      "decisions": 16,
+      "occurrences": 6
+    },
+    {
+      "lang": "node",
+      "scenario": "timer",
+      "passed": true,
+      "exit": 86,
+      "decisions": [
+        [
+          1,
+          "raise",
+          0
+        ],
+        [
+          2,
+          "return",
+          0
+        ]
+      ],
+      "mismatches": {}
+    }
+  ],
+  "processors": {
+    "go": {
+      "processed": 98,
+      "errors": 0,
+      "dropped": 0
+    },
+    "node": {
+      "processed": 98,
+      "errors": 0,
+      "dropped": 0
+    }
+  }
+}

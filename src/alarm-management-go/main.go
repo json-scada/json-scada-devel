@@ -201,9 +201,14 @@ func run(ctx context.Context, cfg Config) error {
 				if stream.ID() == 0 {
 					return gap(errors.New("input cursor invalidated"))
 				}
-				decisions = append(decisions, c.Engine.advance(bindings, bound)...)
+				matured := c.Engine.advance(bindings, bound)
+				if len(matured) > 0 {
+					fault("timer")
+				}
+				decisions = append(decisions, matured...)
 				break
 			}
+			fault("capture")
 			var ev Event
 			if err = stream.Decode(&ev); err != nil {
 				return gap(err)
@@ -219,7 +224,11 @@ func run(ctx context.Context, cfg Config) error {
 			if at < c.Engine.Now-1000 {
 				return gap(errors.New("source clock moved backwards by more than one second"))
 			}
-			decisions = append(decisions, c.Engine.advance(bindings, at)...)
+			matured := c.Engine.advance(bindings, at)
+			if len(matured) > 0 {
+				fault("timer")
+			}
+			decisions = append(decisions, matured...)
 			if has {
 				b := bindings[ev.Key.ID]
 				sample, convErr := p.convert(b)
@@ -245,8 +254,14 @@ func run(ctx context.Context, cfg Config) error {
 		}
 		if len(inputs) > 0 || len(decisions) > 0 || time.Since(lastSave) > 10*time.Second {
 			c.Token = append(bson.Raw(nil), stream.ResumeToken()...)
+			if len(inputs) > 0 || len(decisions) > 0 {
+				fault("commit")
+			}
 			if err = s.save(ctx, &c, inputs, decisions); err != nil {
 				return err
+			}
+			if len(inputs) > 0 || len(decisions) > 0 {
+				fault("publish")
 			}
 			if c.Delivered < c.Engine.Serial && time.Since(lastStatus) >= time.Second {
 				log.Print(c.status(time.Now()))
