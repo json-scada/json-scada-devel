@@ -161,7 +161,7 @@ Docker Compose setup for full JSON-SCADA demo stack.
 - Generated Gortex skills live under `.agents/skills/`, `.claude/skills/generated/`, and `.opencode/skills/`. After regeneration, keep the GCX1 format note as plain text wherever Gortex links it to the absent local `wire-format.md`.
 - `.agents/skills/iec61131-programming/SKILL.md` — soft-PLC programming and deployment workflow, also published through MCP. The [driver README](src/iec61131-go/README.md) owns the project format and runtime configuration.
 - `.agents/skills/json-scada-docker-ha/SKILL.md` — agent workflow for Docker configuration, three-node Swarm redundancy, and failover validation. Deployment commands and templates are owned by the [Docker image guide](docs/docker_image.md) and [configuration templates](conf-templates/AGENTS.md).
-- `.github/` — GitHub CI templates
+- `.github/` — GitHub CI templates. The alarm management workflow runs independent fast and disposable replica jobs. Keep test orchestration and replay guidance in [the benchmark module](src/benchmark/AGENTS.md).
 
 <!-- gortex:communities:start -->
 ## Community Skills

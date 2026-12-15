@@ -355,9 +355,9 @@ Run the I3 authenticated browser regression with the server README prerequisites
 
 - [x] **J1** Add optional runtime build targets, configuration templates and service definitions for the selected topology. Keep both Dockerfiles, compile and demo Compose, Supervisor, Windows and Linux packaging consistent. Verify service-disabled startup without new dependencies.
 - [x] **J2** Implement schema-version discovery, dry-run migration, restartable index creation and a compatibility report for active and standby writers. Refuse managed ownership when a writer lacks the required capability.
-- [ ] **J3** Implement a scoped ownership transfer tool with preview, checkpoint, pending-write drain, epoch update, reconciliation and an auditable result. Block reversal if open obligations cannot be represented. Never silently discard latches or impairments.
-- [ ] **J4** Extend configuration export for versioned definitions and permissions. Test full runtime restore separately with issue evidence, pending actions, timers, leases and retained input. Document which records each artifact contains.
-- [ ] **J5** Expose readiness, queue age, last committed sequence, timer lag, leader identity, delivery failures and projection drift. Include version and mode in diagnostics. Avoid tag IDs as unbounded metric labels.
+- [x] **J3** Implement a scoped ownership transfer tool with preview, checkpoint, pending-write drain, epoch update, reconciliation and an auditable result. Block reversal if open obligations cannot be represented. Never silently discard latches or impairments.
+- [x] **J4** Extend configuration export for versioned definitions and permissions. Test full runtime restore separately with issue evidence, pending actions, timers, leases and retained input. Document which records each artifact contains.
+- [x] **J5** Expose readiness, queue age, last committed sequence, timer lag, leader identity, delivery failures and projection drift. Include version and mode in diagnostics. Avoid tag IDs as unbounded metric labels.
 
 **Merge check** — Build each supported target. Install fresh, upgrade from legacy, interrupt and repeat migration, start without the module and reverse a simulated transfer. Verify that only one writer can commit after restart and that stale binaries cannot take over.
 
@@ -379,13 +379,63 @@ The compatibility report lists active and standby writers. The database records 
 
 **Verification** — `node --test --test-name-pattern='alarm schema' alarm-regression.js` in `src/server_realtime_auth` covers a dry run with no writes, duplicate-key preflight, an interrupted build resumed from the catalog, counter initialization and an invalid counter, a conflicting index, the reporting and shadow domains, and writer refusal. The full regression suite passed 26 tests. The command-line tool refused a missing URI and a mismatched database, applied 19 indexes to a fresh replica set, made no change on a second run and returned exit code 2 for `--check-managed`. Neither processor changed, and no processor benchmark was rerun.
 
+### J3 scoped ownership transfer
+
+The [transfer rehearsal](../src/server_realtime_auth/README.md#alarm-ownership-transfer-rehearsal) covers one approved point generation at a time. Checkpoint and finish each require a fresh preview digest and a recorded actor and reason. The checkpoint drains admitted input and fences the producer. Finish verifies the checkpoint obligations, moves occurrences and controls, advances the epoch and replays captured input in one transaction. A retry returns the stored receipt. Immediate reconciliation compares the committed snapshot with the new owner's state.
+
+**Qualification boundary** — Only the H6 fixture executes writes. Its operator gateway stays managed in both directions. Reversal to the simulated legacy writer requires a separate approved plan with no open demand, latch, impairment, timer, pending input or effective managed release. J2 still refuses every released writer. The offline CLI provides read-only preflight outside the fixture. Neither processor participates in the rehearsal.
+
+**Verification** — Run `node --test --test-name-pattern='ownership tool|managed transfer' alarm-regression.js` in `src/server_realtime_auth`. Exercise altered input, missing obligations, stale previews, reconnect after checkpoint, simultaneous retries, reconciliation drift, blocked reversal and successful reversal with the former producer fenced.
+
+### J4 configuration export and runtime restore
+
+The [configuration inventory](../src/backup-mongo/README.md#alarm-configuration-scope) covers scripts and project ZIPs. Export roles, users, policy versions, register heads and revision history with their original IDs. Keep project import from replacing an existing register. Configuration alone cannot recover an issue, resume a timer or authorize a writer.
+
+The separate [runtime recovery rehearsal](../src/server_realtime_auth/README.md#alarm-runtime-recovery) restores three quiescent databases to a clean second replica. Compare BSON documents and indexes, recover the original issue receipt and next AM number, replay one buffered timer expiry, reject a stale writer and resume reporting. The shadow lease check uses a synthetic checkpoint. Live stream continuity and production takeover remain unqualified.
+
+### J5 shadow diagnostics
+
+Run the [read-only diagnostics command](../src/alarm-management-go/README.md#read-only-diagnostics) against the evidence replica. It reports readiness, mode and version, leader and epoch, the last committed decision, input watermark age, pending projection age and depth, overdue deadlines, failed private deliveries and sampled drift. The probe compares the latest 64 delivered journal entries and checks every active identity at a drained boundary. No point identifiers become metric labels. Live publishing remains disabled.
+
+**Verification** — Run the Go tests and the [paired isolation check](../src/benchmark/README.md#phase-g-processor-isolation-check). Exercise a missing checkpoint, changed projection, journal hole, failed recovery, successor and terminal gap outside timed windows. Use separate operator delivery evidence from Phase I for browser receipts.
+
+**Local performance evidence** — Two shared-host runs each processed all 160,000 updates with one enrolled point out of 100. The first missed the Node.js minimum in one shadow-on window (1,925 against 1,960 updates/s). Median receive p99 increased 71.60% for Node.js. The repeat passed every existing threshold. These results compare the entire shadow reader off and on, with diagnostic probes outside the timed windows. They do not establish zero production impact.
+
+| Run | Processor | Median throughput change | Median end-to-end p99 change | Median receive p99 change |
+|---|---|---:|---:|---:|
+| First | Go | −0.55% | +6.02% | −32.60% |
+| First | Node.js | −1.00% | +12.16% | +71.60% |
+| Repeat | Go | −0.30% | −1.36% | −8.00% |
+| Repeat | Node.js | +0.91% | −18.79% | −4.26% |
+
 ## K. Automate regression and release qualification
 
-- [ ] **K1** Add fast per-change checks for the affected modules and a separate replica-set integration job. Use disposable data and synthetic identities. Record the test seed, build revision and exact failing sequence.
-- [ ] **K2** Extend `src/benchmark` to compare the complete expected transition ledger with actual results under burst load. Compare both processor implementations separately. Exercise all supported capture paths and retain latency, memory, storage and backlog measurements.
+- [x] **K1** Add fast per-change checks for the affected modules and a separate replica-set integration job. Use disposable data and synthetic identities. Record the test seed, build revision and exact failing sequence.
+- [x] **K2** Extend `src/benchmark` to compare the complete expected transition ledger with actual results under burst load. Compare both processor implementations separately. Exercise all supported capture paths and retain latency, memory, storage and backlog measurements.
 - [ ] **K3** Automate failures before capture, between capture and commit, after commit before publication, during leadership transfer and during timer expiry. Check for duplicate effects, silent gaps, stale acknowledgements and lost pending obligations.
 - [ ] **K4** Run older clients against mixed ownership, multiple stations and multiple operating positions. Verify legacy outputs, independent issue failures, cross-position audio isolation and access controls after session changes.
 - [ ] **K5** Assemble a versioned release candidate with binaries, UI assets, migration tooling, compatibility matrix, schema documentation, reproducible test traces, performance comparison and known limitations. Keep managed activation opt-in.
+
+### K1 per-change checks and failure replay
+
+The alarm management workflow uses independent fast and replica jobs. See [local checks and replay](../src/benchmark/README.md#alarm-regression-checks) for prerequisites, invocation and trace fields. The fast job covers both processors, shadow race checks, server policy, syntax, UI and documentation. Replica integration runs the shadow recovery trace against both processors and the authenticated server suite against disposable data. Use the saved revision and seed for test order and the recorded operation sequence for failure analysis. Keep burst qualification and its timing thresholds outside shared CI runners.
+
+### K2 burst transition ledger
+
+Run the [alarm burst ledger](../src/benchmark/README.md#alarm-burst-ledger) separately from CI. The six cases in `phase-k2-results.json` used the repository schema and indexes. Each sent 1,024 alternating changes to one inverted contact in 16 bursts over approximately 800 ms. Both processors matched every input, 1,024 SOE inserts, 1,024 alarm inserts and 512 clears per case. All six drained with zero errors or drops and the expected final point and audio state.
+
+Each of the four change-stream cases also matched 1,024 captured inputs, 384 raises, 384 returns, 128 invalid and 128 valid transitions, and 384 projected occurrences. TTL queue checks cover legacy processing only. Shadow enrollment remains disabled for that path.
+
+| Processor | Capture | Point p99 (ms) | Alarm insert p99 (ms) | Peak sampled alarm queue | Drain after offer (ms) |
+|---|---|---:|---:|---:|---:|
+| Go | Stream | 67.1 | 17,948 | 985 | 18,170 |
+| Go | Batch lookup | 77.3 | 16,681 | 994 | 16,811 |
+| Go | TTL queue | 56.1 | 17,705 | 982 | 17,888 |
+| Node.js | Stream | 96.8 | 11,024 | 972 | 11,171 |
+| Node.js | Batch lookup | 85.5 | 11,357 | 963 | 11,462 |
+| Node.js | TTL queue | 72.2 | 11,983 | 976 | 12,086 |
+
+Point writes can combine changes. Alarm insert latency covers every edge from batch submission to the MongoDB write. Under this single-contact burst, the alarm queue exceeded 960 entries in every case. The point histogram alone would hide that delay. Keep this as a correctness result and a latency finding. The shared-host run has no paired baseline and cannot establish production throughput or attribute the delay to shadow evaluation.
 
 ### Verification by repository component
 

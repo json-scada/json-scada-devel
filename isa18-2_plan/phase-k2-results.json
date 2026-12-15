@@ -1,0 +1,660 @@
+{
+  "revision": "38d1e885e4d57f37b839d5d99d38ef054616ba4e",
+  "dirty": true,
+  "date": "2026-12-15T15:04:21.645Z",
+  "fixture": "inverted digital contact, generation 1, 1 invalid sample every 8",
+  "schema": "mongo_seed/b_create-db.js",
+  "node": "v26.15.0",
+  "go": "go version go1.27.5-X:nodwarf5 linux/amd64",
+  "mongo": "8.0.40",
+  "definitionId": "000000000000000000000041",
+  "bursts": 16,
+  "width": 64,
+  "interval": 50,
+  "runs": [
+    {
+      "lang": "go",
+      "mode": "stream",
+      "passed": true,
+      "beforeBytes": {
+        "processor": {
+          "dataSize": 54447,
+          "storageSize": 122880,
+          "indexSize": 323584
+        },
+        "shadow": {
+          "dataSize": 421,
+          "storageSize": 4096,
+          "indexSize": 4096
+        }
+      },
+      "offerMs": 799.1328499999981,
+      "offeredPerSecond": 1281,
+      "drained": true,
+      "elapsedMs": 22051,
+      "drainMs": 18170,
+      "handledPerSecond": 54,
+      "maxBacklog": 64,
+      "maxRssBytes": 61779968,
+      "maxQueues": {
+        "queue_alarms": 985,
+        "queue_changes": 0,
+        "queue_hist": 0,
+        "queue_rtdata": 3,
+        "queue_soe": 1,
+        "queue_sqlrt": 0
+      },
+      "maxCaptureBacklog": 1014,
+      "maxProjectionBacklog": 124,
+      "maxShadowRssBytes": 24182784,
+      "afterBytes": {
+        "processor": {
+          "dataSize": 614900,
+          "storageSize": 122880,
+          "indexSize": 323584
+        },
+        "shadow": {
+          "dataSize": 1088503,
+          "storageSize": 16384,
+          "indexSize": 16384
+        }
+      },
+      "persistenceMs": {
+        "soe": {
+          "count": 1024,
+          "p50": 53,
+          "p95": 70,
+          "p99": 71,
+          "max": 71
+        },
+        "alarms": {
+          "count": 1024,
+          "p50": 9851,
+          "p95": 17241,
+          "p99": 17948,
+          "max": 18116
+        }
+      },
+      "rows": {
+        "input": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "soe": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "alarms": {
+          "expected": 1536,
+          "actual": 1536
+        },
+        "captured": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "decisions": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "occurrences": {
+          "expected": 384,
+          "actual": 384
+        }
+      },
+      "mismatches": {},
+      "finalOk": true,
+      "processed": 1024,
+      "errors": 0,
+      "dropped": 0,
+      "realtimeMs": {
+        "count": 111,
+        "minMs": 18.797,
+        "maxMs": 67.423,
+        "avgMs": 47.260270270270276,
+        "p50Ms": 49.408,
+        "p90Ms": 66.048,
+        "p99Ms": 67.072,
+        "p999Ms": 67.072
+      },
+      "receiveMs": {
+        "count": 1024,
+        "minMs": 12.768,
+        "maxMs": 49.109,
+        "avgMs": 34.7361962890625,
+        "p50Ms": 36.096,
+        "p90Ms": 44.288,
+        "p99Ms": 48.896,
+        "p999Ms": 48.896
+      }
+    },
+    {
+      "lang": "go",
+      "mode": "batch",
+      "passed": true,
+      "beforeBytes": {
+        "processor": {
+          "dataSize": 54446,
+          "storageSize": 122880,
+          "indexSize": 323584
+        },
+        "shadow": {
+          "dataSize": 421,
+          "storageSize": 4096,
+          "indexSize": 4096
+        }
+      },
+      "offerMs": 799.5295380000025,
+      "offeredPerSecond": 1281,
+      "drained": true,
+      "elapsedMs": 20685,
+      "drainMs": 16811,
+      "handledPerSecond": 58,
+      "maxBacklog": 52,
+      "maxRssBytes": 72613888,
+      "maxQueues": {
+        "queue_alarms": 994,
+        "queue_changes": 0,
+        "queue_hist": 0,
+        "queue_rtdata": 3,
+        "queue_soe": 6,
+        "queue_sqlrt": 0
+      },
+      "maxCaptureBacklog": 1021,
+      "maxProjectionBacklog": 124,
+      "maxShadowRssBytes": 25849856,
+      "afterBytes": {
+        "processor": {
+          "dataSize": 615030,
+          "storageSize": 278528,
+          "indexSize": 839680
+        },
+        "shadow": {
+          "dataSize": 1088503,
+          "storageSize": 208896,
+          "indexSize": 311296
+        }
+      },
+      "persistenceMs": {
+        "soe": {
+          "count": 1024,
+          "p50": 45,
+          "p95": 67,
+          "p99": 74,
+          "max": 74
+        },
+        "alarms": {
+          "count": 1024,
+          "p50": 8888,
+          "p95": 16007,
+          "p99": 16681,
+          "max": 16847
+        }
+      },
+      "rows": {
+        "input": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "soe": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "alarms": {
+          "expected": 1536,
+          "actual": 1536
+        },
+        "captured": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "decisions": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "occurrences": {
+          "expected": 384,
+          "actual": 384
+        }
+      },
+      "mismatches": {},
+      "finalOk": true,
+      "processed": 1024,
+      "errors": 0,
+      "dropped": 0,
+      "realtimeMs": {
+        "count": 132,
+        "minMs": 23.7,
+        "maxMs": 77.287,
+        "avgMs": 47.31884848484849,
+        "p50Ms": 47.872,
+        "p90Ms": 66.048,
+        "p99Ms": 77.312,
+        "p999Ms": 77.312
+      },
+      "receiveMs": {
+        "count": 1024,
+        "minMs": 13.302,
+        "maxMs": 46.599,
+        "avgMs": 32.6112900390625,
+        "p50Ms": 34.048,
+        "p90Ms": 43.264,
+        "p99Ms": 46.336,
+        "p999Ms": 46.848
+      }
+    },
+    {
+      "lang": "go",
+      "mode": "queue",
+      "passed": true,
+      "beforeBytes": {
+        "processor": {
+          "dataSize": 54446,
+          "storageSize": 126976,
+          "indexSize": 331776
+        },
+        "shadow": null
+      },
+      "offerMs": 799.2392180000024,
+      "offeredPerSecond": 1281,
+      "drained": true,
+      "elapsedMs": 21701,
+      "drainMs": 17888,
+      "handledPerSecond": 55,
+      "maxBacklog": 64,
+      "maxRssBytes": 71925760,
+      "maxQueues": {
+        "queue_alarms": 982,
+        "queue_changes": 17,
+        "queue_hist": 0,
+        "queue_rtdata": 3,
+        "queue_soe": 0,
+        "queue_sqlrt": 0
+      },
+      "afterBytes": {
+        "processor": {
+          "dataSize": 794108,
+          "storageSize": 139264,
+          "indexSize": 348160
+        },
+        "shadow": null
+      },
+      "persistenceMs": {
+        "soe": {
+          "count": 1024,
+          "p50": 37,
+          "p95": 49,
+          "p99": 49,
+          "max": 49
+        },
+        "alarms": {
+          "count": 1024,
+          "p50": 9586,
+          "p95": 16906,
+          "p99": 17705,
+          "max": 17891
+        }
+      },
+      "rows": {
+        "input": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "soe": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "alarms": {
+          "expected": 1536,
+          "actual": 1536
+        }
+      },
+      "mismatches": {},
+      "finalOk": true,
+      "processed": 1024,
+      "errors": 0,
+      "dropped": 0,
+      "realtimeMs": {
+        "count": 66,
+        "minMs": 24.489,
+        "maxMs": 56.032,
+        "avgMs": 38.087545454545456,
+        "p50Ms": 31.616,
+        "p90Ms": 50.944,
+        "p99Ms": 56.064,
+        "p999Ms": 56.064
+      },
+      "receiveMs": {
+        "count": 1024,
+        "minMs": 4.42,
+        "maxMs": 23.219,
+        "avgMs": 14.667375,
+        "p50Ms": 14.016,
+        "p90Ms": 23.168,
+        "p99Ms": 23.168,
+        "p999Ms": 23.168
+      }
+    },
+    {
+      "lang": "node",
+      "mode": "stream",
+      "passed": true,
+      "beforeBytes": {
+        "processor": {
+          "dataSize": 54445,
+          "storageSize": 126976,
+          "indexSize": 323584
+        },
+        "shadow": {
+          "dataSize": 421,
+          "storageSize": 4096,
+          "indexSize": 4096
+        }
+      },
+      "offerMs": 809.8410799999983,
+      "offeredPerSecond": 1264,
+      "drained": true,
+      "elapsedMs": 15033,
+      "drainMs": 11171,
+      "handledPerSecond": 85,
+      "maxBacklog": 64,
+      "maxRssBytes": 115310592,
+      "maxQueues": {
+        "queue_changes": 0,
+        "queue_rtdata": 3,
+        "queue_hist": 0,
+        "queue_sqlrt": 415,
+        "queue_soe": 0,
+        "queue_alarms": 972
+      },
+      "maxCaptureBacklog": 1004,
+      "maxProjectionBacklog": 125,
+      "maxShadowRssBytes": 27774976,
+      "afterBytes": {
+        "processor": {
+          "dataSize": 614806,
+          "storageSize": 282624,
+          "indexSize": 872448
+        },
+        "shadow": {
+          "dataSize": 1088503,
+          "storageSize": 208896,
+          "indexSize": 311296
+        }
+      },
+      "persistenceMs": {
+        "soe": {
+          "count": 1024,
+          "p50": 54,
+          "p95": 77,
+          "p99": 120,
+          "max": 120
+        },
+        "alarms": {
+          "count": 1024,
+          "p50": 5727,
+          "p95": 10580,
+          "p99": 11024,
+          "max": 11132
+        }
+      },
+      "rows": {
+        "input": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "soe": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "alarms": {
+          "expected": 1536,
+          "actual": 1536
+        },
+        "captured": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "decisions": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "occurrences": {
+          "expected": 384,
+          "actual": 384
+        }
+      },
+      "mismatches": {},
+      "finalOk": true,
+      "processed": 1024,
+      "errors": 0,
+      "dropped": 0,
+      "realtimeMs": {
+        "count": 114,
+        "minMs": 23,
+        "maxMs": 97,
+        "avgMs": 51.526315789473685,
+        "p50Ms": 55.04,
+        "p90Ms": 69.12,
+        "p99Ms": 96.768,
+        "p999Ms": 96.768
+      },
+      "receiveMs": {
+        "count": 1024,
+        "minMs": 16,
+        "maxMs": 89,
+        "avgMs": 41.046875,
+        "p50Ms": 41.216,
+        "p90Ms": 52.992,
+        "p99Ms": 85.504,
+        "p999Ms": 88.576
+      }
+    },
+    {
+      "lang": "node",
+      "mode": "batch",
+      "passed": true,
+      "beforeBytes": {
+        "processor": {
+          "dataSize": 54444,
+          "storageSize": 122880,
+          "indexSize": 323584
+        },
+        "shadow": {
+          "dataSize": 421,
+          "storageSize": 4096,
+          "indexSize": 4096
+        }
+      },
+      "offerMs": 799.4251299999887,
+      "offeredPerSecond": 1281,
+      "drained": true,
+      "elapsedMs": 15323,
+      "drainMs": 11462,
+      "handledPerSecond": 84,
+      "maxBacklog": 59,
+      "maxRssBytes": 114999296,
+      "maxQueues": {
+        "queue_changes": 0,
+        "queue_rtdata": 3,
+        "queue_hist": 0,
+        "queue_sqlrt": 477,
+        "queue_soe": 0,
+        "queue_alarms": 963
+      },
+      "maxCaptureBacklog": 997,
+      "maxProjectionBacklog": 125,
+      "maxShadowRssBytes": 26177536,
+      "afterBytes": {
+        "processor": {
+          "dataSize": 614928,
+          "storageSize": 122880,
+          "indexSize": 323584
+        },
+        "shadow": {
+          "dataSize": 1088503,
+          "storageSize": 16384,
+          "indexSize": 16384
+        }
+      },
+      "persistenceMs": {
+        "soe": {
+          "count": 1024,
+          "p50": 45,
+          "p95": 70,
+          "p99": 98,
+          "max": 98
+        },
+        "alarms": {
+          "count": 1024,
+          "p50": 5634,
+          "p95": 10936,
+          "p99": 11357,
+          "max": 11460
+        }
+      },
+      "rows": {
+        "input": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "soe": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "alarms": {
+          "expected": 1536,
+          "actual": 1536
+        },
+        "captured": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "decisions": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "occurrences": {
+          "expected": 384,
+          "actual": 384
+        }
+      },
+      "mismatches": {},
+      "finalOk": true,
+      "processed": 1024,
+      "errors": 0,
+      "dropped": 0,
+      "realtimeMs": {
+        "count": 120,
+        "minMs": 17,
+        "maxMs": 86,
+        "avgMs": 41.375,
+        "p50Ms": 42.752,
+        "p90Ms": 51.968,
+        "p99Ms": 85.504,
+        "p999Ms": 85.504
+      },
+      "receiveMs": {
+        "count": 1024,
+        "minMs": 15,
+        "maxMs": 76,
+        "avgMs": 34.3046875,
+        "p50Ms": 33.024,
+        "p90Ms": 43.776,
+        "p99Ms": 74.24,
+        "p999Ms": 76.288
+      }
+    },
+    {
+      "lang": "node",
+      "mode": "queue",
+      "passed": true,
+      "beforeBytes": {
+        "processor": {
+          "dataSize": 54444,
+          "storageSize": 126976,
+          "indexSize": 331776
+        },
+        "shadow": null
+      },
+      "offerMs": 800.268058000016,
+      "offeredPerSecond": 1280,
+      "drained": true,
+      "elapsedMs": 15987,
+      "drainMs": 12086,
+      "handledPerSecond": 79,
+      "maxBacklog": 64,
+      "maxRssBytes": 136937472,
+      "maxQueues": {
+        "queue_changes": 0,
+        "queue_rtdata": 3,
+        "queue_hist": 0,
+        "queue_sqlrt": 448,
+        "queue_soe": 0,
+        "queue_alarms": 976
+      },
+      "afterBytes": {
+        "processor": {
+          "dataSize": 794006,
+          "storageSize": 139264,
+          "indexSize": 348160
+        },
+        "shadow": null
+      },
+      "persistenceMs": {
+        "soe": {
+          "count": 1024,
+          "p50": 47,
+          "p95": 65,
+          "p99": 65,
+          "max": 65
+        },
+        "alarms": {
+          "count": 1024,
+          "p50": 5919,
+          "p95": 11503,
+          "p99": 11983,
+          "max": 12103
+        }
+      },
+      "rows": {
+        "input": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "soe": {
+          "expected": 1024,
+          "actual": 1024
+        },
+        "alarms": {
+          "expected": 1536,
+          "actual": 1536
+        }
+      },
+      "mismatches": {},
+      "finalOk": true,
+      "processed": 1024,
+      "errors": 0,
+      "dropped": 0,
+      "realtimeMs": {
+        "count": 48,
+        "minMs": 21,
+        "maxMs": 72,
+        "avgMs": 39.0625,
+        "p50Ms": 37.12,
+        "p90Ms": 49.92,
+        "p99Ms": 72.192,
+        "p999Ms": 72.192
+      },
+      "receiveMs": {
+        "count": 1024,
+        "minMs": 11,
+        "maxMs": 54,
+        "avgMs": 26.0419921875,
+        "p50Ms": 27.008,
+        "p90Ms": 34.048,
+        "p99Ms": 49.92,
+        "p999Ms": 54.016
+      }
+    }
+  ]
+}

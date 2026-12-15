@@ -56,40 +56,60 @@ String.prototype.escapeSpecialChars = function () {
   let configFileArg = null
   if (args.length >= 1) configFileArg = args[0]
 
-  if (!fs.existsSync(OutputDir)) fs.mkdirSync(OutputDir)
+  if (!fs.existsSync(OutputDir)) fs.mkdirSync(OutputDir, { mode: 0o700 })
 
   const jsConfig = LoadConfig(configFileArg) // load and parse config file
 
   // connect to mongodb
-  MongoClient.connect(
+  const client = await MongoClient.connect(
     jsConfig.mongoConnectionString,
     jsConfig.MongoConnectionOptions
-  ).then(async (client) => {
-    // connected
-
+  )
+  try {
     Log.log('Connected to MongoDB.')
 
     const db = client.db(jsConfig.mongoDatabaseName)
 
-    let usersCollection = db.collection(jsConfig.UsersCollectionName)
-    let res = await usersCollection.find({}).toArray()
-    if (res) {
-      let fd = fs.openSync(
-        OutputDir + '/' + jsConfig.UsersCollectionName + '_insert.js',
-        'w'
-      )
-      Log.log('Collection ' + jsConfig.UsersCollectionName)
-      res.forEach((element) => {
-        Log.log(element.username)
-        fs.writeSync(fd, 'db.' + jsConfig.UsersCollectionName + '.insertOne(')
-        fs.writeSync(fd, JSON.stringify(element))
-        fs.writeSync(fd, ');\n')
-      })
-      fs.close(fd)
+    // One read-only snapshot keeps references between users, roles,
+    // register heads, decisions and policies intact. Never export runtime
+    // collections by prefix. Write empty scripts too, replacing stale data.
+    const session = client.startSession({ snapshot: true })
+    try {
+      for (const name of [
+        'roles',
+        jsConfig.UsersCollectionName,
+        'alarmPhilosophies',
+        'alarmDefinitions',
+        'alarmDefinitionRevisions',
+      ]) {
+        const fd = fs.openSync(
+          OutputDir + '/' + name + '_insert.js',
+          'w',
+          0o600
+        )
+        try {
+          const cursor = db
+            .collection(name)
+            .find({}, { session, promoteValues: false })
+          for await (const doc of cursor) {
+            const text = JSON.stringify(
+              EJSON.stringify(doc, { relaxed: false })
+            )
+            fs.writeSync(
+              fd,
+              `db.${name}.insertOne(EJSON.parse(${text}, { relaxed: false }));\n`
+            )
+          }
+        } finally {
+          fs.closeSync(fd)
+        }
+      }
+    } finally {
+      await session.endSession()
     }
 
     let rtDataCollection = db.collection(jsConfig.RealtimeDataCollectionName)
-    res = await rtDataCollection.find({}).toArray()
+    let res = await rtDataCollection.find({}).toArray()
     if (res) {
       let fd = fs.openSync(
         OutputDir + '/' + jsConfig.RealtimeDataCollectionName + '_insert.js',
@@ -105,7 +125,7 @@ String.prototype.escapeSpecialChars = function () {
         fs.writeSync(fd, JSON.stringify(element))
         fs.writeSync(fd, ');\n')
       })
-      fs.close(fd)
+      fs.closeSync(fd)
     }
 
     res = await rtDataCollection.find({}).toArray()
@@ -137,9 +157,7 @@ String.prototype.escapeSpecialChars = function () {
           const v = element?.[name]
           if (v === undefined || v === null) continue
           sets.push(
-            name +
-              ':' +
-              (typeof v === 'string' ? JSON.stringify(v) : String(v))
+            name + ':' + (typeof v === 'string' ? JSON.stringify(v) : String(v))
           )
         }
         if (sets.length === 0) return
@@ -154,7 +172,7 @@ String.prototype.escapeSpecialChars = function () {
             '}});\n'
         )
       })
-      fs.close(fd)
+      fs.closeSync(fd)
     }
 
     let connectionsCollection = db.collection(
@@ -179,7 +197,7 @@ String.prototype.escapeSpecialChars = function () {
         fs.writeSync(fd, JSON.stringify(element))
         fs.writeSync(fd, ');\n')
       })
-      fs.close(fd)
+      fs.closeSync(fd)
     }
 
     // IEC61131 soft-PLC projects and their deploy history (src/iec61131-go);
@@ -194,14 +212,19 @@ String.prototype.escapeSpecialChars = function () {
         const { _id, ...doc } = element
         fs.writeSync(
           fd,
-          'db.' + coll + '.insertOne(EJSON.parse(' +
+          'db.' +
+            coll +
+            '.insertOne(EJSON.parse(' +
             JSON.stringify(EJSON.stringify(doc, { relaxed: false })) +
             '));\n'
         )
       })
-      fs.close(fd)
+      fs.closeSync(fd)
     }
-
-    process.exit()
-  })
-})()
+  } finally {
+    await client.close()
+  }
+})().catch((error) => {
+  Log.log('Configuration export failed: ' + error.name)
+  process.exitCode = 1
+})

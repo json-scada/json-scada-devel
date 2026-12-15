@@ -6,6 +6,7 @@ Evaluate approved supervised alarms independently of realtime operation.
 
 ## Ownership
 
+- `diagnostics.go` owns one-shot read-only shadow readiness. Use the evidence replica alone and bounded snapshot lookups. Never emit tag, occurrence or token identifiers. Persist leader identity, commit freshness and projection failures only on the fenced private checkpoint.
 - `engine.go` owns deterministic transitions and deadlines. `source.go` verifies immutable register references and decodes original change events. `store.go` owns epoch fencing, the checkpoint, input ledger, decisions and private projections. `main.go` controls the two clients and capture loop.
 
 ## Local Contracts

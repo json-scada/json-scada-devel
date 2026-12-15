@@ -136,6 +136,48 @@ for room and so slows the load generator ("Sent/s" below the target); it discard
 buffer stays full for 10 s. Discarded values show as wrong final values when they were a point's last
 change, and as points without their interrogated value.
 
+## Alarm regression checks
+
+The alarm management workflow runs on pull requests and pushes to `master`. It also accepts a seed on manual dispatch. Each matrix job has a fresh runner and can finish if the other fails. Run either suite from the repository root.
+
+```sh
+ALARM_TEST_SEED=182 node src/benchmark/alarm-checks.js fast
+ALARM_TEST_SEED=182 node src/benchmark/alarm-checks.js replica
+```
+
+Use Node 26.15.0, npm, Git, Bash, Go 1.26 or later and a C compiler for the race detector. Append `--install` on a fresh checkout to run `npm ci` in the suite's packages. This replaces existing package installations. Omit it to use already installed dependencies. The replica job also requires Python 3.10+, Linux Docker host networking, the `mongo:8.0` image and a Chromium executable. Set `CHROMIUM` if the browser is outside `/usr/bin/chromium`. CI uses Google Chrome and the locked Playwright Core development dependency in this package.
+
+- **Fast** runs link validation, formatting checks, vet and shuffled Go tests for the shadow engine and Go processor, the shadow race detector, the Node processor suite, LDAP and issue policy tests, syntax checks, read-only AdminUI lint and a production build. No MongoDB or Docker is needed.
+- **Replica** builds MCP and AdminUI. It runs `node alarm-shadow.js --integration-only` with both processors on disposable telemetry and evidence replica sets. The run covers the fixed 16-sample trace per processor, interruption, journal repair, owner replacement, diagnostic checks and an input gap. It then runs the authenticated server regression suite with browser, Excel, CLI, MCP, migration, export and restore coverage. The harness generates synthetic accounts and private configurations and removes containers on completion. Keep `npm run alarm-shadow` separate for performance measurements.
+
+### Replay a failure
+
+The runner prints the Git revision, working tree state, trace path and replay command. Without an explicit seed it chooses an integer from 1 through 2147483647. The seed controls Go and Node test order. It does not fix random credentials, database IDs, wall time, process scheduling or ports.
+
+Open `work/check-*/trace.jsonl` for the affected run. CI retains these traces for 14 days. The first line identifies the build and seed. Subsequent lines contain command boundaries and ordered test results, including failed test names and source frames when available. For replica scenarios, the trace includes shadow input batches, comparison results and the server test client's synthetic persona, request sequence, route and response status. Match overlapping requests by request number. Inspect the last started scenario on interruption. Refer to the job console for the assertion itself.
+
+Use the recorded revision and Node version and run the recorded command with its seed. A dirty local run also needs the same uncommitted changes. The replay repeats the logical sequence. A race may complete in a different order. Preserve the original trace when retrying. Never upload the whole working directory, which contains temporary configs and process logs.
+
+## Alarm burst ledger
+
+Run `npm run alarm-ledger` here on an idle Linux host with Git, Docker host networking, Go and the npm dependencies for this directory and `../cs_data_processor`. The command uses the Phase G disposable replica sets and installs `mongo_seed/b_create-db.js` in each fresh processor database. It accepts no external database. The fast suite includes the Docker-free oracle tests in `alarm-ledger.test.js`.
+
+Go and Node.js each run three cases sequentially. Default change streams and batch lookup include shadow evaluation on the non-voting secondary with a separate evidence store. TTL queue polling checks queue inserts and legacy outputs only. Queue inputs remain ineligible for shadow enrollment.
+
+Each case offers 16 bursts of 64 alternating updates to one inverted contact, targeting 50 ms between bursts. One input in eight has bad quality. Unique source timestamps identify transitions. The generator builds the expected ledger before load. After drain the harness replays MongoDB changes from the pre-load operation time through an end marker, checking each writer in commit order. This catches missing pairs and extra tails even when final values agree.
+
+- Compare input point, timestamp, value, quality and clock validity. Check SOE text and quality, alarm inserts including active and acknowledgement state, and clears linked to the original insert by document ID.
+- For shadow, compare captured sequence and conversion, decision order, qualification sequence, rule identity, revision, policy, generation and occurrence links. Verify projected raise and return sequences, active flags and acknowledgement state.
+- Check the final point, outstanding alarm and audio group. Require all changes received and processed, zero errors and drops, complete latency samples for both insert streams and three seconds of stable counters after drain. A mismatch or timeout fails the command after the remaining cases run.
+
+In the printed `work/capture-*` directory, compare each case's `samples.json`, `expected.json` and `actual.json`. The full `ledger.json` includes counters, histograms and time series. The smaller `summary.json` includes row counts, first differences, runtime versions and measurements. Keep raw logs and configuration local.
+
+- `realtimeMs` covers the processor's point writes, which can coalesce updates. `persistenceMs` measures each SOE and alarm insert from the batch send timestamp to MongoDB change event wall time on the same host. Synthetic source timestamps never enter these durations.
+- `handledPerSecond` divides the input count by time through the first stable drain observation, excluding the three-second confirmation. `drainMs` starts at the end of the offer window. Neither metric estimates steady-state capacity.
+- RSS and backlog peaks are sampled at burst boundaries and roughly every 100 ms during drain. Processor backlog counts offered minus processed inputs. Writer queues, shadow capture lag and pending projections are separate. Database snapshots report logical data, allocated storage and index bytes, excluding replication and the oplog. Allocation can lag writes.
+
+Use the paired isolation check separately to assess processor impact. This single-contact burst deliberately stresses ordered writes and has no shadow-off control.
+
 ## Alarm capture experiment
 
 Run `npm run alarm-capture` here with npm dependencies installed in this directory and in `../cs_data_processor`, a working Go toolchain and Docker. The command builds the Go processor, starts a private MongoDB 8.0 replica set on a random loopback port and exercises the two real processors separately. It accepts no external database or configuration. Each invocation keeps the binary, per-case config, logs, SQL output and successful `results.json` under a fresh `work/capture-*` directory. It removes its own container on normal exit or assertion failure.
@@ -152,6 +194,8 @@ The reader supports only this fixture's fixed generation and inversion. Never us
 Use `npm run alarm-shadow` here with the same prerequisites as the capture experiment and Docker host networking. It builds a fresh Go processor and shadow executable, runs the Node.js processor from source and creates three private loopback MongoDB 8 containers. The source primary and non-voting secondary stay up for both legs. A separate replica set holds synthetic evidence. All containers share this development host, so disk and CPU contention remain measurable. The comparison excludes the cost of adding a replica member.
 
 Each processor runs the Phase F contact trace with a shadow restart after input 8. The oracle checks each original source timestamp, corresponding legacy value, invalid quality, expected alarm state and the approved revision. The shadow rule raises six valid ON demands. Legacy generates sixteen rows including OFF and invalid updates. Expected differences are intentional. A missing input, unexpected shadow decision or legacy discrepancy fails the check. The harness restores the journal with one occurrence present and the delivery counter rewound, verifies exact projection recovery, supersedes the running leader and verifies stale writer rejection. A partial source mutation at the end must halt capture without advancing the accepted sample count.
+
+The harness runs the [shadow diagnostics](../alarm-management-go/README.md#read-only-diagnostics) outside measurement windows. It checks an empty store, verifies the probe leaves a saved checkpoint unchanged, alters an occurrence, rewinds delivery, removes a journal entry and checks failure accounting before recovery. It also verifies the successor identity and terminal gap report. No probe runs in the timed legs.
 
 For each processor, five pairs alternate which leg runs first. Each leg warms up for one second, resets metrics and sends 80 bursts of 100 updates spaced 50 ms apart. One inverted contact is enrolled and 99 analog points generate unrelated traffic. Synthetic process instances disable communication-status tags in both legs to keep their periodic writes out of the counts. Source batches use acknowledged writes without waiting for a journal flush. The shadow ledger uses majority transactions.
 

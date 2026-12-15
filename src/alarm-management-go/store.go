@@ -21,6 +21,10 @@ type Checkpoint struct {
 	Epoch, Version, Delivered, Inputs int64
 	Engine                            Engine
 	Gap                               string
+	Leader, EngineVersion             string
+	Running                           bool
+	SavedAt                           time.Time
+	DeliveryFailures                  int64
 }
 type Evidence struct {
 	Token               bson.Raw `bson:"_id"`
@@ -34,7 +38,9 @@ func (s store) acquire(ctx context.Context, manifest string, start bson.Timestam
 	var c Checkpoint
 	// One explicit launch takes ownership. A superseded process never reacquires.
 	err := s.db.Collection("checkpoint").FindOneAndUpdate(ctx, bson.M{"_id": partition, "manifest": manifest},
-		bson.M{"$inc": bson.M{"epoch": 1}, "$setOnInsert": bson.M{"start": start, "version": int64(0)}},
+		bson.M{"$inc": bson.M{"epoch": 1},
+			"$set":         bson.M{"leader": bson.NewObjectID().Hex(), "engineversion": engineVersion, "running": false},
+			"$setOnInsert": bson.M{"start": start, "version": int64(0)}},
 		options.FindOneAndUpdate().SetUpsert(true).SetReturnDocument(options.After)).Decode(&c)
 	if err != nil {
 		return c, fmt.Errorf("acquire frozen partition (use a new store for a changed manifest): %w", err)
@@ -58,6 +64,7 @@ func (s store) transaction(ctx context.Context, c *Checkpoint, fn func(context.C
 	defer session.EndSession(ctx)
 	next := *c
 	next.Version++
+	next.SavedAt = time.Now().UTC()
 	_, err = session.WithTransaction(ctx, func(tx context.Context) (any, error) {
 		result, err := s.db.Collection("checkpoint").ReplaceOne(tx, bson.M{"_id": partition, "epoch": c.Epoch, "version": c.Version}, next)
 		if err != nil {
@@ -135,16 +142,24 @@ func (s store) project(ctx context.Context, c *Checkpoint) error {
 	return nil
 }
 
-func (c Checkpoint) status() bson.M {
+func (c Checkpoint) status(now time.Time) bson.M {
 	pending := 0
+	var timerLag int64
 	for _, s := range c.Engine.Points {
 		if s.Due != 0 {
 			pending++
+			timerLag = max(timerLag, now.UnixMilli()-s.Due)
 		}
 	}
 	var lag any
 	if c.Engine.Now > 0 {
-		lag = max(0, time.Now().UnixMilli()-c.Engine.Now)
+		lag = max(0, now.UnixMilli()-c.Engine.Now)
 	}
-	return bson.M{"epoch": c.Epoch, "inputs": c.Inputs, "decisions": c.Engine.Serial, "pendingDeadlines": pending, "projectionLag": c.Engine.Serial - c.Delivered, "watermarkMs": c.Engine.Now, "inputLagMs": lag, "gap": c.Gap}
+	return bson.M{
+		"mode": partition, "version": c.EngineVersion, "leader": c.Leader, "epoch": c.Epoch,
+		"inputs": c.Inputs, "decisions": c.Engine.Serial, "lastCommittedSequence": c.Engine.Serial,
+		"pendingDeadlines": pending, "timerLagMs": timerLag, "deliveryFailures": c.DeliveryFailures,
+		"projectionLag": c.Engine.Serial - c.Delivered, "delivered": c.Delivered,
+		"watermarkMs": c.Engine.Now, "inputLagMs": lag, "gap": c.Gap != "",
+	}
 }

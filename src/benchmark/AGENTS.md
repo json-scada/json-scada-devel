@@ -8,7 +8,11 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 
 ## Ownership
 
+- `alarm-checks.js` runs the fast and replica suites locally and in the alarm management workflow. Keep the fast suite Docker-free and the replica suite on generated loopback instances. Use Node 26.15 or later for seeded test order.
+- Preserve the build revision, seed, ordered operations and failed source locations in `work/check-*/trace.jsonl`. Upload only this trace. Exclude configs, credentials, request bodies, browser storage, raw assertions and database dumps.
+
 - Owns `run-benchmark.js` (orchestration, seeding, measurement, report), `package.json`
+- `alarm-ledger.js` owns the independent burst oracle and measurements. Compare original operations through an end marker after drain, preserving order per writer. Keep TTL queue coverage legacy-only and shadow evidence on the isolated replica set.
 - Owns the standalone Phase F capture experiment in `alarm-capture.js`. Keep the fixture, failure injection and measurements isolated from both deployed processors.
 - Owns `alarm-shadow.js` and its paired processor measurements. Keep the same replica topology and workload for both legs. For Phase G vary the shadow reader. For Phase H keep it running in both legs and vary only the separate action workload. Record configuration inspections, silence and control actions separately from acknowledgements for the optional Phase H loads. Use fresh local containers and a dedicated test store. Never accept external connection strings.
 - Protocol components are the load generator and client in [iec60870-5](../iec60870-5/AGENTS.md), [dnp3-go](../dnp3-go/AGENTS.md) and [OPC-UA-Client-Go](../OPC-UA-Client-Go/AGENTS.md). All use the same data processors ([Go](../cs_data_processor-go/AGENTS.md), [Node.js](../cs_data_processor/AGENTS.md)).
@@ -16,6 +20,7 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 
 ## Local Contracts
 
+- Exercise shadow diagnostics with the evidence URI alone before or after timed windows. Check read-only behavior, journal gaps, failed projection recovery, drift, leader changes and terminal input gaps.
 - The capture experiment accepts no external database. Use a fresh loopback-only Docker replica set with a small oplog for forced election and rollover. Keep all files under `work/capture-*`. Compare the generator ledger and both processors independently, including legacy output invariance across replay.
 - Everything the runner creates goes under `--workdir` (default `work/`, gitignored): binaries, logs, `json-scada.json`, SQL files, results. Never write SQL files into the repository's `sql/` folder: the Go processor gets `JS_CSDATAPROC_SQL_FILES_PATH`, the Node.js processor runs from `work/run/node` (it writes to `../../sql/`)
 - MongoDB runs in the `--container` container (removed and recreated per size and image; removed at the end unless `--keep`), on `127.0.0.1:--mongo-port` with the `supervisord.conf` `mongod` settings; keep them in step with that file. Every `--mongo-image` (shortcuts in `IMAGES`, such as `percona`) must accept those settings and ship `mongosh`; `IMAGE#inMemory` (Percona's in-memory engine) replaces the WiredTiger cache and `journalCommitInterval` with `--inMemorySizeGB` and initiates the replica set with `writeConcernMajorityJournalDefault: false`
@@ -33,8 +38,11 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 
 ## Verification
 
+- Run `node alarm-checks.js fast` and `node alarm-checks.js replica` here. Set `ALARM_TEST_SEED` to repeat an order. Keep the two-processor recovery trace in integration mode and performance thresholds in the separate paired benchmark.
+
 - From `src/server_realtime_auth`, run `ALARM_MANAGED_BENCH=1 node --test --test-name-pattern='managed processor isolation' alarm-regression.js` without competing tests. Preserve failed comparisons and report processor latency and throughput separately.
 - `node --check run-benchmark.js`
+- `node --test alarm-ledger.test.js` checks the oracle without Docker. Run `npm run alarm-ledger` separately on Linux for the six indexed burst cases. Keep raw traces local.
 - `npm run alarm-capture` checks six processor/path combinations, transactional recovery, leader fencing, lost history and capture cost.
 - `npm run alarm-shadow` tests both processors, approval bindings, restart, projection replay, stale ownership, evidence gaps, end-to-end latency and throughput.
 - `npm run quick` (10k IEC 104 tags, both modes; expects 0 wrong final values and 0 dropped at 2k values/s)

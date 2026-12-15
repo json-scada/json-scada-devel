@@ -6,7 +6,7 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const { execFileSync, spawn } = require('node:child_process')
 const { once } = require('node:events')
-const { mkdtempSync, rmSync, writeFileSync } = require('node:fs')
+const { appendFileSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs')
 const { createServer } = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
@@ -21,7 +21,16 @@ const host = '127.0.0.1'
 const password = randomUUID()
 const reference70821 = new ObjectId('000000000000000000070821')
 
-async function replica(t) {
+// Optional K1 replay trace. The fixture owns all personas. Keep request
+// bodies, connection strings, query values and authentication data out.
+const traceFile = process.env.ALARM_TEST_TRACE
+function recordStep(step) {
+  if (traceFile) appendFileSync(traceFile, JSON.stringify(step) + '\n')
+}
+if (traceFile) test.beforeEach((t) => recordStep({ scenario: t.fullName }))
+let requestSequence = 0
+
+async function replica(t, initialize = true) {
   const docker = (...args) =>
     execFileSync('docker', args, { encoding: 'utf8', timeout: 60000 }).trim()
   const id = docker(
@@ -58,17 +67,21 @@ async function replica(t) {
     assert(i < 100, 'MongoDB election timed out')
     await delay(100)
   }
-  docker(
-    'cp',
-    path.resolve(__dirname, '../../mongo_seed/b_create-db.js'),
-    id + ':/tmp/seed.js'
-  )
-  docker('exec', id, 'mongosh', '--quiet', 'alarm_test', '/tmp/seed.js')
+  if (initialize) {
+    docker(
+      'cp',
+      path.resolve(__dirname, '../../mongo_seed/b_create-db.js'),
+      id + ':/tmp/seed.js'
+    )
+    docker('exec', id, 'mongosh', '--quiet', 'alarm_test', '/tmp/seed.js')
+  }
   return {
     db,
     uri,
     client,
     container: (...args) => docker('exec', id, ...args),
+    copyIn: (src, dest) => docker('cp', src, id + ':' + dest),
+    copyOut: (src, dest) => docker('cp', id + ':' + src, dest),
   }
 }
 
@@ -216,12 +229,22 @@ async function start(
 async function login(base, username) {
   const headers = { 'content-type': 'application/json' }
   async function post(route, body, expectedError) {
+    const request = ++requestSequence
+    if (traceFile)
+      recordStep({
+        request,
+        username,
+        route: route.split('?')[0],
+        expectedError,
+        source: new Error().stack.match(/alarm-regression\.js:\d+:\d+/g)?.slice(1),
+      })
     const response = await fetch(base + route, {
       method: 'POST',
       headers,
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(5000),
     })
+    recordStep({ request, status: response.status })
     const data = await response.json()
     if (expectedError) {
       assert.equal(data.code, expectedError, JSON.stringify(data))
@@ -4324,4 +4347,636 @@ test('alarm schema dry run, interrupted upgrade, repair and writer refusal', asy
   assert.equal((await migrate(shadow, true)).ready, true)
   assert.deepEqual(await shadow.collection('checkpoint').findOne(), cp)
   assert.equal(await db.collection('managedAlarmOwners').countDocuments(), 0)
+})
+
+test('ownership tool previews, drains, resumes, reconciles and reverses only a quiet point', async (t) => {
+  const { db, uri, client } = await replica(t)
+  const { transfer } = require('./alarm-transfer')
+  const { fixture } = require('./app/services/managed-transfer')
+  const owners = db.collection('managedAlarmOwners'),
+    rows = db.collection('managedAlarmOccurrences'),
+    actions = db.collection('managedAlarmActions')
+  const { state, token, capture, next } = transferPlan(41)
+  const original = {
+    _id: 41,
+    group1: 'N01',
+    mode: 'managed',
+    epoch: 7,
+    generation: 1,
+    sequence: 0,
+    ...state,
+  }
+  await owners.insertOne(original)
+  const run = fixture(db)
+  const preview = () => transfer(db, '--preview', token)
+  const review = (token, { digest }) => ({
+    ...token,
+    digest,
+    actor: 'reviewer',
+    reason: 'Rehearsal',
+  })
+  await assert.rejects(
+    transfer(db, '--preview', { ...token, point: { $ne: 0 } }),
+    /INVALID_REQUEST/
+  )
+  await assert.rejects(
+    transfer(db, '--preview', { ...token, group1: 'S02' }),
+    /STALE_OWNER/
+  )
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'alarm-transfer-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  function cli(action, input, expected = 0, lab = true) {
+    const file = path.join(dir, 'scope.json')
+    writeFileSync(file, JSON.stringify(input))
+    const result = require('node:child_process').spawnSync(
+      process.execPath,
+      ['alarm-transfer.js', action, 'alarm_test', file],
+      {
+        cwd: __dirname,
+        encoding: 'utf8',
+        timeout: 15000,
+        env: {
+          PATH: process.env.PATH,
+          JS_ALARM_TRANSFER_URI: uri,
+          ...(lab ? { NODE_TEST_CONTEXT: process.env.NODE_TEST_CONTEXT } : {}),
+        },
+      }
+    )
+    assert.equal(result.status, expected, result.stderr + result.stdout)
+    return result.stdout ? JSON.parse(result.stdout) : result.stderr.trim()
+  }
+  assert.equal(cli('--preview', token, 2, false).blocked, true)
+  const before = cli('--preview', token)
+  assert.deepEqual(before, await preview())
+  assert.equal(before.next, 'checkpoint')
+  assert.deepEqual(await owners.findOne(), original)
+  assert.equal(await actions.countDocuments(), 0)
+  const row = managedRow(2)
+  await run(token, 'enqueue', { kind: 'raise', row, offset: 1 })
+  await assert.rejects(
+    transfer(db, '--checkpoint', review(token, before)),
+    /STALE_PREVIEW/
+  )
+  const pending = await preview()
+  assert.equal(pending.counts.queued, 1)
+  await owners.updateOne({ _id: 41 }, { $set: { 'queue.0.row.version': 2 } })
+  const gap = await preview()
+  assert(gap.blockers.includes('INPUT_GAP'))
+  await assert.rejects(
+    transfer(db, '--checkpoint', review(token, gap)),
+    /UNREPRESENTABLE/
+  )
+  await owners.updateOne({ _id: 41 }, { $set: { 'queue.0.row.version': 1 } })
+  const checkpoint = review(token, pending)
+  const barrier = cli('--checkpoint', checkpoint)
+  assert.equal(barrier.boundary, 1)
+  assert.equal(barrier.after.counts.open, 1)
+  assert.deepEqual(await transfer(db, '--checkpoint', checkpoint), barrier)
+  await assert.rejects(run(token, 'finish'), /REVIEW_REQUIRED/)
+  const stored = await rows.findOne({ _id: row._id })
+  await rows.deleteOne({ _id: row._id })
+  const missing = await preview()
+  assert(missing.blockers.includes('OBLIGATION_GAP'))
+  await assert.rejects(
+    transfer(db, '--finish', review(token, missing)),
+    /UNREPRESENTABLE/
+  )
+  await rows.insertOne(stored)
+  const initial = await preview()
+  assert.equal(initial.next, 'finish')
+  await run(capture, 'buffer', {
+    kind: 'return',
+    offset: 2,
+    id: row._id,
+    at: new Date(),
+  })
+  await assert.rejects(
+    transfer(db, '--finish', review(token, initial)),
+    /STALE_PREVIEW/
+  )
+  const reopened = await MongoClient.connect(uri)
+  t.after(() => reopened.close())
+  const final = review(token, await preview())
+  const commit = () => transfer(reopened.db(), '--finish', final)
+  const [receipt, retry] = await Promise.all([commit(), commit()])
+  assert.deepEqual(retry, receipt)
+  assert.equal(receipt.replayed, 1)
+  assert.equal(receipt.after.epoch, 8)
+  assert.equal(receipt.after.applied, 2)
+  assert.equal(receipt.after.counts.queued, 0)
+  assert.equal(receipt.after.counts.unacknowledged, 1)
+  assert.equal((await rows.findOne()).active, false)
+  assert.equal(cli('--reconcile', next).matches, true)
+  assert.deepEqual(cli('--finish', final), receipt)
+  await assert.rejects(
+    transfer(db, '--finish', { ...final, actor: 'other' }),
+    /REVIEW_CONFLICT/
+  )
+  await assert.rejects(run(token, 'flush'), /STALE_OWNER/)
+  assert.equal(
+    await actions.countDocuments({
+      action: 'finish',
+      'review.actor': 'reviewer',
+    }),
+    1
+  )
+  await rows.updateOne(
+    { _id: row._id },
+    { $set: { acknowledged: true, latched: true } }
+  )
+  assert.equal((await transfer(db, '--reconcile', next)).matches, false)
+  const back = { ...next, id: new ObjectId().toString() }
+  const reverse = {
+    ...state.cutover,
+    id: back.id,
+    epoch: 8,
+    from: 'engine',
+    to: 'legacy',
+  }
+  await owners.updateOne({ _id: 41 }, { $set: { cutover: reverse } })
+  const inspect = () => transfer(db, '--preview', back)
+  const latch = await inspect()
+  assert(latch.blockers.includes('LATCH'))
+  await assert.rejects(
+    transfer(db, '--checkpoint', review(back, latch)),
+    /UNREPRESENTABLE/
+  )
+  await rows.updateOne({ _id: row._id }, { $unset: { latched: 1 } })
+  const controls = db.collection('managedAlarmControls')
+  const binding = {
+    _id: row.raised.rule.id,
+    group1: 'N01',
+    point: 41,
+    generation: 1,
+    epoch: 8,
+    version: 1,
+    mode: 'off',
+  }
+  await controls.insertOne(binding)
+  await assert.rejects(run(back, 'begin'), /REVIEW_REQUIRED/)
+  await owners.updateOne(
+    { _id: 41 },
+    { $set: { timers: [{ id: row._id }], releases: { a: 1 } } }
+  )
+  const unsafe = await inspect()
+  assert(unsafe.blockers.includes('TIMER'))
+  assert(unsafe.blockers.includes('MANAGED_RELEASE'))
+  await owners.updateOne({ _id: 41 }, { $unset: { timers: 1, releases: 1 } })
+  const quiet = await inspect()
+  await transfer(db, '--checkpoint', review(back, quiet))
+  for (const field of [
+    'shelf',
+    'service',
+    'pending',
+    'waiting',
+    'shift',
+    'mode',
+  ]) {
+    await controls.replaceOne(
+      { _id: binding._id },
+      { ...binding, [field]: field === 'mode' ? 'suppressed' : true }
+    )
+    const blocked = await inspect()
+    assert(blocked.blockers.includes('IMPAIRMENT'))
+    await assert.rejects(
+      transfer(db, '--finish', review(back, blocked)),
+      /UNREPRESENTABLE/
+    )
+    assert.equal((await owners.findOne()).epoch, 8)
+  }
+  await controls.replaceOne({ _id: binding._id }, binding)
+  const restored = await transfer(db, '--finish', review(back, await inspect()))
+  assert.equal(restored.writer, 'legacy')
+  assert.equal(restored.currentEpoch, 9)
+  assert.equal((await controls.findOne()).epoch, 9)
+  assert.equal(
+    (await transfer(db, '--reconcile', { ...back, epoch: 9, writer: 'legacy' }))
+      .matches,
+    true
+  )
+  await assert.rejects(run(back, 'flush'), /STALE_OWNER/)
+  const live = client.db('production')
+  await live.collection('managedAlarmOwners').insertOne(original)
+  const denied = await transfer(live, '--checkpoint', checkpoint)
+  assert.equal(denied.blocked, true)
+  assert.deepEqual(
+    await live.collection('managedAlarmOwners').findOne(),
+    original
+  )
+})
+
+test('ownership tool carries a returned latch and shelf across the forward barrier', async (t) => {
+  const { db } = await replica(t)
+  const { transfer } = require('./alarm-transfer')
+  const { state, token, next } = transferPlan(41)
+  const row = { ...managedRow(1), acknowledged: true, resetRequired: true }
+  const shelf = { until: new Date(Date.now() + 60000), reason: 'Test' }
+  const control = {
+    _id: row.raised.rule.id,
+    group1: token.group1,
+    point: token.point,
+    generation: token.generation,
+    epoch: token.epoch,
+    version: 1,
+    mode: 'off',
+    shelf,
+  }
+  await db.collection('managedAlarmOwners').insertOne({
+    _id: token.point,
+    group1: token.group1,
+    generation: token.generation,
+    epoch: token.epoch,
+    mode: 'managed',
+    sequence: 0,
+    ...state,
+  })
+  const rows = db.collection('managedAlarmOccurrences')
+  const controls = db.collection('managedAlarmControls')
+  await rows.insertOne(row)
+  await controls.insertOne(control)
+  const preview = () => transfer(db, '--preview', token)
+  const review = async () => ({
+    ...token,
+    actor: 'reviewer',
+    reason: 'Preserve outstanding reset and shelf',
+    digest: (await preview()).digest,
+  })
+  await transfer(db, '--checkpoint', await review())
+  await controls.updateOne({ _id: control._id }, { $unset: { shelf: 1 } })
+  assert((await preview()).blockers.includes('OBLIGATION_GAP'))
+  await controls.replaceOne({ _id: control._id }, control)
+  await rows.updateOne({ _id: row._id }, { $unset: { resetRequired: 1 } })
+  assert((await preview()).blockers.includes('OBLIGATION_GAP'))
+  await rows.replaceOne({ _id: row._id }, row)
+  const receipt = await transfer(db, '--finish', await review())
+  assert.equal(receipt.after.counts.latched, 1)
+  assert.equal(receipt.after.counts.impaired, 1)
+  assert.deepEqual(await rows.findOne(), { ...row, epoch: 8, audioEpoch: 7 })
+  assert.deepEqual(await controls.findOne(), { ...control, version: 2, epoch: 8 })
+  assert.equal((await transfer(db, '--reconcile', next)).matches, true)
+})
+
+async function archiveRegister(db) {
+  const group1 = 'N01'
+  const at = new Date('2026-01-01T12:00:00Z')
+  const definitionId = new ObjectId()
+  await db.collection('roles').updateOne(
+    { name: 'north' },
+    {
+      $set: {
+        reportAlarmIssues: true,
+        editAlarmRegister: true,
+        reviewAlarmIssues: false,
+      },
+    }
+  )
+  await db
+    .collection('alarmPhilosophies')
+    .insertOne({ group1, version: 1, state: 'approved', at })
+  await db.collection('alarmDefinitions').insertOne({
+    _id: definitionId,
+    group1,
+    pointKey: 41,
+    condition: 'ON',
+    version: 2,
+    approvedVersion: 1,
+    stagedVersion: 1,
+    effectiveVersion: null,
+  })
+  await db.collection('alarmDefinitionRevisions').insertMany(
+    [1, 2].map((version) => ({
+      definitionId,
+      version,
+      group1,
+      at,
+      content: { policy: 1, response: 'Check "alarm"\nthen report' },
+      state: version === 1 ? 'approved' : 'draft',
+    }))
+  )
+}
+async function archiveRows(db, name) {
+  return db
+    .collection(name)
+    .find({}, { promoteValues: false })
+    .sort({ _id: 1 })
+    .toArray()
+}
+test('alarm configuration export restores version and permission references without runtime data', async (t) => {
+  const { db, uri, client, container, copyIn } = await replica(t)
+  await seed(db)
+  await archiveRegister(db)
+  await db.collection('alarmIssueEvidence').insertOne({ private: 'Evidence' })
+  await db.collection('alarmAssessments').insertOne({ private: 'Assessment' })
+  await db.collection('managedAlarmOwners').insertOne({ _id: 41, epoch: 7 })
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'alarm-config-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const config = path.join(dir, 'config.json')
+  writeFileSync(
+    config,
+    JSON.stringify({
+      mongoConnectionString: uri,
+      mongoDatabaseName: db.databaseName,
+    })
+  )
+  const exportConfig = () =>
+    execFileSync(
+      process.execPath,
+      [path.resolve(__dirname, '../backup-mongo/backup-mongo.js'), config],
+      {
+        cwd: dir,
+        timeout: 30000,
+        env: {
+          ...process.env,
+          NODE_PATH: path.resolve(__dirname, 'node_modules'),
+        },
+      }
+    )
+  exportConfig()
+  const names = [
+    'roles',
+    'users',
+    'alarmPhilosophies',
+    'alarmDefinitions',
+    'alarmDefinitionRevisions',
+  ]
+  const out = path.join(dir, 'output')
+  const fs = require('node:fs')
+  assert.deepEqual(
+    fs.readdirSync(out).sort(),
+    [
+      ...names.map((n) => n + '_insert.js'),
+      'realtimeData_insert.js',
+      'realtimeData_update.js',
+      'protocolConnections_insert.js',
+    ].sort()
+  )
+  copyIn(out, '/tmp/config')
+  const restored = client.db('config_only')
+  container(
+    'mongosh',
+    '--quiet',
+    restored.databaseName,
+    '--eval',
+    names.map((n) => "load('/tmp/config/" + n + "_insert.js')").join(';')
+  )
+  for (const name of names)
+    assert.deepEqual(
+      await archiveRows(restored, name),
+      await archiveRows(db, name)
+    )
+  assert.deepEqual(
+    (await restored.listCollections().toArray()).map((c) => c.name).sort(),
+    names.sort()
+  )
+  const user = await restored.collection('users').findOne({ username: 'north' })
+  const role = await restored
+    .collection('roles')
+    .findOne({ _id: user.roles[0] })
+  assert.equal(role.editAlarmRegister, true)
+  assert.equal(role.reviewAlarmIssues, false)
+  // Both project scripts must export the same register allowlist. Verify
+  // the database tools' JSON round trip separately from the shell scripts.
+  const register = names.filter((name) => name.startsWith('alarm'))
+  for (const file of [
+    'platform-linux/export_project.sh',
+    'platform-windows/export_project.bat',
+  ]) {
+    const script = fs.readFileSync(
+      path.resolve(__dirname, '../..', file),
+      'utf8'
+    )
+    assert.deepEqual(
+      script.match(/\b(?:managedAlarm|alarm)[A-Z]\w+/g)?.sort(),
+      register
+    )
+    assert.match(script, /--jsonFormat=canonical/)
+    assert.match(script, /users roles/)
+  }
+  for (const name of names) {
+    const file = '/tmp/' + name + '.json'
+    container(
+      'mongoexport',
+      '--quiet',
+      '--db=alarm_test',
+      '--collection=' + name,
+      ...(register.includes(name) ? ['--jsonFormat=canonical'] : []),
+      '--out=' + file
+    )
+    container(
+      'mongoimport',
+      '--quiet',
+      '--stopOnError',
+      '--db=project_only',
+      '--collection=' + name,
+      '--file=' + file
+    )
+    assert.deepEqual(
+      await archiveRows(client.db('project_only'), name),
+      await archiveRows(db, name)
+    )
+  }
+  await db.collection('alarmDefinitionRevisions').deleteMany({})
+  exportConfig()
+  assert.equal(
+    fs.statSync(path.join(out, 'alarmDefinitionRevisions_insert.js')).size,
+    0
+  )
+})
+
+test('alarm runtime restore resumes retained input and fences prior ownership on a clean replica', async (t) => {
+  const source = await replica(t)
+  const { db, client } = source
+  await seed(db)
+  await archiveRegister(db)
+  await seedComparison(db)
+  const base = await start(t, source.uri, true)
+  const { issue } = await login(base, 'north')
+  const request = {
+    submissionKey: 'archive',
+    begin: '2024-12-31T00:00:00Z',
+    end: '2025-01-01T00:00:00Z',
+    occurrenceId: reference70821.toString(),
+    category: 'repeat',
+    note: 'Recovery test',
+  }
+  const receipt = await issue('report', request)
+  assert.equal(receipt.ref, 'AM-1')
+  assert.ok(await db.collection('alarmIssueEvidence').countDocuments())
+  const { fixture } = require('./app/services/managed-transfer')
+  const { transfer } = require('./alarm-transfer')
+  const { token, state, capture, next } = transferPlan(41)
+  await db.collection('managedAlarmOwners').insertOne({
+    _id: 41,
+    mode: 'managed',
+    group1: 'N01',
+    epoch: 7,
+    generation: 1,
+    sequence: 0,
+    ...state,
+  })
+  const run = fixture(db)
+  const row = managedRow(2)
+  const due = new Date('2026-01-01T12:00:00Z')
+  await run(token, 'enqueue', { offset: 1, kind: 'raise', row })
+  await run(token, 'enqueue', {
+    offset: 2,
+    kind: 'schedule',
+    id: row._id,
+    at: due,
+  })
+  const review = async (database) => ({
+    ...token,
+    digest: (await transfer(database, '--preview', token)).digest,
+    actor: 'reviewer',
+    reason: 'Restore rehearsal',
+  })
+  await transfer(db, '--checkpoint', await review(db))
+  await run(capture, 'buffer', {
+    offset: 3,
+    kind: 'expire',
+    timer: 2,
+    id: row._id,
+    at: due,
+  })
+  // A restored heartbeat identifies the last leader, never permission to run.
+  await db.collection('processInstances').insertOne({
+    processName: 'ALARM_PROCESSOR',
+    processInstanceNumber: 1,
+    enabled: true,
+    logLevel: 1,
+    nodeNames: ['old', 'standby'],
+    activeNodeName: 'old',
+    activeNodeKeepAliveTimeTag: due,
+  })
+  const pending = await review(db)
+  const shadow = client.db('alarmShadow')
+  // Synthetic shadow evidence exercises the epoch/version fence without a live reader.
+  await shadow.collection('checkpoint').insertOne({
+    _id: 'shadow',
+    manifest: 'fixture',
+    epoch: 4,
+    version: 2,
+    delivered: 0,
+    inputs: 1,
+    token: { _data: 'fixture' },
+  })
+  await shadow
+    .collection('inputs')
+    .insertOne({ _id: { _data: 'fixture' }, point: 41, sequence: 1, at: +due })
+  await shadow
+    .collection('decisions')
+    .insertOne({ _id: 1, point: 41, sequence: 1 })
+  const { drain } = require('./alarm-report')
+  const reporting = client.db('alarm_reporting')
+  const stream = 'fixture-v1'
+  await reporting
+    .collection('reportSource')
+    .insertOne({ _id: 'committed', stream, through: 2 })
+  await reporting.collection('reportEvents').insertMany(
+    [1, 2].map((n) => ({
+      _id: n,
+      stream,
+      kind: 'occurrence',
+      group1: 'N01',
+      occurrence: 'a' + n,
+      at: due,
+    }))
+  )
+  assert.equal(
+    (await drain(reporting, { batch: 1, maxBatches: 1 })).remaining,
+    1
+  )
+
+  // No more fixture writes. Copy all three databases, including indexes,
+  // into a different container without running its schema seed.
+  const target = await replica(t, false)
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'alarm-restore-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  for (const database of [db, shadow, reporting]) {
+    const name = database.databaseName
+    const dest = target.client.db(name)
+    assert.equal((await dest.listCollections().toArray()).length, 0)
+    const file = '/tmp/' + name + '.archive'
+    source.container(
+      'mongodump',
+      '--quiet',
+      '--db=' + name,
+      '--archive=' + file
+    )
+    const local = path.join(dir, name)
+    source.copyOut(file, local)
+    target.copyIn(local, file)
+    target.container(
+      'mongorestore',
+      '--quiet',
+      '--stopOnError',
+      '--archive=' + file
+    )
+    const collections = async (d) =>
+      (await d.listCollections().toArray())
+        .filter((c) => c.type === 'collection' && !c.name.startsWith('system.'))
+        .map((c) => c.name)
+        .sort()
+    const names = await collections(database)
+    assert.deepEqual(await collections(dest), names)
+    for (const collection of names) {
+      assert.deepEqual(
+        await archiveRows(dest, collection),
+        await archiveRows(database, collection),
+        collection
+      )
+      const indexes = async (d) =>
+        (await d.collection(collection).indexes()).sort((a, b) =>
+          a.name.localeCompare(b.name)
+        )
+      assert.deepEqual(await indexes(dest), await indexes(database), collection)
+    }
+  }
+  const restored = target.db
+  const lease = await restored.collection('processInstances').findOne({
+    processName: 'ALARM_PROCESSOR',
+  })
+  assert.equal(lease.activeNodeName, 'old')
+  assert.deepEqual(lease.activeNodeKeepAliveTimeTag, due)
+  const owner = await restored
+    .collection('managedAlarmOwners')
+    .findOne({ _id: 41 })
+  assert.deepEqual(owner.timers, [{ id: row._id, due, offset: 2 }])
+  assert.equal(owner.queue.length, 1)
+  assert.deepEqual(await review(restored), pending)
+  const finish = () => transfer(restored, '--finish', pending)
+  const result = await finish()
+  assert.deepEqual(await finish(), result)
+  assert.equal(result.replayed, 1)
+  assert.equal(result.after.counts.timers, 0)
+  assert.equal(result.after.applied, 3)
+  assert.equal((await transfer(restored, '--reconcile', next)).matches, true)
+  await assert.rejects(fixture(restored)(token, 'flush'), /STALE_OWNER/)
+  const expired = await restored
+    .collection('managedAlarmOccurrences')
+    .findOne({ _id: row._id })
+  assert.equal(expired.active, false)
+  assert.equal(expired.acknowledged, false)
+  assert.deepEqual(expired.returnedAt, due)
+  const fence = target.client.db('alarmShadow').collection('checkpoint')
+  const prior = { _id: 'shadow', epoch: 4, version: 2 }
+  assert.equal(
+    (await fence.updateOne(prior, { $inc: { epoch: 1 } })).matchedCount,
+    1
+  )
+  assert.equal(
+    (await fence.updateOne(prior, { $inc: { version: 1 } })).matchedCount,
+    0
+  )
+  const reports = target.client.db('alarm_reporting')
+  assert.equal((await drain(reports)).remaining, 0)
+  await drain(reports)
+  assert.equal(await reports.collection('reportFacts').countDocuments(), 2)
+  const recovered = await login(await start(t, target.uri, true), 'north')
+  assert.deepEqual(await recovered.issue('report', request), receipt)
+  assert.equal(
+    (await recovered.issue('report', { ...request, submissionKey: 'later' }))
+      .ref,
+    'AM-2'
+  )
 })

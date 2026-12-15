@@ -781,3 +781,44 @@ Set `JS_ALARM_SCHEMA_URI` to a connection string whose database matches the name
 
 Back up the engineering, reporting and shadow databases before `--apply`. The tool reports only error codes and never prints connection details or document values.
 
+
+## Alarm ownership transfer rehearsal
+
+Run `node --test --test-name-pattern='ownership tool' alarm-regression.js` from this directory with Docker available. The test creates a disposable local replica set, exercises the CLI, reconnects after a checkpoint, races two finish requests, reconciles the result and reverses a quiet point. It uses synthetic writers and no running processor.
+
+**Live transfer is disabled.** Outside the H6 test fixture the tool only reports J2 compatibility and refuses transfer. For a read-only preflight, set `JS_ALARM_TRANSFER_URI` to the replica-set URI including the engineering database name and run `node alarm-transfer.js --preview <database> <request.json>`. The tool checks the selected database and writable primary. It reports the matching point identity or `null` in the engineering domain. A preflight neither approves a plan nor creates an owner. Keep the URI out of the request file.
+
+The request names exactly one station, numeric point, generation, current epoch, writer and approved plan ID. Example scope for a synthetic plan:
+
+```json
+{"group1":"N01","point":41,"generation":1,"epoch":7,"writer":"legacy","id":"000000000000000000000001"}
+```
+
+The following steps describe the isolated test runner on a direct loopback connection to `alarm_test`. The owner supplies the approved plan, destination and compatible writer roster. The request cannot select a destination or override the roster.
+
+1. Use `--preview` to inspect the next step, accepted and applied offsets, obligations, blockers and SHA-256 digest. Resolve blockers before proceeding.
+2. For `--checkpoint`, add the preview's `digest`, a nonempty `actor` and a `reason` to the scope. These are declared audit metadata in the simulation. The transaction verifies input receipts, drains the old queue, records the applied boundary and fences the old producer. Only capture can buffer new input.
+3. Run `--preview` again with the original scope, including after restart. Submit `--finish` with the new digest, actor and reason. A changed snapshot requires another review. The transaction moves outstanding occurrences and controls, preserves audio identity and timers, advances the epoch once and replays buffered input. A failed finish leaves the checkpoint intact.
+4. Use `--reconcile` with the same plan ID and the new writer and epoch, without review fields. Compare immediately, since subsequent activity can change the digest. The result includes the stored finish receipt and current snapshot. Retry a lost write response with the identical original request. A different review cannot replace the receipt in `managedAlarmActions`.
+
+Reversal requires a separate approved plan and a quiet point at both steps. Active or unacknowledged occurrences, latches, impairments, timers, outstanding input and effective managed releases block reversal. A changed or missing checkpoint obligation requires investigation. Never clear the queue, controls or latch flags to force completion. Each queue, timer list, open occurrence set and control set is limited to 100 entries per point.
+
+Exit code 0 indicates success, 2 indicates a blocked report or reconciliation mismatch, and 1 indicates an invalid request or failed operation. The tool has no HTTP route, service startup task or processor hook.
+
+## Alarm runtime recovery
+
+Run `node --test --test-name-pattern='alarm configuration export|alarm runtime restore' alarm-regression.js` with Docker and the server dependencies installed. The tests use disposable local MongoDB 8.0 instances and synthetic data. No installed database is selected.
+
+| Artifact | Recovery scope |
+|---|---|
+| [Configuration scripts and project ZIP](../backup-mongo/README.md#alarm-configuration-scope) | Users, role permissions and the versioned register plus the configuration described for each format. No alarm replay boundary. |
+| Issue-only archive | `alarmIssues`, `alarmIssueCounters`, `alarmIssueReports`, `alarmIssueEvidence`, `alarmIssueHistory`, `alarmIssueNotifications`. Retain original IDs, submission receipts and the AM counter. Restore matching identities separately. |
+| Full engineering database | All collections and indexes, including configuration, assessments, issue records, current point and alarm state, process heartbeats and schema markers. The laboratory also keeps `managedAlarmOwners` with timers, transfer boundaries and queued inputs, `managedAlarmActions` with admission and action receipts, occurrences, controls, audio and snapshots. |
+| Shadow evidence database | `checkpoint` with manifest, resume token, engine state and epoch, retained `inputs`, `decisions` and projected `occurrences` when present. |
+| Reporting database | `reportSource`, `reportEvents`, `reportCheckpoints`, `reportFacts`, `reportBuckets` and saved `reportCalculations` when present. |
+
+1. Establish alternate monitoring and isolate all writers. Record versions, point generations, outstanding actions, ownership epochs, source positions and reporting watermarks. Use a consistent backup across all stores. The test stops fixture writes before taking one `mongodump --db NAME --archive=FILE` per database. Independent dumps during active writes cannot guarantee that boundary.
+2. Protect archives as credentials and operational evidence. Retain checksums, deployment configuration and the corresponding source history separately. Restore each archive with `mongorestore --stopOnError --archive=FILE` to an empty isolated deployment with services disabled. Never overwrite newer operator actions. Compare collection inventories, documents, indexes and evidence references before replay.
+3. Treat restored heartbeats and leases as historical. Fence prior writers before allowing replay. Check the manifest and retained input interval against the source. A copied resume token alone cannot establish stream continuity on another replica set. Stop on gaps, changed generations, missing receipts or an unverifiable source boundary.
+4. Reconcile pending actions, deadlines, alarms, audio and issue receipts. The test resumes a reviewed checkpoint, applies a buffered expiry once, retains the unacknowledged demand and rejects the previous writer. It checks a synthetic shadow epoch takeover, drains a partially processed reporting stream twice and verifies that a retried submission returns AM-1 before the next case receives AM-2.
+5. Require operational acceptance and writer qualification before presentation or takeover. The rehearsal verifies MongoDB application data on two disposable replicas. It does not restore replica-set configuration, the oplog, external historians, service secrets or a live leader.

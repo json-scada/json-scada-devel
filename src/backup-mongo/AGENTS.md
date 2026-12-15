@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Node.js command-line utility that exports the JSON-SCADA configuration collections to mongo shell scripts (`users`, `realtimeData`, `protocolConnections`, the IEC61131 projects `iec61131Projects` and `iec61131ProjectHistory` when not empty, plus an update-only script for operator-editable point fields). It is not a full backup tool.
+Node.js command-line utility that exports the JSON-SCADA configuration collections to mongo shell scripts (`roles`, `users`, versioned alarm register, `realtimeData`, `protocolConnections`, the IEC61131 projects `iec61131Projects` and `iec61131ProjectHistory` when not empty, plus an update-only script for operator-editable point fields). It is not a full backup tool.
 
 ## Ownership
 
@@ -20,9 +20,10 @@ Node.js command-line utility that exports the JSON-SCADA configuration collectio
 
 - Generates `*_insert.js` scripts with `insertOne` per document and `realtimeData_update.js` with the operator-editable fields only
 - Uses the MongoDB Node.js driver directly (no `mongodump`)
-- Reads whole collections into memory; run during low activity and protect the output (it contains password hashes)
+- Stream users, roles, alarmPhilosophies, alarmDefinitions and alarmDefinitionRevisions from one snapshot session. Preserve BSON types and IDs with canonical Extended JSON. Replace empty files and exclude assessments, issue history and managed or reporting state.
+- Other exports load whole collections into memory. Run during low activity and protect the output (it contains password hashes).
 - Full database backups are out of scope; use `mongodump`/`mongorestore` for those
 
 ## Verification
 
-- Run against a test database and restore the generated scripts with `mongosh`
+- Run `node --test --test-name-pattern='alarm configuration export' alarm-regression.js` in `src/server_realtime_auth` for the disposable replica and mongosh round trip.

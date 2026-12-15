@@ -23,6 +23,11 @@
 
 ## Verification
 
+- For K2, retain the six-case `summary.json` from `npm run alarm-ledger` in `src/benchmark` as `phase-k2-results.json`. Distinguish point latency from alarm persistence and burst correctness from deployment qualification.
+- For K1, keep fast checks and disposable replica integration independent. Tie replay evidence to the actual revision, seed and ordered steps. Keep timing qualification separate.
+- For J5, document the scope and freshness of shadow readiness, the bounded drift sample and the distinction between private projection and operator delivery. Keep diagnostics outside processor measurement windows.
+- For J4, distinguish portable configuration from recovery of engineering, shadow and reporting databases. Document the quiescent boundary, actual replay and limits of synthetic fencing evidence.
+- For J3, verify forward and reverse transfers on the isolated H6 replica set. Keep simulated writer fencing and receipt reconciliation separate from live qualification under J2.
 - For J1, keep the packaged runtime shadow-only. Check disabled startup independently of the paired comparison and distinguish cross-builds from native installs.
 - For I4, distinguish saved reporting evidence from export-time register and issue history. Verify scope, missing records, delivery redaction, read-only downloads, size rejection and offline integrity checks.
 - For I3, verify station scope on every read and handoff, preserve the selected calculation across corrections, and keep performance evidence separate from legacy point histories.

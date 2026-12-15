@@ -1,0 +1,51 @@
+name: Alarm management
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Optional replay seed (1 to 2147483647)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: Alarm management / ${{ matrix.suite }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: [fast, replica]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '26.15.0'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: src/alarm-management-go/go.mod
+          cache-dependency-path: |
+            src/alarm-management-go/go.sum
+            src/cs_data_processor-go/go.sum
+      - name: Run seeded checks
+        env:
+          ALARM_TEST_SEED: ${{ inputs.seed }}
+          CHROMIUM: /usr/bin/google-chrome
+        run: node src/benchmark/alarm-checks.js ${{ matrix.suite }} --install
+      - name: Retain the ordered test trace
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: alarm-${{ matrix.suite }}-${{ github.run_attempt }}
+          path: src/benchmark/work/check-${{ matrix.suite }}-*/trace.jsonl
+          if-no-files-found: warn
+          retention-days: 14

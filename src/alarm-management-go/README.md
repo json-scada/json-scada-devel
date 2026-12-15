@@ -33,6 +33,26 @@ Inspect logs for input watermark age, outstanding deadlines, decision count, pro
 
 Run `go test ./...` and `go vet ./...` here. Use the paired benchmark on the target class of hardware before expanding the enrollment.
 
+## Read-only diagnostics
+
+Set `SHADOW_STORE_URI` to the independent evidence replica set using a read-only identity for `alarmShadow.checkpoint`, `decisions` and `occurrences`. Run `/tmp/alarm-shadow --diagnostics evidence`, replacing `evidence` with the configured store replica-set name. The command prints one JSON object. It needs no source URI, manifest or running web server. It opens one snapshot session with a five-second timeout and never acquires an epoch, advances a timer or repairs records.
+
+Exit 0 means ready for **shadow comparison only**. Exit 2 means no checkpoint or a failed readiness check. Exit 1 indicates usage, access, connection or decoding failure. Inspect `reason` and the measurements together. Treat missing measurements as unknown.
+
+| Fields | Interpretation |
+|---|---|
+| `mode`, `version`, `diagnosticsVersion`, `leader`, `epoch` | Shadow mode, checkpoint writer format, probe format, opaque launch identity and fencing epoch. A legacy checkpoint needs a successful start with the current binary to publish identity and freshness. |
+| `checkedAt`, `checkpointAgeMs`, `checkpointVersion` | Probe clock, time since the last stored commit and the version used by the ownership fence. Quiet readers save roughly every ten seconds. |
+| `inputs`, `watermarkMs`, `inputLagMs` | Committed input count, event-time watermark and its wall-clock age. The watermark may advance during quiet periods. These values do not count unseen source events. |
+| `lastCommittedSequence`, `delivered`, `projectionLag`, `queueAgeMs` | Highest committed decision ID, delivered ID, difference in decisions and age since the oldest pending decision's logical timestamp. Age includes prior capture delay. It is zero on an empty queue and null if the expected head is missing. |
+| `pendingDeadlines`, `timerLagMs` | Count of scheduled deadlines and maximum overdue time relative to the probe clock. Zero lag includes future deadlines. Only the engine watermark can fire a deadline. |
+| `deliveryFailures` | Cumulative failed private projection attempts recorded by the owning epoch, including journal gaps. A successful retry preserves this count. No live operator notifications are sent or counted. A store outage or forced kill can prevent recording a failure. |
+| `projectionChecked`, `projectionDrift` | Unique expected occurrence records checked and how many were missing or inconsistent. The probe checks the last 64 delivered decisions and, when caught up, all active identities in the checkpoint. This bounded sample cannot detect every older discrepancy or orphan. |
+
+Readiness requires a known running writer, a checkpoint and watermark no more than 30 seconds old, a contiguous checked journal, no recorded gap, pending delivery, overdue timer or observed projection difference. The 30-second threshold allows three quiet save intervals. A normal exit marks the current epoch stopped. A killed process can still appear healthy until freshness expires. Synchronize probe and engine clocks. A small backlog may be transient, so inspect successive samples before intervening.
+
+Use only fixed labels such as mode and reason for metrics. Keep the leader and epoch as diagnostic values. The probe omits point keys, occurrence IDs, raw gap details, manifests and resume tokens. It has no scheduled polling, source query or dependency in either data processor.
+
 ## Optional packaging
 
 Choose **one** launcher per evidence store. Builds never enable live ownership. Use Go 1.26 or newer for the standalone targets. They build the pinned module independently of the main Go workspace. No default installation requires the shadow executable, credentials, manifest or evidence database.

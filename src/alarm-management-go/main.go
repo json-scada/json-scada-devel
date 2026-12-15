@@ -134,7 +134,28 @@ func run(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	if err = s.project(ctx, &c); err != nil {
+	// Only the current epoch may mark itself stopped. A crash or an
+	// unreachable store instead ages out the last successful commit.
+	projecting := false
+	defer func() {
+		stopCtx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
+		defer cancel()
+		update := bson.M{"$set": bson.M{"running": false}}
+		if projecting && ctx.Err() == nil {
+			update["$inc"] = bson.M{"deliveryfailures": 1}
+		}
+		_, stopErr := s.db.Collection("checkpoint").UpdateOne(stopCtx, bson.M{"_id": partition, "epoch": c.Epoch}, update)
+		if stopErr != nil {
+			log.Print("could not record shadow shutdown")
+		}
+	}()
+	project := func() error {
+		projecting = true
+		err := s.project(ctx, &c)
+		projecting = err != nil
+		return err
+	}
+	if err = project(); err != nil {
 		return err
 	}
 	gap := func(cause error) error {
@@ -151,7 +172,8 @@ func run(ctx context.Context, cfg Config) error {
 	}
 	defer stream.Close(context.Background())
 	log.Print("shadow ready")
-	lastStatus, lastSave := time.Time{}, time.Now()
+	c.Running = true
+	var lastStatus, lastSave time.Time
 	var lastBound time.Time
 	for ctx.Err() == nil {
 		var inputs []Evidence
@@ -227,9 +249,9 @@ func run(ctx context.Context, cfg Config) error {
 				return err
 			}
 			if c.Delivered < c.Engine.Serial && time.Since(lastStatus) >= time.Second {
-				log.Print(c.status())
+				log.Print(c.status(time.Now()))
 			}
-			if err = s.project(ctx, &c); err != nil {
+			if err = project(); err != nil {
 				return err
 			}
 			lastSave = time.Now()
@@ -244,7 +266,7 @@ func run(ctx context.Context, cfg Config) error {
 			}
 		}
 		if time.Since(lastStatus) >= time.Second {
-			log.Print(c.status())
+			log.Print(c.status(time.Now()))
 			lastStatus = time.Now()
 		}
 	}
@@ -256,6 +278,9 @@ func historyLost(err error) bool {
 }
 
 func main() {
+	if len(os.Args) > 1 && os.Args[1] == "--diagnostics" {
+		os.Exit(diagnostics(os.Args[2:], os.Getenv("SHADOW_STORE_URI"), os.Stdout))
+	}
 	if len(os.Args) != 2 || os.Getenv("SHADOW_SOURCE_URI") == "" || os.Getenv("SHADOW_STORE_URI") == "" {
 		log.Fatal("usage: set SHADOW_SOURCE_URI and SHADOW_STORE_URI and supply one shadow manifest file")
 	}

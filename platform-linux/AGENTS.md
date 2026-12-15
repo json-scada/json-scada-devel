@@ -11,6 +11,8 @@ Cross-distribution Linux scripts for building, exporting, and managing JSON-SCAD
 
 ## Local Contracts
 
+- Stage project ZIPs in a fresh directory. Include users, roles and canonical Extended JSON for `alarmPhilosophies`, `alarmDefinitions` and `alarmDefinitionRevisions`. Fail on export errors. Leave the existing register untouched on project import. Keep issue and runtime recovery separate.
+
 - `build.sh alarm-shadow` builds only the static Go worker in `bin/alarm-shadow`. The shared Supervisor template lives in `conf-templates` outside installer globs. Install it only on a separate shadow host.
 - `build.sh` — build all Go/Node.js/.NET components for Linux, including the custom-developments templates and KOR1 3D app that require Node.js 22.23.4 or newer; also runs `src/cim-ems/install.sh` (Python venv for the CIM-EMS driver, skipped on non-x86_64)
 - `restart_processes.sh` — restart all JSON-SCADA processes
@@ -34,6 +36,8 @@ Cross-distribution Linux scripts for building, exporting, and managing JSON-SCAD
 - Installer rules for clean upgrades (all `platform-ubuntu`/`platform-rhel` installers): copy system config files only with `js_install_config`/`js_install_inis`, never plain `cp`; database initialization and demo imports only in the "no data" branch; appends through `js_append_once`; services started with `systemctl restart` (package upgrades leave the old daemon running); `mkdir -p`; `gpg --dearmor --yes`; keep the user's files in `conf/` (copy templates only when missing)
 
 ## Verification
+
+- Check the shared project collection list and JSON round trip with `node --test --test-name-pattern='alarm configuration export' alarm-regression.js` from `src/server_realtime_auth`. Verify native ZIP creation separately.
 
 - Run `./platform-linux/check-alarm-shadow.sh IMAGE` from the root with a local JSON-SCADA image. Check both Compose profiles, the manifest, WinSW template and disabled Supervisor startup with no binary or database.
 - Run `build.sh` on both Ubuntu and RHEL to verify cross-distro compatibility

@@ -11,6 +11,8 @@ Windows platform packaging, installation, and runtime management for JSON-SCADA.
 
 ## Local Contracts
 
+- Stage project ZIPs in a fresh directory. Include users, roles and canonical Extended JSON for `alarmPhilosophies`, `alarmDefinitions` and `alarmDefinitionRevisions`. Fail on export errors. Leave the existing register untouched on project import. Keep issue and runtime recovery separate.
+
 - **Installer:** NSIS script (`json-scada.nsi`) — builds the Windows installer package; runs `defender_exclusions.ps1 -JsonScadaRoot $INSTDIR` at install and the same with `-Remove` at uninstall (before `platform-windows` is deleted)
 - **Upgrades (in-place install over an older version):** `.onInit` flags an upgrade when the `HKLM\Software\JSON_SCADA` key, `platform-windows\` files or database data exist, warns on downgrade (registry `Version` vs `VERSION_`) and asks for confirmation. `initial_setup.bat` runs only when there is no data (`postgresql-data\PG_VERSION` and `mongodb-data\WiredTiger` both absent); it must never run over existing data. `upgrade.ps1` does the rest:
   - `-Phase PreInstall` (run from `$PLUGINSDIR`, before any file is replaced): records running `JSON_SCADA_*` services in `log\upgrade-state.json`, stops them all (databases last) and ends processes running from `$INSTDIR`, backs up `conf\`, `platform-windows\*.bat`, `platform-windows\services\*.xml`, `mongodb-conf\` and `src\AdminUI\public\conf` to `backup\upgrade_<date>_<time>\`, copies `mongod.exe` to `mongod-prev.exe`, and moves `postgresql-runtime` to `postgresql-runtime-<data major>` when the data major differs from the bundled one (`PGBIN_1`, read from `pg_ctl.exe` at compile time)
@@ -50,6 +52,8 @@ Windows platform packaging, installation, and runtime management for JSON-SCADA.
 - PowerShell scripts (`.ps1`) complement batch files for advanced operations
 
 ## Verification
+
+- Check the shared project collection list and JSON round trip with `node --test --test-name-pattern='alarm configuration export' alarm-regression.js` from `src/server_realtime_auth`. Verify native ZIP creation separately.
 
 - Run `initial_setup.bat` on a clean Windows VM to verify fresh installation
 - Run `start_services.bat` then `stop_services.bat` — all services start/stop cleanly

@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
 const path = require('node:path')
-const { spawn, execFileSync } = require('node:child_process')
+const { spawn, spawnSync, execFileSync } = require('node:child_process')
 const { once } = require('node:events')
 const { setTimeout: sleep } = require('node:timers/promises')
 const { MongoClient, ObjectId } = require('mongodb')
@@ -56,7 +56,7 @@ async function server(set) {
     serverSelectionTimeoutMS: 5000,
   })
   clients.push(client)
-  return { client, p, admin: client.db('admin'), host: '127.0.0.1:' + p }
+  return { client, p, id, admin: client.db('admin'), host: '127.0.0.1:' + p }
 }
 async function init(s, set, other) {
   const members = [{ _id: 0, host: s.host }]
@@ -98,8 +98,15 @@ function launch(name, cmd, args, cwd, env) {
 }
 
 const count = 100
-const pairs = 5
-const definitionId = new ObjectId()
+// CI runs the same correctness checks on fresh replicas. Only the standalone
+// benchmark runs timed pairs and evaluates the performance thresholds.
+const integrationOnly =
+  require.main === module && process.argv[2] === '--integration-only'
+const pairs = integrationOnly ? 0 : 5
+const ledger = require.main === module && process.argv[2] === '--ledger'
+const definitionId = ledger
+  ? new ObjectId('000000000000000000000041')
+  : new ObjectId()
 async function seed(db) {
   // Keep background system-tag creation out of the measured update count.
   await db.collection('processInstances').insertOne({
@@ -108,6 +115,7 @@ async function seed(db) {
     activeNodeName: 'lab',
     activeNodeKeepAliveTimeTag: new Date(),
     enabled: true,
+    logLevel: 0,
     nodeNames: [],
     commStatusTags: false,
   })
@@ -149,15 +157,8 @@ async function seed(db) {
     },
   })
 }
-let serial = 0
-const comparisons = []
-async function test(primary, replica, sink, lang, results, managed, bursts) {
-  const db = primary.client.db('test_' + lang)
-  const store = sink.client.db('alarmShadow')
-  // Only the disposable shadow replica set is reset between implementations.
-  await store.dropDatabase()
-  await seed(db)
-  const dir = path.join(work, lang),
+async function processor(primary, db, lang, label = lang, mode) {
+  const dir = path.join(work, label),
     cwd = path.join(dir, 'run', 'node')
   fs.mkdirSync(cwd, { recursive: true })
   fs.mkdirSync(path.join(dir, 'sql'))
@@ -199,7 +200,7 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
   )
   const metrics = await port()
   const proc = launch(
-    lang,
+    label,
     lang === 'go' ? binary : process.execPath,
     [
       ...(lang === 'go'
@@ -211,11 +212,13 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
             ),
           ]),
       '1',
-      '0',
+      mode ? '1' : '0',
       config,
     ],
     cwd,
     {
+      JS_CSDATAPROC_SOURCE_QUEUE: String(mode === 'queue'),
+      JS_CSDATAPROC_CS_BATCH_LOOKUP: String(mode === 'batch'),
       JS_CSDATAPROC_METRICS_PORT: String(metrics),
       JS_CSDATAPROC_SQL_FILES_PATH: path.join(dir, 'sql') + path.sep,
     },
@@ -228,8 +231,66 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
       .then((r) => r.json())
       .catch(() => null)
   }
-  await until('active processor', async () => (await stats())?.processActive)
-  const checkpoint = () => store.collection('checkpoint').findOne()
+  try {
+    await until('active processor', async () => (await stats())?.processActive)
+  } catch (error) {
+    await proc.stop()
+    throw error
+  }
+  return { cwd, manifest, proc, stats }
+}
+
+let serial = 0
+const comparisons = []
+async function test(primary, replica, sink, lang, results, managed, bursts) {
+  const step = (phase, samples) => {
+    if (integrationOnly && process.env.ALARM_TEST_TRACE)
+      fs.appendFileSync(
+        process.env.ALARM_TEST_TRACE,
+        JSON.stringify({ processor: lang, phase, samples }) + '\n',
+      )
+  }
+  step('seed')
+  const db = primary.client.db('test_' + lang)
+  const store = sink.client.db('alarmShadow', {
+    writeConcern: { w: 'majority' },
+  })
+  // Only the disposable shadow replica set is reset between implementations.
+  await store.dropDatabase()
+  // One-shot diagnostics have only the evidence URI. Keep probes outside
+  // measured windows, including the damaged projection and recovery checks.
+  function diagnostics(reason) {
+    step('diagnostics ' + reason)
+    const result = spawnSync(shadowBin, ['--diagnostics', 'evidence'], {
+      env: { SHADOW_STORE_URI: uri(sink.p) },
+      encoding: 'utf8',
+      timeout: 8000,
+    })
+    assert.equal(
+      result.status,
+      reason === 'OK' ? 0 : 2,
+      result.stdout + result.stderr,
+    )
+    const report = JSON.parse(result.stdout)
+    assert.equal(report.reason, reason)
+    assert.equal(report.mode, 'shadow')
+    assert.equal(report.ready, reason === 'OK')
+    assert.ok(report.version)
+    assert.doesNotMatch(
+      result.stdout,
+      /mongodb:|occurrence|pointKey|manifest|token/i,
+    )
+    return report
+  }
+  diagnostics('NO_CHECKPOINT')
+  await seed(db)
+  const { cwd, manifest, proc, stats } = await processor(primary, db, lang)
+  // A local read can observe the projection before a snapshot probe sees
+  // its commit. Wait on the same snapshot boundary as --diagnostics.
+  const checkpoint = () =>
+    store
+      .collection('checkpoint')
+      .findOne({ _id: 'shadow' }, { readConcern: { level: 'snapshot' } })
   let expected = 0
   const start = async (source = replica) => {
     const child = launch('shadow-' + ++serial, shadowBin, [manifest], cwd, {
@@ -259,13 +320,16 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
       )
     })
   }
+  step('reject primary')
   await start(primary)
   let shadow = await start()
   const samples = trace(16)
+  step('before restart', samples.slice(0, 8))
   await feed(db, false, samples.slice(0, 8))
   expected = 8
   await caughtUp(shadow)
   await shadow.stop()
+  step('during outage', samples.slice(8))
   await feed(db, false, samples.slice(8))
   expected = 16
   shadow = await start()
@@ -307,6 +371,7 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
             : !expected
               ? 'intentional'
               : 'match'
+    step('sample ' + seq + ' ' + disposition)
     comparisons.push({ lang, seq, disposition })
     assert.ok(
       ['intentional', 'match'].includes(disposition),
@@ -329,6 +394,19 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
     2,
   )
   await shadow.stop()
+  const before = await checkpoint()
+  const live = diagnostics('OK')
+  assert.equal(live.lastCommittedSequence, before.engine.serial)
+  assert.equal(live.projectionChecked, rows.length)
+  assert.equal(live.projectionDrift, 0)
+  assert.equal(live.queueAgeMs, 0)
+  assert.deepEqual(await checkpoint(), before)
+  const key = { _id: rows[0]._id }
+  await store
+    .collection('occurrences')
+    .updateOne(key, { $set: { active: true } })
+  assert.equal(diagnostics('PROJECTION_DRIFT').projectionDrift, 1)
+  await store.collection('occurrences').replaceOne(key, rows[0])
   // Restore the exact post-journal, pre-publication state, with one
   // projection already present. Recovery must not duplicate that occurrence.
   await store
@@ -337,6 +415,24 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
   await store
     .collection('occurrences')
     .deleteMany({ _id: { $ne: rows[0]._id } })
+  const backlog = diagnostics('PENDING_DELIVERY')
+  assert.ok(backlog.queueAgeMs > 0)
+  assert.equal(backlog.projectionLag, before.engine.serial)
+  const journal = store.collection('decisions')
+  const first = await journal.findOne({ _id: 1 })
+  step('remove first decision')
+  await journal.deleteOne({ _id: 1 })
+  assert.equal(diagnostics('JOURNAL_GAP').queueAgeMs, null)
+  const failed = launch('shadow-broken-' + lang, shadowBin, [manifest], cwd, {
+    SHADOW_SOURCE_URI: uri(replica.p),
+    SHADOW_STORE_URI: uri(sink.p),
+  })
+  await until('failed projection exit', async () => !children.has(failed))
+  assert.notEqual(await failed.done, 0)
+  assert.equal(diagnostics('JOURNAL_GAP').deliveryFailures, 1)
+  step('restore first decision')
+  await journal.insertOne(first)
+  assert.equal(diagnostics('STOPPED').deliveryFailures, 1)
   const old = await start()
   const restored = await store
     .collection('occurrences')
@@ -346,11 +442,16 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
   assert.deepEqual(restored, rows)
   shadow = await start()
   const probe = trace(2)
+  step('supersede writer', probe)
   await feed(db, false, probe)
   expected += 2
   await caughtUp(shadow)
   await until('stale process exit', async () => !children.has(old))
   assert.match(old.read(), /superseded/)
+  const successor = diagnostics('OK')
+  assert.notEqual(successor.leader, live.leader)
+  assert.equal(successor.deliveryFailures, 1)
+  assert.equal(successor.projectionDrift, 0)
   await shadow.stop()
   let round = 0
   async function send(n) {
@@ -443,6 +544,7 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
       console.log(row)
     }
   await proc.stop()
+  step('partial input')
   shadow = await start()
   await db
     .collection('realtimeData')
@@ -450,6 +552,7 @@ async function test(primary, replica, sink, lang, results, managed, bursts) {
   await until('gap exit', async () => !children.has(shadow))
   assert.notEqual(await shadow.done, 0)
   assert.match((await checkpoint()).gap, /partial/)
+  assert.equal(diagnostics('EVIDENCE_GAP').gap, true)
   assert.equal((await checkpoint()).inputs, expected)
 }
 async function main(managed) {
@@ -469,9 +572,48 @@ async function main(managed) {
     init(primary, 'telemetry', replica),
     init(sink, 'evidence'),
   ])
+  if (ledger) {
+    docker(
+      'cp',
+      path.resolve(__dirname, '../../mongo_seed/b_create-db.js'),
+      primary.id + ':/tmp/schema.js',
+    )
+    const install = (name) =>
+      docker(
+        'exec',
+        primary.id,
+        'mongosh',
+        '--quiet',
+        '--port',
+        String(primary.p),
+        name,
+        '/tmp/schema.js',
+      )
+    return require('./alarm-ledger').run({
+      work,
+      primary,
+      replica,
+      sink,
+      uri,
+      seed,
+      install,
+      processor,
+      launch,
+      shadowBin,
+      definitionId: definitionId.toHexString(),
+      trace,
+      feed,
+      until,
+    })
+  }
   const results = []
   for (const lang of ['go', 'node'])
     await test(primary, replica, sink, lang, results, managed, bursts)
+  if (integrationOnly) {
+    assert.equal(comparisons.length, 32)
+    console.log('Shadow recovery passed for both processors')
+    return
+  }
   const summary = []
   for (const lang of ['go', 'node']) {
     const median = (on, key) =>
@@ -499,14 +641,14 @@ async function main(managed) {
         comparison: results.some((r) => r.transfers)
           ? 'one private writer transfer plus the H5 action workload with shadow on in both legs'
           : results.some((r) => r.inspections)
-          ? 'configuration inspection, shelving, unshelving, silence and acknowledgements with shadow on in both legs'
-          : results.some((r) => r.controlActions)
-          ? 'managed shelving, restoration, silence and acknowledgement load with shadow on in both legs'
-          : results.some((r) => r.silences)
-          ? 'managed overview, silence and acknowledgement load with shadow on in both legs'
-          : managed
-          ? 'managed acknowledgement load with shadow on in both legs'
-          : 'shadow off vs on',
+            ? 'configuration inspection, shelving, unshelving, silence and acknowledgements with shadow on in both legs'
+            : results.some((r) => r.controlActions)
+              ? 'managed shelving, restoration, silence and acknowledgement load with shadow on in both legs'
+              : results.some((r) => r.silences)
+                ? 'managed overview, silence and acknowledgement load with shadow on in both legs'
+                : managed
+                  ? 'managed acknowledgement load with shadow on in both legs'
+                  : 'shadow off vs on',
         date: new Date(),
         node: process.version,
         mongo: (await primary.admin.command({ buildInfo: 1 })).version,

@@ -4,6 +4,7 @@
 // field fences the two simulated producers of already-qualified transitions.
 const { isDeepStrictEqual } = require('node:util')
 const { fixtureCompatible } = require('./alarm-writers')
+const { inspect, outstanding } = require('./transfer-review')
 const positive = (n) => Number.isSafeInteger(n) && n > 0
 function guard(ok, code = 'INVALID_TRANSFER') {
   if (!ok) throw new Error(code)
@@ -64,7 +65,22 @@ function fixture(db) {
               positive(plan.epoch + 1),
             'NOT_APPROVED'
           )
-          const key = ['transfer', point, generation, plan.id, op].join('/')
+          const reviewed = op === 'checkpoint' || op === 'commit'
+          const step =
+            op === 'checkpoint' ? 'begin'
+            : op === 'commit' ? 'finish'
+            : op
+          if (reviewed || op === 'preview' || op === 'reconcile')
+            guard(
+              (plan.from === 'legacy' && plan.to === 'engine') ||
+                (plan.from === 'engine' && plan.to === 'legacy'),
+              'UNKNOWN_WRITER'
+            )
+          if (plan.to === 'legacy' && (step === 'begin' || step === 'finish'))
+            guard(reviewed, 'REVIEW_REQUIRED')
+          const keyFor = (name) =>
+            ['transfer', point, generation, plan.id, name].join('/')
+          const key = keyFor(step)
           const capture =
             op === 'buffer' &&
             writer === plan.capture &&
@@ -73,13 +89,20 @@ function fixture(db) {
           const old = (writer === plan.from || capture) && epoch === plan.epoch
           if (op === 'buffer') guard(capture, 'FENCED')
           const producer = capture ? plan.from : writer
-          if (op === 'begin' || op === 'finish') {
+          if (step === 'begin' || step === 'finish') {
             guard(old, 'STALE_OWNER')
             const receipt = await actions.findOne(
               { _id: key, group1, point, generation, epoch },
               opts
             )
-            if (receipt) return receipt.result
+            if (receipt) {
+              if (reviewed)
+                guard(
+                  isDeepStrictEqual(receipt.review, event),
+                  'REVIEW_CONFLICT'
+                )
+              return receipt.result
+            }
           }
           guard(
             o.epoch === epoch &&
@@ -117,6 +140,41 @@ function fixture(db) {
             fixtureCompatible(plan, o.writerInventory),
             'INCOMPATIBLE_WRITER'
           )
+          if (op === 'reconcile') {
+            guard(
+              !transferring && writer === plan.to && epoch === plan.epoch + 1,
+              'STALE_OWNER'
+            )
+            const receipt = await actions.findOne(
+              {
+                _id: keyFor('finish'),
+                point,
+                group1,
+                generation,
+                epoch: plan.epoch,
+              },
+              opts
+            )
+            guard(receipt?.result.after, 'NO_RECEIPT')
+            const current = await inspect(db, o, opts)
+            return {
+              current,
+              receipt: receipt.result,
+              matches:
+                current.digest === receipt.result.after.digest &&
+                !current.blockers.length,
+            }
+          }
+          let before
+          if (op === 'preview' || reviewed) {
+            guard(old && !capture, 'STALE_OWNER')
+            before = await inspect(db, o, opts)
+            if (op === 'preview')
+              return { ...before, next: transferring ? 'finish' : 'checkpoint' }
+            if (reviewed)
+              guard(event?.digest === before.digest, 'STALE_PREVIEW')
+            guard(!before.blockers.length, 'UNREPRESENTABLE')
+          }
           const rowScope = {
             group1,
             'raised.point': point,
@@ -201,7 +259,7 @@ function fixture(db) {
           const result = { point, epoch, sequence: ++o.sequence }
           guard(positive(result.sequence))
           let auditKey = key
-          switch (op) {
+          switch (step) {
             case 'enqueue':
             case 'buffer': {
               guard((op === 'buffer') === transferring, 'FENCED')
@@ -256,16 +314,17 @@ function fixture(db) {
             case 'begin':
               guard(old && !transferring, 'FENCED')
               await drain()
-              o.transfer = { plan, boundary: o.applied }
+              o.transfer = { plan, boundary: o.applied, reviewed }
               result.boundary = o.applied
               break
             case 'finish': {
               guard(transferring, 'NO_BARRIER')
+              guard(!!o.transfer.reviewed === reviewed, 'REVIEW_REQUIRED')
               const open = await occurrences
                 .find(
                   {
                     'raised.point': point,
-                    $or: [{ active: true }, { acknowledged: false }],
+                    $or: outstanding,
                   },
                   opts
                 )
@@ -351,6 +410,14 @@ function fixture(db) {
             currentEpoch: o.epoch,
             timers: timers.length,
           })
+          if (reviewed) {
+            const after = await inspect(db, o, opts, step === 'begin')
+            guard(
+              o.applied === o.accepted && !after.blockers.length,
+              'RECONCILIATION_FAILED'
+            )
+            Object.assign(result, { before, after, review: event })
+          }
           const saved = await owners.replaceOne(
             { ...scope, epoch, writer: producer, sequence: o.sequence - 1 },
             o,
@@ -360,7 +427,7 @@ function fixture(db) {
           await actions.insertOne(
             {
               _id: auditKey,
-              action: op,
+              action: step,
               point,
               group1,
               generation,
@@ -370,7 +437,9 @@ function fixture(db) {
               sequence: o.sequence,
               at: new Date(),
               result,
-              ...(event ? { event } : {}),
+              ...(reviewed ? { review: event }
+              : event ? { event }
+              : {}),
             },
             opts
           )
