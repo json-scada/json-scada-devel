@@ -194,8 +194,9 @@ Run `npm run alarm-faults` here with the alarm burst ledger prerequisites. The c
 
 `SHADOW_FAULT=point[@n]` makes the test binary exit with status 86 at the nth hit of `capture`, `commit`, `journal`, `publish` or `timer`. Appending `:pause` holds it there until the file named by `SHADOW_FAULT_RELEASE` exists. Release builds ignore both variables.
 
-For each processor, seven scenarios each start with an empty evidence store. Crash scenarios first commit eight samples with a clean engine, then fault the next eight and restart. Handover scenarios pause the old leader at commit or publication, start a successor, then release the old leader. The timer scenario uses a five-second on- and off-delay with a crash while pending and another at maturity. A write to an unenrolled point advances the reader's majority time.
+For each processor, eight scenarios each start with an empty evidence store. Crash scenarios first commit eight samples with a clean engine, then fault the next eight and restart. Handover scenarios pause the old leader at commit or publication, start a successor, then release the old leader. The timer scenario uses a five-second on- and off-delay with a crash while pending and another at maturity. A write to an unenrolled point advances the reader's majority time.
 
+- Inject extra decisions against drained and pending checkpoints, invalid delivery counters, a missing tail and a hole beyond the first projection batch. Require refusal before capture, unchanged evidence and cursor, and exact replay after repair.
 - After recovery, compare captured inputs, decisions and occurrences with the K2 oracle. Reject duplicates, gaps, reordering and any acknowledged occurrence.
 - Check that the lost batch is invisible after a crash before commit. Expect `PENDING_DELIVERY` after a crash before publication and a superseded exit with an unchanged store from a released old leader.
 - Check that each delayed decision carries its logical deadline and fires once. Require zero processor errors and drops.

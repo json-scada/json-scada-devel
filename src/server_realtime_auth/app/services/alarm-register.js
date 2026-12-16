@@ -2,6 +2,7 @@
 // Each accepted edit appends a complete snapshot in the head transaction.
 'use strict'
 
+const { alarmPrincipal } = require('./user-rights')
 const { ObjectId } = require('mongodb')
 const { createHash } = require('node:crypto')
 const { check, text, period, canRead } = require('./alarm-issues')
@@ -310,9 +311,9 @@ async function assess(db, opts, head, input) {
 
 async function execute(db, token, op, input, session) {
   const opts = { session, readPreference: 'primary', maxTimeMS: 2000 }
-  const actor = await issues.loadPrincipal(db, opts, token.id)
+  const actor = await alarmPrincipal(db, token, session)
+  check(actor, 'FORBIDDEN')
   const { id, rights: r } = actor
-  check(actor.tv === (Number(token.tv) || 0), 'FORBIDDEN')
   check(
     r.editAlarmRegister ||
       r.approveAlarmRegister ||

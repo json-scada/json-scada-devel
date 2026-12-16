@@ -99,11 +99,69 @@ func (s store) save(ctx context.Context, c *Checkpoint, inputs []Evidence, decis
 	})
 }
 
+var errJournal = errors.New("journal inconsistent with checkpoint")
+
+// The checkpoint is authoritative even when the outbox appears empty.
+func journalBoundary(ctx context.Context, journal *mongo.Collection, c Checkpoint) (bool, error) {
+	if c.Delivered < 0 || c.Delivered > c.Engine.Serial {
+		return false, nil
+	}
+	var last Decision
+	err := journal.FindOne(ctx, bson.M{}, options.FindOne().SetSort(bson.M{"_id": -1}).SetProjection(bson.M{"_id": 1})).Decode(&last)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return c.Engine.Serial == 0, nil
+	}
+	return last.ID > 0 && last.ID == c.Engine.Serial, err
+}
+
+const projectionBatch = 256
+
+// After acquiring the epoch, validate the entire pending range before the
+// first projection commit. Stream only IDs so a late hole costs no partial replay.
+func (s store) validateRestore(ctx context.Context, c Checkpoint) error {
+	journal := s.db.Collection("decisions")
+	ok, err := journalBoundary(ctx, journal, c)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return errJournal
+	}
+	seen := max(int64(0), c.Delivered-journalWindow)
+	cur, err := journal.Find(ctx, bson.M{"_id": bson.M{"$gt": seen, "$lte": c.Engine.Serial}},
+		options.Find().SetProjection(bson.M{"_id": 1}).SetSort(bson.M{"_id": 1}).SetBatchSize(projectionBatch))
+	if err != nil {
+		return err
+	}
+	defer cur.Close(ctx)
+	for cur.Next(ctx) {
+		var d Decision
+		if err := cur.Decode(&d); err != nil {
+			return err
+		}
+		if d.ID != seen+1 {
+			return errJournal
+		}
+		seen = d.ID
+	}
+	if err := cur.Err(); err != nil {
+		return err
+	}
+	if seen != c.Engine.Serial {
+		return errJournal
+	}
+	return nil
+}
+
 // The immutable journal above Delivered is the durable outbox. Only a
 // private comparison projection exists. There is no live output interface.
 func (s store) project(ctx context.Context, c *Checkpoint) error {
+	if c.Delivered < 0 || c.Delivered > c.Engine.Serial {
+		return errJournal
+	}
 	for c.Delivered < c.Engine.Serial {
-		cur, err := s.db.Collection("decisions").Find(ctx, bson.M{"_id": bson.M{"$gt": c.Delivered}}, options.Find().SetSort(bson.M{"_id": 1}).SetLimit(256))
+		end := c.Delivered + min(int64(projectionBatch), c.Engine.Serial-c.Delivered)
+		cur, err := s.db.Collection("decisions").Find(ctx, bson.M{"_id": bson.M{"$gt": c.Delivered, "$lte": end}}, options.Find().SetSort(bson.M{"_id": 1}).SetLimit(projectionBatch))
 		if err != nil {
 			return err
 		}
@@ -111,15 +169,14 @@ func (s store) project(ctx context.Context, c *Checkpoint) error {
 		if err = cur.All(ctx, &rows); err != nil {
 			return err
 		}
-		if len(rows) == 0 {
-			return errors.New("missing journal tail")
+		if int64(len(rows)) != end-c.Delivered {
+			return errJournal
 		}
 		var ops []mongo.WriteModel
-		for _, d := range rows {
-			if d.ID != c.Delivered+1 {
-				return errors.New("noncontiguous journal")
+		for i, d := range rows {
+			if d.ID != c.Delivered+int64(i)+1 {
+				return errJournal
 			}
-			c.Delivered = d.ID
 			switch d.Kind {
 			case "raise", "escalate", "momentary":
 				doc := bson.M{"raised": d, "active": d.Kind != "momentary", "acknowledged": false}
@@ -128,7 +185,9 @@ func (s store) project(ctx context.Context, c *Checkpoint) error {
 				ops = append(ops, mongo.NewUpdateOneModel().SetFilter(bson.M{"_id": d.Occurrence}).SetUpdate(bson.M{"$set": bson.M{"active": false, "returned": d}}))
 			}
 		}
-		err = s.transaction(ctx, c, func(tx context.Context) error {
+		next := *c
+		next.Delivered = end
+		err = s.transaction(ctx, &next, func(tx context.Context) error {
 			if len(ops) == 0 {
 				return nil
 			}
@@ -141,6 +200,7 @@ func (s store) project(ctx context.Context, c *Checkpoint) error {
 		if err != nil {
 			return err
 		}
+		*c = next
 	}
 	return nil
 }

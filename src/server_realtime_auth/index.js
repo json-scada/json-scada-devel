@@ -651,11 +651,18 @@ function maskConnectionString(cs) {
       return
     } else {
       if ('username' in rslt) username = rslt.username
-      // rights as they are now in the database (verifyToken already loaded them)
+      // Check the complete write batch before its first side effect. Match
+      // the dispatcher's numeric and string AttributeIds, including mixed writes.
+      const nodes = ServiceId === opc.ServiceCode.WriteRequest && req.body.Body?.NodesToWrite
+      const alarmWrite = Array.isArray(nodes) && nodes.length <= MaxWriteNodes &&
+        nodes.some((n) => n?.AttributeId == opc.AttributeId.ExtendedAlarmEventsAck ||
+          n?.AttributeId == opc.AttributeId.Description)
       let current = req.rights || null
-      if (!current) {
+      if (alarmWrite || !current) {
         try {
-          current = await authJwt.getCurrentRights(rslt)
+          current = alarmWrite
+            ? (await UserRights.alarmPrincipal(db, rslt))?.rights || null
+            : await authJwt.getCurrentRights(rslt)
         } catch (e) {
           current = undefined // database not available
         }

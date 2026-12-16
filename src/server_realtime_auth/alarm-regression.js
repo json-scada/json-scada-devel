@@ -4992,6 +4992,159 @@ test('alarm runtime restore resumes retained input and fences prior ownership on
   )
 })
 
+// L1. Exercise the real HTTP and GraphQL entry points with a warmed polling
+// cache. No cache invalidation, revocation refresh or deliberate sleep.
+test('alarm actions require current rights and a live session', async (t) => {
+  const { db, uri, client } = await replica(t)
+  await seed(db)
+  const roles = db.collection('roles')
+  const points = db.collection('realtimeData')
+  const alarms = db.collection('alarmsData')
+  await points.insertOne({
+    _id: -1,
+    tag: 'BEEP',
+    value: 1,
+    beepType: 2,
+    beepGroup1List: ['N01', 'S02'],
+  })
+  await roles.updateOne(
+    { name: 'all' },
+    { $set: { ackEvents: true, disableAlarms: true, reportAlarmIssues: true } }
+  )
+  const shared = { JS_JWT_SECRET: randomUUID() }
+  const serve = () => start(t, uri, true, false, __dirname, true, '', shared)
+  const base = await serve()
+  const peer = await serve()
+  const operator = await login(base, 'all')
+  const cookie = operator.cookie()
+  const gql = async (field, code) => {
+    const response = await fetch(base + '/apollo', {
+      method: 'POST',
+      headers: { cookie, 'content-type': 'application/json' },
+      body: JSON.stringify({ query: 'mutation { ' + field + ' { ok } }' }),
+    })
+    const result = await response.json()
+    assert.equal(result.errors?.[0]?.extensions.code, code)
+  }
+  const ackAll = 'ackAlarms(action: ACK_ALL_ALARMS)'
+  const silence = 'ackAlarms(action: SILENCE_BEEP)'
+  const beep = async () => (await points.findOne({ _id: -1 })).beepGroup1List
+  const count = () => alarms.countDocuments({ ack: 0 })
+  const initial = await count()
+  await operator.list()
+  await roles.updateOne(
+    { name: 'all' },
+    { $set: { ackAlarms: false, ackEvents: false, disableAlarms: false } }
+  )
+  assert.equal(
+    await operator.ack(
+      reference70821,
+      Acknowledge.AckOneAlarm | Acknowledge.SilenceBeep
+    ),
+    StatusCode.BadUserAccessDenied
+  )
+  assert.equal(
+    await operator.ack(null, Acknowledge.AckAllEvents),
+    StatusCode.BadUserAccessDenied
+  )
+  const mixed = await operator.post('/Invoke/', {
+    ServiceId: 671,
+    Body: {
+      RequestHeader: { RequestHandle: 1, Timestamp: new Date() },
+      NodesToWrite: [
+        {
+          NodeId: { Id: 1, IdType: 0, Namespace: 2 },
+          AttributeId: 5,
+          Value: { _Properties: { alarmDisabled: true } },
+        },
+        {
+          NodeId: { Id: 1, IdType: 0, Namespace: 2 },
+          AttributeId: '100000004',
+          Value: { Type: 27, Body: Acknowledge.AckAllAlarms },
+        },
+      ],
+    },
+  })
+  assert.equal(
+    mixed.Body.ResponseHeader.ServiceResult,
+    StatusCode.BadUserAccessDenied
+  )
+  assert.notEqual((await points.findOne({ _id: 1 })).alarmDisabled, true)
+  await gql(ackAll, 'FORBIDDEN')
+  await gql(silence, 'FORBIDDEN')
+  await gql('ackEvents(action: ACK_ALL_EVENTS)', 'FORBIDDEN')
+  await gql(
+    'updateTagProperties(tagOrId: "OIL", properties: { alarmDisabled: true })',
+    'FORBIDDEN'
+  )
+  assert.equal(await count(), initial)
+  assert.deepEqual(await beep(), ['N01', 'S02'])
+
+  // A primary lookup failure must never grant access from a cached role.
+  await roles.updateOne(
+    { name: 'all' },
+    { $set: { ackAlarms: true, group1List: ['N01'] } }
+  )
+  const admin = client.db('admin')
+  await admin.command({
+    configureFailPoint: 'failCommand',
+    mode: 'alwaysOn',
+    data: {
+      failCommands: ['aggregate'],
+      namespace: 'alarm_test.users',
+      errorCode: 50,
+    },
+  })
+  try {
+    assert.equal(
+      await operator.ack(reference70821),
+      StatusCode.BadServerNotConnected
+    )
+    await gql(silence, 'SERVICE_UNAVAILABLE')
+    await operator.managed('overview', {}, 'UNAVAILABLE')
+  } finally {
+    await admin.command({ configureFailPoint: 'failCommand', mode: 'off' })
+  }
+  assert.equal(await count(), initial)
+  assert.deepEqual(await beep(), ['N01', 'S02'])
+  const south = await alarms.findOne({ group1: 'S02', ack: 0 })
+  assert.equal(
+    await operator.ack(south._id, Acknowledge.AckOneAlarm, 2),
+    StatusCode.BadNodeIdInvalid
+  )
+  await operator.graphql(
+    'mutation { mute: ' + silence + ' { ok } confirm: ' + ackAll + ' { ok } }'
+  )
+  assert.deepEqual(await beep(), ['S02'])
+  assert.equal(await count(), 1)
+  assert.equal((await alarms.findOne({ _id: south._id })).ack, 0)
+  assert.equal((await points.findOne({ _id: 2 })).alarmed, true)
+
+  // A token version change must reject a previously accepted request even
+  // while the old version is still cached on this server.
+  const north = await login(base, 'north')
+  await north.list()
+  await db
+    .collection('users')
+    .updateOne({ username: 'north' }, { $inc: { tokenVersion: 1 } })
+  assert.equal(await north.ack(), StatusCode.BadIdentityTokenRejected)
+
+  const deleted = await login(base, 'reporter')
+  await deleted.list()
+  await db.collection('users').deleteOne({ username: 'reporter' })
+  assert.equal(await deleted.ack(), StatusCode.BadIdentityTokenRejected)
+
+  // A committed sign-out on the other server is authoritative immediately.
+  const response = await fetch(peer + '/Invoke/auth/signout', {
+    method: 'POST',
+    headers: { cookie },
+  })
+  assert.equal(response.status, 200)
+  assert.equal(await operator.ack(), StatusCode.BadIdentityTokenRejected)
+  assert.equal(await count(), 1)
+  assert.deepEqual(await beep(), ['S02'])
+})
+
 // K4. An unmodified pre-alarm-management server shares the database with the
 // current server. Legacy points and managed points coexist in two stations
 // with three operating positions. Run with ALARM_LEGACY_ROOT set.
@@ -5250,6 +5403,15 @@ test(
       await roles.updateOne({ name: 'north' }, { $set: { ackAlarms: false } })
       await roles.updateOne({ name: 'all' }, { $set: { group1List: ['N01'] } })
       const changed = performance.now()
+      assert.equal(
+        await users.north.now.ack(reference70821),
+        StatusCode.BadUserAccessDenied
+      )
+      assert.equal(
+        await users.all.now.ack(south._id, Acknowledge.AckOneAlarm, 2),
+        StatusCode.BadNodeIdInvalid
+      )
+      assert.equal((await alarms.findOne({ _id: south._id })).ack, 0)
       // Managed actions and audio read rights afresh on every request.
       await users.north.now.managed(
         'prepare',
@@ -5257,8 +5419,7 @@ test(
         'FORBIDDEN'
       )
       assert.deepEqual(Object.keys(await tones()), ['north', 'backup'])
-      // Legacy acknowledgement and lists use the shared rights cache on both
-      // servers. Changes apply within its documented 10-second lifetime.
+      // Both list endpoints and the reference writer retain the polling cache.
       await delay(Math.max(0, 10500 - (performance.now() - changed)))
       for (const side of ['now', 'old']) {
         assert.equal(
@@ -5311,26 +5472,31 @@ test(
           StatusCode.BadIdentityTokenRejected
         )
         const signedOut = performance.now()
-        await until(
-          'revocation ' + from + '->' + to,
-          async () =>
-            (await other.ack()) === StatusCode.BadIdentityTokenRejected
-        )
+        if (to === 'now')
+          assert.equal(await other.ack(), StatusCode.BadIdentityTokenRejected)
+        else
+          await until(
+            'revocation ' + from + '->' + to,
+            async () =>
+              (await other.ack()) === StatusCode.BadIdentityTokenRejected
+          )
         crossed[from + '->' + to] = Math.round(performance.now() - signedOut)
       }
       t.diagnostic(
         'Cross-version sign-out applied after ms: ' + JSON.stringify(crossed)
       )
-      // A password change invalidates every earlier token on both servers.
+      // Only the reference server may still have cached the old version.
+      await users.north.now.list()
       await db
         .collection('users')
         .updateOne({ username: 'north' }, { $inc: { tokenVersion: 1 } })
-      for (const side of ['now', 'old'])
-        assert.equal(
-          await users.north[side].ack(reference70821),
-          StatusCode.BadIdentityTokenRejected,
-          side
-        )
+      assert.equal(
+        await users.north.now.ack(reference70821),
+        StatusCode.BadIdentityTokenRejected
+      )
+      await until('reference token version', async () =>
+        (await users.north.old.ack(reference70821)) === StatusCode.BadIdentityTokenRejected
+      )
       const again = await login(reference, 'north')
       assert.equal(
         await again.ack(reference70821),
@@ -5344,3 +5510,311 @@ test(
     })
   }
 )
+
+test('live reporting exporter fences and resumes on an isolated secondary', async (t) => {
+  const sink = await replica(t, false)
+  const report = sink.client.db('alarm_reporting')
+  const heads = report.collection('reportSource')
+  const events = report.collection('reportEvents')
+  const head = () => heads.findOne({ _id: 'committed' })
+  const wait = async (fn) => {
+    for (let i = 0; i < 300; i++) {
+      if (await fn()) return
+      await delay(100)
+    }
+    assert.fail('export timeout ' + log)
+  }
+  let log = ''
+  async function member() {
+    const socket = createServer().listen(0, host)
+    await once(socket, 'listening')
+    const port = socket.address().port
+    await new Promise((resolve) => socket.close(resolve))
+    const id = execFileSync(
+      'docker',
+      [
+        'run',
+        '--rm',
+        '-d',
+        '--network',
+        'host',
+        'mongo:8.0',
+        'mongod',
+        '--bind_ip',
+        host,
+        '--port',
+        String(port),
+        '--replSet',
+        'exportTest',
+      ],
+      { encoding: 'utf8' }
+    ).trim()
+    t.after(() => execFileSync('docker', ['rm', '-f', id]))
+    const address = host + ':' + port
+    const uri = 'mongodb://' + address + '/alarm_test?directConnection=true'
+    const client = await MongoClient.connect(uri, {
+      serverSelectionTimeoutMS: 15000,
+    })
+    t.after(() => client.close())
+    return { uri, address, db: client.db(), admin: client.db('admin') }
+  }
+  const primary = await member(),
+    reader = await member()
+  await primary.admin.command({
+    replSetInitiate: {
+      _id: 'exportTest',
+      members: [
+        { _id: 0, host: primary.address },
+        { _id: 1, host: reader.address, votes: 0, priority: 0 },
+      ],
+    },
+  })
+  await wait(async () =>
+    (await primary.admin.command({ hello: 1 })).isWritablePrimary
+  )
+  await wait(async () => {
+    const h = await reader.admin.command({ hello: 1 })
+    return h.secondary && h.lastWrite?.majorityOpTime?.ts
+  })
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'export-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const route = { group1: 'N01', position: 'north' }
+  const config = {
+    stream: 'live',
+    legacy: [route],
+    evidence: true,
+    managed: [
+      { ...route, definition: 'sensor', point: 41, generation: 1, revision: 3 },
+    ],
+  }
+  const startExport = (manifest = config, uri = reader.uri) => {
+    const file = path.join(dir, randomUUID())
+    writeFileSync(file, JSON.stringify(manifest))
+    const child = spawn(process.execPath, ['alarm-export.js', file], {
+      cwd: __dirname,
+      env: {
+        JS_ALARM_EXPORT_URI: uri,
+        JS_ALARM_REPORT_URI: sink.uri.replace(
+          '/alarm_test?',
+          '/alarm_reporting?'
+        ),
+      },
+    })
+    child.output = ''
+    for (const pipe of [child.stdout, child.stderr])
+      pipe.on('data', (data) => {
+        log += data
+        child.output += data
+      })
+    t.after(() => child.kill('SIGKILL'))
+    return child
+  }
+  const refused = async (child, reason) => {
+    await wait(() => child.exitCode !== null)
+    assert.equal(child.exitCode, 1, child.output)
+    assert.match(child.output, reason)
+  }
+  await refused(
+    startExport(config, primary.uri),
+    /DEDICATED_SECONDARY_REQUIRED/
+  )
+  assert.equal(await head(), null)
+  const first = startExport()
+  await wait(async () => (await head())?.through === 0)
+  const alarms = primary.db.collection('alarmsData')
+  const at = new Date()
+  const alarm = {
+    group1: 'N01',
+    pointKey: 41,
+    active: true,
+    ack: 0,
+    timeTag: at,
+  }
+  await alarms.insertOne({ ...alarm, group1: 'other' })
+  const { insertedId: _id } = await alarms.insertOne(alarm)
+  await wait(async () => (await head()).through === 2)
+  first.kill('SIGKILL')
+  await once(first, 'exit')
+  await refused(startExport({ ...config, legacy: [] }), /SOURCE_CHANGED/)
+  const a = startExport(),
+    b = startExport()
+  await wait(() => [a, b].every((c) => c.output.includes('exporter starting')))
+  await alarms.updateOne(
+    { _id },
+    { $set: { active: false, timeTagNormal: new Date() } }
+  )
+  await alarms.updateOne(
+    { _id },
+    { $set: { ack: 1, timeTagAck: new Date(), ackUser: 'private' } }
+  )
+  await wait(async () => (await head()).through === 4)
+  await wait(() => a.exitCode !== null || b.exitCode !== null)
+  await refused(a.exitCode !== null ? a : b, /STALE_EXPORTER/)
+  const writer = a.exitCode === null ? a : b
+  const occurrence = 'sensor/1/1'
+  const raised = {
+    occurrence,
+    point: 41,
+    generation: 1,
+    at: +at,
+    rule: { id: 'sensor', revision: 3 },
+  }
+  const rows = primary.db.collection('managedAlarmOccurrences')
+  await rows.insertOne({
+    _id: occurrence,
+    ...route,
+    raised,
+    active: true,
+    presentedAt: at,
+  })
+  await primary.db.collection('managedAlarmActions').insertOne({
+    _id: 'control',
+    action: 'control',
+    ...route,
+    definition: 'sensor',
+    revision: 3,
+    at,
+    events: [
+      { action: 'unshelve' },
+      { action: 'presented', occurrence, raised },
+    ],
+  })
+  await rows.updateOne(
+    { _id: occurrence },
+    { $set: { acknowledged: true, ackAt: new Date() } }
+  )
+  const evidence = primary.db.collection('alarmReportEvidence')
+  await evidence.insertMany([
+    {
+      ...route,
+      occurrence,
+      generation: 1,
+      kind: 'delivery',
+      session: 'one',
+      attempt: 'one',
+      success: true,
+      at,
+    },
+    {
+      ...route,
+      kind: 'coverage',
+      at,
+      end: new Date(+at + 10000),
+      staffed: true,
+    },
+  ])
+  await wait(async () => (await head()).through === 11)
+  const { drain } = require('./alarm-report')
+  assert.equal((await drain(report)).offset, 11)
+  const facts = report.collection('reportFacts')
+  for (const [kind, expected] of Object.entries({
+    occurrence: 2,
+    presentation: 2,
+    return: 1,
+    ack: 2,
+    suppression: 1,
+    delivery: 1,
+    coverage: 1,
+  }))
+    assert.equal(
+      await facts.countDocuments({ 'fact.kind': kind }),
+      expected,
+      kind
+    )
+  assert.equal(await events.countDocuments({ ackUser: { $exists: true } }), 0)
+  const before = await head()
+  await events.insertOne({ _id: 12, stream: 'conflict' })
+  await evidence.insertOne({
+    ...route,
+    kind: 'gap',
+    at,
+    end: new Date(+at + 1000),
+  })
+  await refused(writer, /STORE_ERROR/)
+  assert.deepEqual(await head(), before)
+  await refused(startExport(), /INCONSISTENT_JOURNAL/)
+  await events.deleteOne({ _id: 12 })
+  const restart = startExport()
+  await wait(async () => (await head()).through === 12)
+  assert.equal((await drain(report)).offset, 12)
+  await alarms.drop()
+  await refused(restart, /SOURCE_GAP/)
+  assert.equal((await head()).through, 12)
+})
+
+test('live reporting routes keep demand and delivery distinct', () => {
+  const { routes, translate } = require('./alarm-export')
+  const { normalize } = require('./alarm-report')
+  const group1 = 'N01'
+  const route = { group1, position: 'north' }
+  assert.throws(
+    () => routes({ stream: 'one', legacy: [route, route] }),
+    /INVALID_ROUTE/
+  )
+  const config = routes({
+    stream: 'one',
+    legacy: [route, { group1, position: 'backup' }],
+    managed: [
+      { ...route, definition: 'pump', point: 41, generation: 2, revision: 3 },
+    ],
+  })
+  const change = {
+    ns: { coll: 'alarmsData' },
+    operationType: 'insert',
+    wallTime: new Date(2000),
+    fullDocument: {
+      _id: new ObjectId(),
+      group1,
+      pointKey: 41,
+      timeTag: new Date(1000),
+      active: false,
+      ack: 0,
+    },
+  }
+  const facts = () => translate(change, config).map((e) => normalize(e).fact)
+  const [qualification, ...demands] = facts()
+  assert.equal(qualification.momentary, true)
+  assert.equal(+qualification.at, 1000)
+  assert.deepEqual(
+    demands.map((d) => [d.kind, d.position, +d.at]),
+    [
+      ['presentation', 'north', 2000],
+      ['presentation', 'backup', 2000],
+    ]
+  )
+  change.operationType = 'update'
+  change.updateDescription = { updatedFields: { ack: 1 }, removedFields: [] }
+  assert.throws(facts, /INVALID_EVENT/)
+  change.updateDescription.updatedFields.timeTagAck = new Date(3000)
+  assert.deepEqual(facts().map((e) => e.kind), ['ack', 'ack'])
+  change.updateDescription.removedFields.push('group1')
+  assert.throws(facts, /ROUTE_CHANGED/)
+  change.operationType = 'insert'
+  change.ns.coll = 'managedAlarmActions'
+  change.fullDocument = {
+    _id: 'control',
+    action: 'control',
+    group1,
+    definition: 'pump',
+    revision: 4,
+    at: new Date(4000),
+    events: [],
+  }
+  assert.throws(facts, /ROUTE_CHANGED/)
+  change.fullDocument.revision = 3
+  const occurrence = 'pump/2/1'
+  change.fullDocument.events.push({
+    action: 'cleared',
+    occurrence,
+    raised: {
+      occurrence,
+      point: 41,
+      generation: 2,
+      rule: { id: 'pump', revision: 3 },
+    },
+    sample: { active: false, at: new Date(3500) },
+  })
+  assert.deepEqual(facts(), [
+    { kind: 'return', group1, occurrence, at: new Date(3500) },
+  ])
+})

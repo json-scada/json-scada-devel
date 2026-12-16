@@ -155,6 +155,10 @@ func run(ctx context.Context, cfg Config) error {
 		projecting = err != nil
 		return err
 	}
+	projecting = true
+	if err = s.validateRestore(ctx, c); err != nil {
+		return err
+	}
 	if err = project(); err != nil {
 		return err
 	}

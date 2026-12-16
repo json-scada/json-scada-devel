@@ -76,6 +76,10 @@ func readDiagnostics(ctx context.Context, client *mongo.Client) (bson.M, error) 
 		return nil, errors.New("oversized partition")
 	}
 	journal := db.Collection("decisions")
+	ok, err := journalBoundary(ctx, journal, c)
+	if err != nil {
+		return nil, err
+	}
 	var first Decision
 	if c.Delivered < c.Engine.Serial {
 		err = journal.FindOne(ctx, bson.M{"_id": c.Delivered + 1}).Decode(&first)
@@ -110,7 +114,11 @@ func readDiagnostics(ctx context.Context, client *mongo.Client) (bson.M, error) 
 			return nil, err
 		}
 	}
-	return evaluate(c, first, tail, refs, rows, time.Now()), nil
+	report := evaluate(c, first, tail, refs, rows, time.Now())
+	if !ok && c.Gap == "" {
+		report["ready"], report["reason"] = false, "JOURNAL_GAP"
+	}
+	return report, nil
 }
 
 type expected struct {

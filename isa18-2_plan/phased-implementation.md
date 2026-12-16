@@ -19,6 +19,7 @@ This backlog is for backend, frontend, database, runtime, test and build enginee
 | I | H | Data engineering | Rebuildable metrics and evidence exports | 8 |
 | J | H | Platform developers | Service packaging, upgrade and recovery tools | 9 |
 | K | I and J | Test automation | Release 3, managed runtime release candidate | 9, test support for 10–11 |
+| L | K | Server | Operational review follow-up | 5–7 |
 
 Develop C against the B interface fixtures while persistence is under development. F can run independently of B–E. If capture proves impractical, ship releases 1 and 2 with the existing processors. I and J can proceed in parallel. New identifiers below are proposed names. Existing paths identify integration points.
 
@@ -460,7 +461,7 @@ The `older clients share mixed ownership, stations and positions` regression run
 - **Legacy outputs.** Both servers return identical scoped lists for each persona. Acknowledgements and silences from the older server change only legacy rows and the legacy beep point. Managed owners, occurrences, controls and snapshots stay byte-identical.
 - **Station and position isolation.** An older `N01` silence removes only that station's legacy tone: `backup` goes silent and `south` keeps its tone. A managed silence on `north` leaves `backup`, `south` and the legacy beep point that older clients read unchanged.
 - **Independent issue failures.** A storage refusal for `S02` reports fails cleanly while a concurrent `N01` report receives `AM-1`. Older acknowledgements, lists and managed audio keep working. The retried report receives `AM-2`.
-- **Session changes.** Managed actions and audio read rights afresh and refuse at once. Legacy acknowledgement and lists use the shared rights cache on both server versions and apply a revoked right or a narrowed station list within its 10-second lifetime. With a shared `JS_JWT_SECRET`, a session works on either version. Signing out on either server rejected the session on the other after 6.9 and 9.1 seconds, within the 10-second revocation refresh. A token version change rejects earlier tokens on both servers at once.
+- **Session changes.** With a shared `JS_JWT_SECRET`, the reference and current servers accept each other's sessions. The current writer checks persisted sign-outs, token versions, station restrictions and acknowledgement rights on each request. The reference writer and both list endpoints may retain cached rights until refresh.
 
 The older server ignores occurrence IDs and acknowledges by point. For a point outside the user's stations it answers `GoodNoData` without changing anything. The current server answers `BadNodeIdInvalid`. Servers without a shared `JS_JWT_SECRET` refuse each other's sessions.
 
@@ -497,6 +498,20 @@ The 13 API, query, viewer and heap comparisons passed the A4 limits against `74e
 | Repository root | `node docs/check-links.mjs` and applicable build jobs | Package smoke tests, upgrade and restore matrix |
 
 **Release 3 check** — Require zero unexplained missing or duplicate demands on the reference corpus, explicit detection of injected unrecoverable gaps, no unauthorized mutations and no breach of the recorded A4 limits. The software artifact is ready for a separate site assessment. Installation and activation are outside this backlog.
+
+## L. Resolve operational review findings
+
+- [x] **L1** Enforce current permission, station and session checks on alarm actions. Keep read polling cached and both processors unchanged. See [alarm action authorization](../src/server_realtime_auth/README.md#alarm-action-authorization).
+
+Run the two-server L1 test with warmed caches and the K4 comparison with the original server. Verify the next action refuses withdrawn rights, a deleted account, an obsolete token version and a sign-out persisted on another server. Simulate primary lookup failure and verify no acknowledgement or silence occurs. Check that newly narrowed station scope applies to bulk actions and point writes. Changes after a successful check do not cancel an in-flight request. The rc.3 package predates L1.
+
+- [x] **L2** Reject inconsistent shadow journal restores before replay. See [shadow recovery](../src/alarm-management-go/README.md#semantics-and-recovery).
+
+Run `npm run alarm-faults` from `src/benchmark` with both processors. Verify that an extra decision, invalid delivery bounds, missing tail or gap beyond the first batch leaves evidence, projections and the durable cursor unchanged. Restore consistent data and compare the replay with the K2 oracle. The disposable evidence replica uses a five-second transaction lifetime for crash tests.
+
+- [x] **L3** Supply the committed reporting journal from live alarm changes. See [live reporting exporter](../src/server_realtime_auth/README.md#live-reporting-exporter).
+
+Run the standalone exporter against a dedicated non-voting secondary and a separate reporting replica. Test legacy and managed evidence, real change stream resumption, writer contention, conflicting journal writes and recovery through the I1 worker. Keep legacy routes explicit and leave delivery and staffing unknown without independent evidence. Scheduling calculations and enabling managed production writers remain separate.
 
 ## Suggested first pull requests
 

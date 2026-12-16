@@ -505,7 +505,7 @@ To each user can be attributed a set of roles. Each right in each user role are 
 
 #### Access control notes
 
-- The session token only identifies the user. Rights are read from the database (cached for 10 seconds, immediately refreshed after a change of users or roles made through this server, and always fresh for commands and admin routes): a deleted user is refused and a role change applies without waiting for the token to expire. A sign-out revokes the token (also a kept copy, see the _revokedTokens_ collection) and a password change or a new user name ends all the other sessions of the user. While the database is unavailable, recently cached rights are still used (up to 1 minute for commands and admin routes, 10 minutes otherwise), then requests are answered as unavailable; sign-outs made meanwhile are stored when the database is back. Sessions last the largest _maxSessionDays_ of the user's roles, at least one hour; LDAP users at most the configured LDAP session limit (the directory is consulted only at sign-in).
+- The session token only identifies the user. Rights are read from the database (cached for 10 seconds, immediately refreshed after a change of users or roles made through this server, and always fresh for commands and admin routes): a deleted user is refused and a role change applies without waiting for the token to expire. A sign-out revokes the token (also a kept copy, see the _revokedTokens_ collection) and a password change or a new user name ends all the other sessions of the user. Except for the strict alarm checks below, while the database is unavailable, recently cached rights are still used (up to 1 minute for commands and admin routes, 10 minutes otherwise), then requests are answered as unavailable; sign-outs made meanwhile are stored when the database is back. Sessions last the largest _maxSessionDays_ of the user's roles, at least one hour; LDAP users at most the configured LDAP session limit (the directory is consulted only at sign-in).
 - Passwords set through this server (user creation/update, password change) need at least 8 characters. Hashes made with a lower bcrypt cost by older versions are upgraded at the next successful sign-in.
 - No change through this server can leave the installation without a user holding an _isAdmin_ role (role update, role removal from a user, user deletion), and the `admin` user can be neither renamed nor deleted.
 - The client cookie _json-scada-user_ carries the user's flags and _displayList_; when the list would not fit in a cookie it is left out (`rights.displayListTruncated: true`) and clients read it from `GET /Invoke/auth/userDisplays` (`{ "displayList": [] }`, an empty list means all displays).
@@ -652,9 +652,36 @@ In the legacy API, an explicit `_Properties.alarm_id` must be a 24-digit hexadec
 
 ## Alarm reporting worker
 
-Run `node alarm-report.js` as a separate job with `JS_ALARM_REPORT_URI` set to a dedicated MongoDB replica set URI selecting the `alarm_reporting` database. Provision separate compute and storage from telemetry. This job uses a pool of two connections and has no fallback to the server configuration. It starts no listener and the realtime server never starts it. There is no installed scheduler or live exporter.
+Run `node alarm-report.js` as a separate job with `JS_ALARM_REPORT_URI` set to a dedicated MongoDB replica set URI selecting the `alarm_reporting` database. Provision separate compute and storage from telemetry. This job uses a pool of two connections and has no fallback to the server configuration. It starts no listener and the realtime server never starts it. There is no installed scheduler.
 
 Give the job read access to `reportSource` and `reportEvents`, and read/write access to `reportCheckpoints`, `reportFacts` and `reportBuckets` in this database only. Keep reporting evidence private. Only the separate performance API exposes scoped results to users.
+
+### Live reporting exporter
+
+Run `node alarm-export.js routes.json` on a separate host. The exporter is opt-in and independent of the operators, the reporting worker and both processors. It follows new commits continuously. Run `node alarm-report.js` separately to drain the resulting journal, then run the calculation for each required window. Installing the server starts none of these jobs.
+
+1. Set `JS_ALARM_EXPORT_URI` to one dedicated, non-voting, priority-zero secondary and explicitly name the telemetry database. Grant database change stream and find access and the cluster `replSetGetConfig` privilege. Give this account no writes. The direct connection uses secondary reads and verifies membership and the majority boundary before enrollment. Keep this member dedicated throughout capture. The exporter rechecks identity and membership every ten seconds.
+2. Set `JS_ALARM_REPORT_URI` to a separate writable replica set with a different set name and the database `alarm_reporting`. Give the exporter read and insert access to `reportEvents`, read, insert and update access to `reportSource`, and read access to `reportCheckpoints`. Start with an empty journal. Keep both URIs outside the manifest.
+3. Approve the station routes and save the following example as `routes.json`. Only map a legacy station when every new alarm list entry constitutes a committed demand at each listed position. Omit stations where this assumption is false.
+
+```json
+{
+  "stream": "north-v1",
+  "legacy": [
+    { "group1": "N01", "position": "north" }
+  ],
+  "managed": [],
+  "evidence": false
+}
+```
+
+- The first start captures changes strictly after the secondary's initial majority timestamp. There is no historical scan. Record missing carry-in as unknown. Each `alarmsData` insert yields a qualification at `timeTag` and a generation-one presentation per configured route at the database operation wall time. An inactive insert represents a momentary event. Occurrence IDs use `legacy/` plus the ObjectId. Definition IDs use `legacy/pointKey/alarmRange` with zero for a missing range. Change streams require stable point identities and routes. Update lookups supply identity only. The update delta supplies the return and acknowledgement timestamps. Retention deletes create no events.
+- For managed laboratory capture, add a binding such as `{"group1":"N01","position":"north","definition":"sensor","revision":3,"point":41,"generation":1}` to `managed`. The exporter reads `managedAlarmOccurrences` and immutable `managedAlarmActions` control records. The occurrence insert supplies the presentation at `presentedAt` or the database operation wall time. A control record can repeat the same qualification. The worker deduplicates it. Silence and repeated publication do not create new demands. This does not enable managed writers in production.
+- Enable `evidence` only for an independently trusted, insert-only `alarmReportEvidence` collection in the source database. All positions in that collection are in scope. Supply explicit `coverage`, `gap` and `delivery` records using the committed input contract below, without journal offsets. The exporter never infers staffing or browser success from acknowledgements, audio or polling. Without evidence, coverage and delivery remain unknown.
+- The manifest accepts at most 256 routes. Keep the stream, route array order, source replica identity and database fixed. Use a new reporting store and stream for a changed binding. A batch reads up to 32 changes and refuses more than 1,024 output events. One majority transaction inserts consecutive events and replaces the watermark, resume token and writer fence. A competing writer with an obsolete fence stops. Empty batches periodically persist progress to avoid losing quiet intervals to oplog rollover.
+- Stop with SIGTERM. Restart with the same manifest after a transient failure. A missing update lookup, invalid route revision, collection replacement, lost history, inconsistent journal boundary or transaction failure stops capture. Preserve the last committed token. Investigate and restore a consistent journal and watermark together before resuming. When continuity is irrecoverable, enroll a new stream and document the uncovered interval. Never reset an existing offset or infer zero activity across a gap.
+
+Run `node --test --test-name-pattern='live reporting exporter' alarm-regression.js` with Docker host networking available. It creates a disposable source replica pair and an independent reporting replica.
 
 ### Committed input
 
@@ -828,6 +855,15 @@ Run `node --test --test-name-pattern='alarm configuration export|alarm runtime r
 Servers from before alarm management and current servers can share one database during an upgrade. The K4 regression checks this with revision `74e6e5dc`.
 
 - Set the same `JS_JWT_SECRET` on every server that shares sign-ins. Without it each process signs with a random secret and refuses sessions from other processes.
-- Signing out on any server reaches the others within the 10-second revocation refresh. Rights changes apply to legacy acknowledgements and lists within the 10-second rights cache. Changing a user's token version rejects earlier tokens at once. Managed laboratory actions read rights on every request.
+- Current servers check alarm actions directly against the primary. Older servers retain the 10-second rights cache for acknowledgements and the periodic sign-out refresh. During a rolling upgrade, route alarm writes to current servers to obtain immediate enforcement. Ordinary alarm list polling on both versions still uses the shared cache.
 - Older servers and displays acknowledge by point and ignore occurrence IDs. For a point outside the user's stations an older server answers `GoodNoData` without writing. The current server answers `BadNodeIdInvalid`.
 - An older client's silence clears only its stations from the legacy beep point. Managed laboratory audio and issue records are invisible to older servers.
+
+## Alarm action authorization
+
+The authenticated server checks the signed session ID, token version, user and current roles against the primary. It checks the local sign-out set and the `revokedTokens` collection. A token without a session ID requires a new sign-in. A rights change, account deletion, password change or persisted sign-out takes effect at the next authorization check. A sign-out during a database outage remains local until the server stores it. An action authorized before a change can still finish.
+
+- Invoke checks each write batch containing an alarm or event acknowledgement, event removal, silence or point property write before processing its first node. GraphQL checks each corresponding mutation field. A single lookup supplies the permissions and station restrictions for that action.
+- Issue, register, performance and managed laboratory operations use the same check. Transaction retries read the actor in the new snapshot. An intended recipient or assignee is looked up separately.
+- If the primary lookup fails, cached rights cannot authorize the action. Invoke returns `BadServerNotConnected`, GraphQL reports `SERVICE_UNAVAILABLE` and the alarm services report unavailability. A denied right remains distinct from an unavailable database. Keep access to `users`, `roles` and `revokedTokens` on the primary.
+- Run `node --test --test-name-pattern='alarm actions require' alarm-regression.js` on a development host with Docker for the two-server regression.

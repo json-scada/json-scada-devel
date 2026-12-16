@@ -10,7 +10,7 @@ const {
   canRead,
   period,
 } = require('./alarm-issues')
-const { combineRights } = require('./user-rights')
+const { combineRights, alarmPrincipal } = require('./user-rights')
 
 function oid(value) {
   check(typeof value === 'string' && /^[a-f0-9]{24}$/.test(value))
@@ -81,8 +81,8 @@ async function execute(db, token, op, input, session, finding, performance) {
   const notifications = db.collection('alarmIssueNotifications')
   const history = db.collection('alarmIssueHistory')
   const principal = (id) => loadPrincipal(db, opts, id)
-  const actor = await principal(token.id)
-  check(actor.tv === (Number(token.tv) || 0), 'FORBIDDEN')
+  const actor = await alarmPrincipal(db, token, session)
+  check(actor, 'FORBIDDEN')
   const { rights, id } = actor
   const stations = scope(rights)
   const view = (issue) => ({ ...issue, allowed: allowed(issue, actor) })

@@ -313,7 +313,85 @@ async function exercise(lab, lang, report) {
     row.mismatches = {}
   }
 
+  // Restore conflicting journal and checkpoint boundaries with no writer
+  // running. Only leadership and failed-attempt metadata may change.
+  async function inconsistentRestore(row) {
+    const samples = lab.trace(8)
+    await prefix(samples)
+    const original = await checkpoint()
+    const serial = original.engine.serial
+    assert.ok(serial > 0)
+    const decisions = store.collection('decisions')
+    const setCursor = (delivered, end = serial) =>
+      store.collection('checkpoint').updateOne(
+        { _id: 'shadow' },
+        { $set: { delivered, 'engine.serial': end } },
+      )
+    const evidence = () =>
+      Promise.all(
+        ['inputs', 'decisions', 'occurrences'].map((name) =>
+          store.collection(name).find().sort({ _id: 1 }).toArray(),
+        ),
+      )
+    row.refused = []
+    const refuse = async (name, reason = 'JOURNAL_GAP') => {
+      const before = await checkpoint()
+      const contents = await evidence()
+      assert.equal(diagnostics().reason, reason)
+      const child = start()
+      assert.equal(await exited(child), 1)
+      assert.match(child.read(), /journal inconsistent with checkpoint/)
+      assert.doesNotMatch(child.read(), /shadow ready/)
+      const after = await checkpoint()
+      for (const key of ['version', 'delivered', 'engine', 'token', 'inputs'])
+        assert.deepEqual(after[key], before[key], key)
+      assert.equal(after.deliveryfailures, before.deliveryfailures + 1)
+      assert.equal(after.running, false)
+      assert.deepEqual(await evidence(), contents)
+      row.refused.push(name)
+    }
+    const extra = {
+      ...(await decisions.findOne({ _id: serial })),
+      _id: serial + 1,
+      kind: 'raise',
+      occurrence: 'outside-checkpoint',
+      at: Date.now(),
+    }
+    await decisions.insertOne(extra)
+    await refuse('drained with extra decision')
+    await store.collection('occurrences').deleteMany({})
+    await setCursor(0)
+    await refuse('pending with extra decision')
+    await decisions.deleteOne({ _id: extra._id })
+    await setCursor(-1)
+    await refuse('negative delivery')
+    await setCursor(serial + 1)
+    await refuse('delivery beyond commit')
+    await setCursor(0, serial + 1)
+    await refuse('missing tail')
+    // The bounded diagnostic checks the head and high-water mark. Startup
+    // must also catch a hole beyond the first full batch before writing.
+    await decisions.insertMany(
+      Array.from({ length: 258 }, (_, i) => ({
+        ...extra,
+        _id: serial + i + 1,
+        occurrence: 'restore-' + i,
+      })).filter((d) => d._id !== serial + 257),
+    )
+    await setCursor(0, serial + 258)
+    await refuse('late hole', 'STOPPED')
+    await decisions.deleteMany({ _id: { $gt: serial } })
+    await setCursor(0)
+    const next = start()
+    await ready(next)
+    await caughtUp(next, samples.length)
+    await next.stop()
+    await verify(samples, row)
+    assert.equal(diagnostics().reason, 'OK')
+  }
+
   const scenarios = [
+    ['inconsistent-restore', inconsistentRestore],
     ['capture', (row) => crash('capture', row)],
     ['commit', (row) => crash('commit', row)],
     ['journal', (row) => crash('journal', row)],

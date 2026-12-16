@@ -1,5 +1,7 @@
 'use strict'
 
+const { alarmPrincipal } = require('./user-rights')
+
 const { MongoClient } = require('mongodb')
 const { createHash } = require('node:crypto')
 const issues = require('./alarm-issue-repository')
@@ -82,16 +84,9 @@ const projection = {
   'workload.tenMinutes': 1,
 }
 async function execute(db, token, op, input, session) {
-  const actor = await issues.loadPrincipal(
-    db,
-    { session, maxTimeMS: 2000, readPreference: 'primary' },
-    token.id
-  )
+  const actor = await alarmPrincipal(db, token, session)
+  check(actor?.rights.auditAlarmIssues, 'FORBIDDEN')
   const { rights } = actor
-  check(
-    actor.tv === (Number(token.tv) || 0) && rights.auditAlarmIssues,
-    'FORBIDDEN'
-  )
   if (op === 'handoff') check(rights.reportAlarmIssues, 'FORBIDDEN')
   const stations = rights.group1List
   const filter = stations.length ? { group1: { $in: stations } } : {}

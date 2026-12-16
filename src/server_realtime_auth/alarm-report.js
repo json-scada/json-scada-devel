@@ -377,4 +377,4 @@ if (require.main === module)
     )
     process.exitCode = 1
   })
-module.exports = { drain, controlEvents }
+module.exports = { drain, controlEvents, normalize }

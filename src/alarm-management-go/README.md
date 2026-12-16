@@ -27,7 +27,11 @@ The engine uses MongoDB operation wall time. Equal-time deadlines fire before th
 
 A qualified level change returns the previous occurrence. Entering another nonzero level creates an independent obligation, including on de-escalation. A momentary demand starts inactive. Each occurrence remains unacknowledged because shadow accepts no operator mutations.
 
-The evidence store commits `inputs`, immutable `decisions`, condition state and the contiguous cursor in `checkpoint` together. Journal IDs beyond the delivered counter are pending. A second fenced transaction projects them into private `occurrences` and advances that counter. On restart it drains pending work before reading more input. No legacy history is replayed.
+The evidence store commits `inputs`, immutable `decisions`, condition state and the contiguous cursor in `checkpoint` together. Only IDs above `delivered` through `engine.serial` are pending. Each fenced transaction projects up to 256 contiguous decisions into private `occurrences` and advances the counter atomically.
+
+After acquiring an epoch and before any replay, the engine checks the delivery bounds and the highest journal ID, even for a drained checkpoint. It streams IDs for the last 64 delivered decisions and all pending decisions to detect missing sequences before the first write. Startup time scales with the backlog. A mismatch stops the engine and preserves the cursor and projections. Stop all writers and restore the evidence collections and checkpoint together from a consistent backup. Never advance counters or discard decisions to force recovery. Restart manually and check diagnostics. The probe checks the journal maximum, delivered suffix and pending head only. A gap deeper in the backlog may surface only at startup.
+
+On successful validation the engine drains pending work before reading more input. No legacy history is replayed.
 
 Inspect logs for input watermark age, outstanding deadlines, decision count, projection lag and epoch. A retained `checkpoint.gap` blocks automatic continuation. Investigate the last token, input interval and point binding before starting a fresh comparison. Partial updates, replacements, deleted points, configuration drift, invalidated streams and expired resume history must never be treated as normal returns. Queue ingestion, double-point encodings, bitstrings, calculated points and system points are outside this pilot.
 

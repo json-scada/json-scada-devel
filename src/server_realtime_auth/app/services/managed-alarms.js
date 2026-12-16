@@ -6,8 +6,7 @@
 const audio = require('./managed-audio')
 const controls = require('./managed-controls')
 const { randomUUID } = require('node:crypto')
-const { loadPrincipal } = require('./alarm-issue-repository')
-const { authJwt } = require('../middlewares')
+const { alarmPrincipal } = require('./user-rights')
 
 const { enabled, configuration } = require('./managed-configuration')
 
@@ -51,8 +50,8 @@ function targets(input) {
 // evaluates a station, time range or "all alarms" predicate again.
 async function operate(db, token, op, input, session) {
   const opts = { session, readPreference: 'primary', maxTimeMS: 2000 }
-  const actor = await loadPrincipal(db, opts, token.id)
-  check(actor.tv === (Number(token.tv) || 0), 'FORBIDDEN', 403)
+  const actor = await alarmPrincipal(db, token, session)
+  check(actor, 'FORBIDDEN', 403)
   const groups = actor.rights.group1List
   const scope = groups.length ? { group1: { $in: groups } } : {}
   const rows = db.collection('managedAlarmOccurrences')
@@ -315,11 +314,6 @@ async function execute(db, token, op, input) {
   check(inFlight < 4, 'BUSY', 503)
   inFlight++
   try {
-    check(
-      await authJwt.getCurrentRights(token, { fresh: true }),
-      'FORBIDDEN',
-      403
-    )
     if (!initialized.has(db)) {
       initialized.set(
         db,

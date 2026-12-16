@@ -1017,6 +1017,20 @@ function groupAccessFilter(ctx) {
   return { group1: { $in: g } }
 }
 
+// Reauthorize each mutation field, including aliases in a serial operation.
+// Keep filters and permission checks on the same uncached principal.
+async function alarmContext(ctx) {
+  if (!AUTH) return ctx
+  let actor
+  try {
+    actor = await UserRights.alarmPrincipal(nativeDb(), ctx.token)
+  } catch {
+    throw gqlError('Alarm authorization unavailable', 'SERVICE_UNAVAILABLE')
+  }
+  if (!actor) throw gqlError('Session ended', 'UNAUTHENTICATED')
+  return { ...ctx, rights: actor.rights, username: actor.name }
+}
+
 function requireTokenRight(ctx, right, message) {
   if (!AUTH) return
   if (!ctx.rights?.[right]) {
@@ -1680,6 +1694,7 @@ const resolvers = {
     },
 
     ackEvents: async (_, { action, tag, eventId }, ctx) => {
+      ctx = await alarmContext(ctx)
       requireTokenRight(ctx, 'ackEvents', 'User has no right to ack/remove events!')
       const mdb = nativeDb()
       const gf = groupAccessFilter(ctx) || {}
@@ -1781,6 +1796,7 @@ const resolvers = {
     },
 
     ackAlarms: async (_, { action, tagOrId }, ctx) => {
+      ctx = await alarmContext(ctx)
       requireTokenRight(ctx, 'ackAlarms', 'User has no right to ack or silence alarms!')
       const mdb = nativeDb()
       const gf = groupAccessFilter(ctx) || {}
@@ -1913,6 +1929,7 @@ const resolvers = {
     },
 
     updateTagProperties: async (_, { tagOrId, properties }, ctx) => {
+      ctx = await alarmContext(ctx)
       // GraphQL checks the types; lengths and ranges are checked here (a
       // null field means unchanged, as below)
       const given = Object.fromEntries(

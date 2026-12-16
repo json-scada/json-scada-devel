@@ -23,6 +23,9 @@
 
 ## Verification
 
+- For L3, distinguish committed presentations from delivery evidence. Test the standalone exporter against a dedicated source secondary and a separate reporting replica, including restart and failed writes.
+- For L2, exercise inconsistent restores on the isolated evidence replica for both processors. Preserve the historical K3 report separately.
+- For L1, keep action authorization uncached and separate from viewer polling. Test immediate refusal on the current server, reference-server cache behavior and unavailable primary lookups.
 - For K5, keep `release-3.md` aligned with the packaged compatibility matrix, schema upgrade, rollback and active blockers. Retain the rc.1 processor comparisons, the rc.2 API comparison and the `phase-k5-control`, `-paired` and `-shared` investigation results alongside later evidence. A new candidate number, never a re-run, supersedes a blocked candidate. Assembly never authorizes deployment.
 - For K4, run the reference server unmodified. Separate its documented legacy answers from defects. State cache and revocation bounds measured for session changes.
 - For K3, retain `faults.json` from `npm run alarm-faults` in `src/benchmark` as `phase-k3-results.json`. Keep shadow pipeline faults separate from managed acknowledgement coverage. State the shortened transaction lifetime of the test store.

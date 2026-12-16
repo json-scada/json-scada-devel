@@ -10,6 +10,7 @@
 
 'use strict'
 
+const { ObjectId } = require('mongodb')
 const Log = require('../../simple-logger')
 const db = require('../models')
 
@@ -127,6 +128,68 @@ function combineRights(roles) {
       rights.maxSessionDays = role.maxSessionDays
   }
   return { rights, authorities }
+}
+
+// Alarm actions must not reuse the polling cache, in-flight lookups or
+// outage fallback. Resolve the session and its station scope in one primary
+// round trip, inside the caller's snapshot when a transaction is in use.
+async function alarmPrincipal(mdb, token, session) {
+  if (
+    typeof token?.id !== 'string' ||
+    !/^[0-9a-f]{24}$/i.test(token.id) ||
+    typeof token.jti !== 'string' ||
+    !token.jti ||
+    revoked.has(token.jti)
+  )
+    return null
+  if (!databaseHealthy || !mdb) throw new RightsUnavailableError()
+  const user = await mdb
+    .collection('users')
+    .aggregate(
+      [
+        { $match: { _id: new ObjectId(token.id) } },
+        {
+          $project: {
+            username: 1,
+            tokenVersion: 1,
+            roles: 1,
+            login: { $literal: token.jti },
+          },
+        },
+        {
+          $lookup: {
+            from: COLL_REVOKED,
+            localField: 'login',
+            foreignField: '_id',
+            as: 'revocations',
+          },
+        },
+        { $match: { 'revocations.0': { $exists: false } } },
+        {
+          $lookup: {
+            from: 'roles',
+            localField: 'roles',
+            foreignField: '_id',
+            as: 'grants',
+          },
+        },
+      ],
+      { session, readPreference: 'primary', maxTimeMS: 2000 }
+    )
+    .next()
+  if (
+    !user ||
+    !Array.isArray(user.roles) ||
+    (Number(user.tokenVersion) || 0) !== (Number(token.tv) || 0) ||
+    revoked.has(token.jti) ||
+    (token.exp && token.exp <= Date.now() / 1000)
+  )
+    return null
+  return {
+    id: token.id,
+    name: user.username,
+    rights: combineRights(user.grants).rights,
+  }
 }
 
 // Reads a user and its rights; null when the user does not exist, throws on error.
@@ -319,6 +382,7 @@ async function revokeToken(token) {
 module.exports = {
   RightsUnavailableError,
   combineRights,
+  alarmPrincipal,
   getCurrentRights,
   invalidate,
   canCommandGroup,
