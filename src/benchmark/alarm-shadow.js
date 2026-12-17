@@ -705,7 +705,12 @@ async function main(managed) {
       Number.isInteger(pairs) && pairs >= 15 && pairs <= 100,
       'require 15–100 pairs',
     )
-  const bursts = managed ? 160 : 80
+  // L13: 20 bursts fill the pipeline, then 240 cover 12 steady seconds.
+  const bursts = managed ? 160 : 260
+  const placement =
+    !managed && !integrationOnly && !ledger && !faults
+      ? require('./alarm-host').placement()
+      : undefined
   console.log(work)
   for (const [bin, src] of [
     [binary, 'cs_data_processor-go'],
@@ -825,6 +830,7 @@ async function main(managed) {
         bursts,
         pairs,
         timingVersion,
+        placement,
         storage,
         ...qualification,
         results,

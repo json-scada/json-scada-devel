@@ -8,6 +8,8 @@ out=$(mktemp -d "$bench/work/release-XXXXXX")
 echo "Release work directory $out"
 export GOWORK=off GOFLAGS='' ALARM_TEST_SEED="${ALARM_TEST_SEED:-185}"
 unset NODE_OPTIONS NODE_TEST_CONTEXT HEAP_ONLY ALARM_REGRESSION
+export ALARM_SHADOW_PAIRS=15
+(cd "$bench" && node alarm-host.js) > "$out/host-control.json"
 git rev-parse HEAD > "$out/revision"
 for job in fast replica; do
   node "$bench/alarm-checks.js" "$job" > "$out/$job.log" 2>&1 || {

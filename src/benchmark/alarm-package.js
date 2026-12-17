@@ -23,6 +23,18 @@ const shadow = JSON.parse(read('shadow.json'))
 assert.equal(control.timingVersion, 1, 'missing control timing evidence')
 assert.equal(shadow.timingVersion, 1, 'missing shadow timing evidence')
 assert.equal(Object.keys(comparison.results).length, 13)
+const host = require('./alarm-host')
+const fingerprint = host.placement()
+const hostControl = host.prepare(
+  JSON.parse(read('host-control.json')),
+  fingerprint,
+)
+require('./alarm-qualification').confirmHost(
+  hostControl,
+  fingerprint,
+  control,
+  shadow,
+)
 const qualification = require('./alarm-qualification').decision(
   control,
   shadow,
@@ -99,6 +111,10 @@ for (const job of ['fast', 'replica']) {
     text.replaceAll(root + '/', '') + '\n',
   )
 }
+fs.writeFileSync(
+  target('evidence/host-control.json'),
+  JSON.stringify(hostControl) + '\n',
+)
 for (const name of ['comparison', 'control', 'shadow'])
   copy(name + '.json', 'evidence/' + name + '.json', out)
 require('./alarm-evidence').stageSamples(out, path.join(stage, 'evidence'))
@@ -123,6 +139,8 @@ for (const name of [
   'phase-l8-replay',
   'phase-l11-results',
   'phase-l12-results',
+  'phase-l13-control',
+  'phase-l13-control-ssd',
 ])
   copy('isa18-2_plan/' + name + '.json', 'evidence/' + name + '.json')
 for (const name of [
@@ -282,6 +300,7 @@ const replayFiles = [
   'src/alarm-management-go/fault.go',
   'src/alarm-management-go/nofault.go',
   'src/benchmark/alarm-checks.js',
+  'src/benchmark/alarm-host.js',
   'src/benchmark/alarm-qualification.js',
   'src/benchmark/alarm-qualification.test.js',
   'src/benchmark/alarm-review.js',
@@ -292,6 +311,8 @@ const replayFiles = [
   'isa18-2_plan/phase-l8-replay.json',
   'isa18-2_plan/phase-l11-results.json',
   'isa18-2_plan/phase-l12-results.json',
+  'isa18-2_plan/phase-l13-control.json',
+  'isa18-2_plan/phase-l13-control-ssd.json',
   'src/benchmark/alarm-shadow.js',
   'src/benchmark/alarm-faults.js',
   'src/benchmark/package.json',

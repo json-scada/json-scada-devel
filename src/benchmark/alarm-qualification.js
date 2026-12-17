@@ -74,7 +74,7 @@ function qualify({ results, rejected, pairs, points, bursts, timingVersion }) {
     'require 15–100 pairs',
   )
   assert.equal(points, 100)
-  assert([80, 160].includes(bursts))
+  assert([80, 160, 260].includes(bursts))
   assert.equal(results.length, 4 * pairs)
   const critical = criticalIndex(pairs)
   const summary = [],
@@ -166,6 +166,50 @@ function qualify({ results, rejected, pairs, points, bursts, timingVersion }) {
   }
 }
 
+// Independent A/A confirmation tests the floor only. Release comparisons
+// must still meet all latency and throughput budgets in decision().
+function confirmHost(report, fingerprint, ...runs) {
+  assert.equal(report.comparison, 'A/A control without shadow')
+  assert.equal(report.bursts, 260)
+  assert.equal(report.pairs, 15)
+  assert.equal(report.timingVersion, 1)
+  assert.equal(report.enrolled, 1)
+  assert(
+    ['docker', 'directory'].includes(report.storage.telemetry),
+    'persistent telemetry required',
+  )
+  assert(['docker', 'directory', 'memory'].includes(report.storage.evidence))
+  const replay = qualify(report)
+  assert.equal(replay.misses.length, 0, 'control missed throughput floor')
+  assert.equal(
+    replay.uncertainWindows.length,
+    0,
+    'control straddled throughput floor',
+  )
+  for (const key of Object.keys(replay))
+    assert.deepEqual(report[key], replay[key], 'control ' + key)
+  assert.match(fingerprint, /^[a-f0-9]{64}$/)
+  assert.equal(report.placement, fingerprint, 'host or storage changed')
+  assert.match(report.node, /^v[0-9.]+$/)
+  assert.match(report.mongo, /^[0-9.]+$/)
+  assert.equal(new Date(report.date).toISOString(), report.date)
+  for (const run of runs) {
+    for (const key of [
+      'placement',
+      'storage',
+      'node',
+      'mongo',
+      'pairs',
+      'enrolled',
+    ])
+      assert.deepEqual(run[key], report[key], 'confirmation mismatch: ' + key)
+    assert(
+      Date.parse(run.date) > Date.parse(report.date),
+      'a separate earlier control is required',
+    )
+  }
+}
+
 function decision(control, shadow, comparison) {
   const failures = [...comparison.failures]
   for (const [label, report] of Object.entries({ control, shadow })) {
@@ -173,7 +217,12 @@ function decision(control, shadow, comparison) {
       report.comparison,
       label === 'control' ? 'A/A control without shadow' : 'shadow off vs on',
     )
-    assert.equal(report.bursts, 80)
+    // Timed records need the L13 window. Reports before rc.5 keep theirs.
+    assert.equal(
+      report.bursts,
+      report.timingVersion ? 260 : 80,
+      'window length',
+    )
     assert.notEqual(
       report.storage?.telemetry,
       'memory',
@@ -215,8 +264,12 @@ function decision(control, shadow, comparison) {
 if (require.main === module) {
   const read = (name) =>
     JSON.parse(fs.readFileSync(path.join(__dirname, name + '.json'), 'utf8'))
-  const result = decision(read('control'), read('shadow'), read('comparison'))
+  const control = read('control'),
+    shadow = read('shadow')
+  if (control.timingVersion || shadow.timingVersion)
+    confirmHost(read('host-control'), control.placement, control, shadow)
+  const result = decision(control, shadow, read('comparison'))
   assert.deepEqual(result, read('qualification'))
   console.log('Verified performance decision:', result.status)
 }
-module.exports = { qualify, decision, windowRates }
+module.exports = { qualify, decision, windowRates, confirmHost }

@@ -40,11 +40,12 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 
 ## Verification
 
+- Timed reports use 260 bursts, 20 to fill the pipeline and 240 steady. Managed runs keep 160. Historical reports keep 80.
 - Results record `storage` for both replica sets. The release decision refuses memory-backed telemetry and differing control and shadow placement. Use `ALARM_SHADOW_TELEMETRY_DIR` on tmpfs only for diagnosis.
 - L11 retains request and response timestamps and processed counters at burst 20 and the last boundary, including rejected pairs. Replay raw rates before qualification. Preserve historical reports without timing fields, but require timing version 1 for new packages.
 - Keep `alarm-review.js` offline. Replay L8 measurements and validate both L9 runs against the same reference and archive digest. Recovery success cannot override a performance block. Use only repository code for replay.
 - Run `node --test alarm-qualification.test.js` for interval boundaries, evidence validation and rc.3 replay.
-- Run `npm run alarm-release` on an idle Linux host. Verify the extracted hashes, startup refusals and manifest. Preserve a nonzero exit for a blocked candidate.
+- Run `npm run alarm-release` only on a different, idle Linux host after independent L13 confirmation. Set `ALARM_HOST_CONTROL` to the control results. Keep the floor check independent of latency and verify the same Docker and storage fingerprint before release, at assembly and during replay. Verify the extracted hashes, startup refusals and manifest. Preserve a nonzero exit for a blocked candidate.
 - Run `node alarm-checks.js fast` and `node alarm-checks.js replica` here. Set `ALARM_TEST_SEED` to repeat an order. Keep the two-processor recovery trace in integration mode and performance thresholds in the separate paired benchmark.
 
 - From `src/server_realtime_auth`, run `ALARM_MANAGED_BENCH=1 node --test --test-name-pattern='managed processor isolation' alarm-regression.js` without competing tests. Preserve failed comparisons and report processor latency and throughput separately.

@@ -2,11 +2,11 @@
 
 ## Purpose
 
-- Keep the implementation proposal, workflow and UI mockups together for design review.
+- Maintain the working user guide alongside the implementation proposal and UI mockups.
 
 ## Ownership
 
-- This folder owns the proposal and illustrative assets. Runtime contracts remain with their source components.
+- Keep implemented controls and permissions in the opening sections of `README.md` and the offline `alarm-management-walkthrough.html`. Label proposed screens separately. Use the disposable browser fixture for screenshots (AM-1) and AM-142 for the design example. Runtime contracts remain with their source components.
 - `phased-implementation.md` is for software developers. Organize phases around repository components, dependencies, interfaces, tests and merge criteria. Map them to section 10 of the main plan, which owns the broader site rollout.
 
 ## Local Contracts
@@ -23,6 +23,7 @@
 
 ## Verification
 
+- For L13, keep the decision, confirmation rule and both failed controls, `phase-l13-control.json` (shared disk) and `phase-l13-control-ssd.json` (separate SSD). Do not repeat the control on that host. Build no rc.5 archive until a control on a different host meets the rule. Preserve independent confirmation separately from the release control and require the same storage placement.
 - For L12, keep `phase-l12-results.json` diagnostic. Never change the throughput floor or window length without a recorded decision made before new release measurements.
 - For L11, preserve the paired timing records separately from rc.4. Report absolute floor misses, ambiguous timing and paired uncertainty independently. Keep the same workload and thresholds for both processors. Keep both runs in `phase-l11-results.json`. Never rerun on the same host to select a passing result.
 - For L10, verify the L8 performance and L9 recovery records together. Distinguish matching recorded digests from checking the actual archive. Preserve the original candidate status.

@@ -1,8 +1,149 @@
 # Alarms Viewer and Alarm Management
 
-**Keep the operator on the live console. Give the team a separate place to solve recurring problems.** The link between the two is a report containing evidence from a specific occurrence. Reporting is optional. Responding to a live alarm always takes precedence.
+Use **Operation → Alarms Viewer** to respond to a live alarm. Use **Engineering → Alarm Management** to investigate a recurring problem across shifts. A report saves evidence and returns a case reference. **Reporting, linking and closing leave the live alarm unchanged. Acknowledgement and return to normal leave the case unchanged.**
 
-Open `visual-walkthrough.pdf` for the workflow diagram and five screen designs. The corresponding PNGs and editable SVGs sit beside this guide. The full proposal is in `ISA18_2_ALARM_MANAGEMENT_PLAN.md`, especially sections 4, 5, 7, 10 and 11. The examples use fictional plant data, dates, identities and procedures. The screens illustrate a proposed design.
+Open `alarm-management-walkthrough.html` in a browser for the offline screen-by-screen guide. It uses the English AdminUI with synthetic data in a disposable database. The first case is **AM-1**. The [design walkthrough](#walkthrough) below uses **AM-142** and proposed layouts. Use the instructions here for the implemented controls.
+
+[Access](#roles-and-access) · [Report](#report-from-the-live-viewer) · [Triage](#triage-and-assign) · [Investigate](#investigate-and-authorize-work) · [Verify](#record-work-and-verify) · [Handover](#shift-handover-and-recovery) · [Register and performance](#engineering-and-audit)
+
+## How the two workspaces connect
+
+```mermaid
+flowchart LR
+  subgraph Live["Operation · Alarms Viewer"]
+    A[Alarm occurrence] --> B[Inspect and respond]
+    B --> C[Continue monitoring]
+  end
+  subgraph Cases["Engineering · Alarm Management"]
+    D[Report with evidence] --> E{Matching open case?}
+    E -->|Attach| F[Existing reference]
+    E -->|Create| G[New reference]
+    F --> H[Review evidence and history]
+    G --> H
+  end
+  B -. Optional flag .-> D
+  D -. Receipt to reporter .-> C
+```
+
+An **occurrence** is a single recorded event. A **point** can have many occurrences. A **case** collects reports, decisions and work against a problem. A **definition revision** describes a proposed alarm configuration. Keep the occurrence ID, case reference, work order and revision distinct in handovers.
+
+## Roles and access
+
+The following are responsibilities to assign through AdminUI roles. Access also depends on station scope, server capabilities, current state and assignment. Use individual accounts so decisions can be attributed.
+
+| Responsibility | Grant | What the person does |
+|---|---|---|
+| Console operator | `ackAlarms` for acknowledgement | Respond under the site procedure. Check the scope before acknowledging. |
+| Reporter | `reportAlarmIssues` | Report an occurrence and recover their own receipt. This alone gives no access to case notes. |
+| Coordinator | `triageAlarmIssues` | Check duplicates, assign or reassign, add notes, link and reopen. |
+| Investigator | `investigateAlarmIssues` | As assigned owner, establish a baseline, submit findings and record work. |
+| Independent reviewer | `reviewAlarmIssues` | As assigned reviewer, approve the route, return work or decide closure. |
+| Auditor | `auditAlarmIssues` | Inspect scoped cases, register records and available performance evidence. The audit grant alone permits no case changes. |
+| Register author, approver and staging user | `editAlarmRegister`, `approveAlarmRegister`, `stageAlarmRegister` respectively | Prepare, independently decide and stage a revision with three different people. |
+
+Triage, investigation, review and audit each allow scoped case reading. Give the reporting grant separately where needed. The owner and reviewer must differ. A reviewer cannot decide their own submission or verify work they recorded, even after reassignment.
+
+**Administrator setup**
+
+1. Check the [authenticated server prerequisites](../src/server_realtime_auth/README.md#asynchronous-alarm-issues). Writes need a transaction-capable MongoDB replica set and initial index creation privileges.
+2. On each authenticated server enable `JS_ALARM_ISSUE_REPORTING=true` for reports and receipts and `JS_ALARM_ISSUE_MANAGEMENT=true` for the queue. Restart the servers. Both switches default off. `JS_ALARM_ISSUE_READ_ONLY=true` blocks issue and register writes while enabled reads remain available.
+3. In AdminUI role management grant only the required rights, check station assignments and sign in with each intended role. Confirm that a reporter can see the flag, the coordinator can find the station and two eligible people appear for assignment. Check denied access with an out-of-scope account in a test environment.
+
+## Report from the live viewer
+
+1. Follow the approved site response procedure first. Check mode, filters, station, tag, value and event time. **Shift-click or Alt-click** a row for point information. In Historical mode a row click opens information.
+2. Know the scope of realtime controls before using them. For an authorized operator, clicking an unacknowledged row in **Normal** requests acknowledgement of that occurrence and silence. In **Aggregated** it targets the point. **F8** requests acknowledgement of all realtime alarms and silence, regardless of the visible filter. **F9** requests silence alone. Use the dedicated **flag** for a report.
+3. In **Aggregated**, choose **Select occurrence** by time, value and ID. Read the highlighted station, tag and occurrence again. The report window covers the preceding 24 hours ending at that occurrence.
+4. Choose **Category** and add a factual **Note**, for example “OIL repeated during stable load. Check instrument history.” If a matching open case is offered, check that it concerns the same symptom before selecting it. Leave the target empty for a distinct problem.
+5. Choose **Report issue** once. Record the reference and receipt time. **Close** returns to the viewer. With case access, **Alarm Management** opens the case in another tab. A receipt confirms recording only.
+6. If confirmation is lost, reopen the pending report from the toolbar in the same authorized tab and choose **Refresh**. Keep the original submission intact. Session storage may be unavailable or cleared. If recovery fails, have triage check the queue before creating another report.
+
+## Triage and assign
+
+1. Open **Engineering → Alarm Management** and choose **Refresh**. Read **Updated**. **Open**, **Unassigned**, **Mine**, **Overdue**, **Verifying** and **All** are overlapping views. Do not sum them. Use **All** to find closed or linked work.
+2. Enter exact **Station**, **Tag** or **Issue** values and choose **Find**. Select the reference. Short numbers run across stations, so gaps are normal. Read **Source evidence** and **Activity history**, including earlier attempts and linked reports.
+3. For a separately created duplicate in **New** or **Investigating**, choose **Link duplicate**, select an open parent at the same station, explain the match and save. The child becomes **Linked** and has no further actions. Continue on the parent. A case with children cannot become a child. Attaching during reporting avoids creating a second case.
+4. Otherwise choose **Assign**. Select an eligible **Owner** and **Reviewer**, set **Urgency** and **Due date**, enter **Reason or note**, then **Save**. Urgency schedules corrective work independently of alarm priority. Reassignment preserves later workflow stages. Record the handover reason.
+
+## Investigate and authorize work
+
+Every case change needs a reason or note. After saving, check the status and activity entry. Refresh when another person has acted.
+
+1. **Owner → Investigate.** Describe the **Baseline** with time span, source, operating conditions and known gaps. The fixture shows 37 retained occurrences in the report window. Compare trend, quality, event order and operator observations before inferring a cause.
+2. **Owner → Submit for review.** Enter **Finding**, measurable **Verification criteria** and **Work type**. Choose **Maintenance** for a repair, **Procedure review** for instructions, **Training** for a skills gap or **Change request** for a design revision. Example criterion — no confirmed false repeats during comparable operation, with all expected demands delivered.
+3. **Reviewer → Approve work.** Check the proposed test, evidence sources and responsibility. Enter the **External work reference**, such as WO-88. If the proposal is incomplete, choose **Return to owner** with a specific **Next action** and reason.
+4. Carry out authorized work through the appropriate site process. Case approval records a decision. Equipment work, change approval and deployment require their own controls.
+
+## Record work and verify
+
+1. **Owner → Record work.** Enter **Work result** and **Functional test**, including evidence references. Set **Baseline end**, **After period start**, **After period end** and **Review date** in local time. The after period must have finished. The review date must be at or after its end.
+2. Use comparable exposure. The server builds an equal-duration baseline ending at or before the after period starts. Each timeline has 24 bins for the original station, tag, point and generation. The end boundary is excluded. Keep repair downtime outside both periods.
+
+```text
+9 Dec 00:00       16 Dec 00:00     17 Dec 00:00       24 Dec 00:00
+|--- Before ---------|--- WO-88 ------|--- After ----------| Review
+    7 days, 142          excluded          7 days, 8
+```
+
+3. **Reviewer → Verifying.** Inspect **Before** and **After**, the functional test and supporting records. The example compares two seven-day windows. The 37-event report is a separate sample. Fewer retained records alone cannot prove improvement.
+4. Choose the disposition below. Save and confirm the resulting status in **Activity history**.
+
+| Decision | Required action |
+|---|---|
+| Verified improvement | On or after the review date, choose **Close issue → Verified improvement**. Enter **Resolution**, **Source continuity** (gaps or resets), **Alarm delivery** (expected versus observed demands) and **Impairments and suppression** (shelves, exclusions and downtime). Confirm **Coverage is complete** and **Verification criteria met** only with evidence. A nonempty baseline, after snapshot and intact case evidence are required. |
+| Failed test, uncertain coverage or new concern | Choose **Return to owner**. Specify the missing proof or repeat test in **Next action**. Investigation resumes with the prior decision retained. |
+| Administrative disposition | From **Verifying**, choose **Close issue → Administrative closure**. Document the resolution and reason. Both verification attestations remain false. Do not count this as a verified improvement. |
+| Recurrence after closure | Triage opens the closed case under **All**, chooses **Reopen**, supplies **New evidence**, owner, reviewer, urgency, due date and reason. Review the previous closure before resuming investigation. |
+
+### Case state diagram
+
+```mermaid
+stateDiagram-v2
+    [*] --> New : Create report
+    New --> Assigned : Assign
+    Assigned --> Investigating : Investigate
+    Investigating --> Review : Submit for review
+    state "In review" as Review
+    state "In progress" as Work
+    Review --> Work : Approve work
+    Review --> Investigating : Return to owner
+    Work --> Verifying : Record work
+    Verifying --> Investigating : Return to owner
+    Verifying --> Closed : Verified or administrative closure
+    Closed --> Investigating : Reopen with new evidence
+    New --> Linked : Link duplicate
+    Investigating --> Linked : Link duplicate
+    Linked --> [*]
+```
+
+## Shift handover and recovery
+
+At turnover, check outstanding live demands separately from the queue. Refresh **Unassigned**, **Overdue** and **Verifying**. Use **Note** on an open case when permitted. Give the incoming shift the case reference, station/tag, last confirmed evidence, outstanding action, accountable person and deadline with time zone.
+
+> AM-142 · North / OIL · Verifying · WO-88 test passed. A. Reis to reconcile delivery logs by 24 Dec 10:00 UTC. Coverage still unconfirmed. Check current alarm state in Alarms Viewer.
+
+| Symptom | What to do |
+|---|---|
+| Missing flag, menu or action | Check feature switches, station access, grants, assignment, current state and read-only mode. A receipt-only reporter may have no queue link. |
+| Case changed while editing | Refresh and read the latest history. Reconsider the proposed action before resubmitting. |
+| Save disabled | Complete required fields and the reason. Check distinct assignees, time ordering and the attestations appropriate to the disposition. |
+| Evidence unavailable | Check retention, station, point generation and review date. Record the gap and obtain independent evidence. Never interpret missing data as zero demand. |
+| Issue service unavailable | Continue live response. Preserve the occurrence ID and time through approved handover procedures, then recover the receipt or check for existing work. |
+
+## Engineering and audit
+
+- **Engineering → Alarm register** requires `JS_ALARM_REGISTER=true`. Enter an exact station, preview differences, resolve binding diagnostics and import a candidate with a reason. Use **Policy and revision** to obtain an independently approved philosophy. **Edit draft** records consequences, response, timing, priority, routing, tests and change evidence. Link a same-station issue, save and submit. A separate approver reviews the differences and a third person stages readiness. Staging leaves the effective configuration unchanged. See the [register contract](../src/server_realtime_auth/README.md#alarm-definition-register).
+- **Engineering → Alarm performance** requires audit access and the separate [reporting store](../src/server_realtime_auth/README.md#alarm-performance-api) configured through `JS_ALARM_PERFORMANCE_URI`. Enter a station or position, **Refresh**, compare window, version and offset, then **Open**. Check unknown coverage before interpreting floods or delays. **Export CSV** uses UTC. With reporting and management enabled and reporting rights, use **Report issue** on a presentation. Managed occurrences lack the legacy point baseline for automatic verification.
+- **Audit bundle** also needs management and register access enabled. Protect the downloaded JSON, retain its checksum separately and inspect `payload.gaps`. Missing delivery evidence leaves delivery unknown. Decisions may postdate the calculation. Follow the [offline verification steps](../src/server_realtime_auth/README.md#alarm-audit-bundle).
+- **Managed alarms · Test** is a separate opt-in laboratory panel. Its snapshots, acknowledgement, test tones, shelving, maintenance and restoration belong to the [laboratory workflow](../src/AdminUI/README.md#managed-alarms-laboratory). This guide does not authorize runtime transfer or production deployment.
+
+---
+
+## Design proposal and illustrative screens
+
+The remainder describes the design proposal. Its side panels, sample notifications and proposed actions may differ from the running UI. Use the [current viewer instructions](#report-from-the-live-viewer) for row behavior and the [case state diagram](#case-state-diagram) for implemented transitions.
+
+Open `visual-walkthrough.pdf` for the workflow diagram and five screen designs. The corresponding PNGs and editable SVGs sit beside this guide. The full proposal is in `ISA18_2_ALARM_MANAGEMENT_PLAN.md`, especially sections 4, 5, 7, 10 and 11. The examples use fictional plant data, dates, identities and procedures. These screens illustrate a proposed design.
 
 For the Release 1 candidate, see `release-1.md` for migration, rollback and test reproduction, and `phase-d-results.json` for the paired measurements.
 
@@ -103,7 +244,7 @@ If the evidence passes, close AM-142 with the reason, reviewer, time and signed-
 | Closed | Reopen | Investigating | New evidence, accountable owner, due date and prior closure reference |
 | New or Investigating | Confirm duplicate | Linked to parent | Preserved report and link to the controlling issue. Count the corrective work once |
 
-An overdue badge is derived from the current milestone deadline. It never advances the issue. Blocked work keeps its owner, blocker, escalation contact and next review date. Use an independent reviewer wherever site policy requires one. A reviewer accepting a route does not replace maintenance authorization or management-of-change approval.
+An overdue badge is derived from the current milestone deadline. It never advances the issue. Blocked work keeps its owner, blocker, escalation contact and next review date. Assign an independent reviewer for every case. A reviewer accepting a route does not replace maintenance authorization or management-of-change approval.
 
 ## Design acceptance scenarios
 

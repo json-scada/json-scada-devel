@@ -622,6 +622,47 @@ The floor, budgets and workload are unchanged, and earlier blocked decisions sta
 
 `phase-l12-results.json` keeps the four runs and `node --test alarm-qualification.test.js` in `src/benchmark` replays them.
 
+### L13 longer throughput window
+
+**Decision, 2026-12-17, recorded before any new measurement.** The project owner approved lengthening the steady part of each processor window from 3 to 12 seconds. The 1,960 updates/s floor, the −2% and +20% budgets, 15 pairs, two probes and 2,000/s offered rate stay the same. Reports with timing records must use 260 bursts. Earlier reports and blocked decisions keep their original windows.
+
+Confirmation rule: one A/A control on the default shared storage with the shadow reader stopped. The method is confirmed when none of its 60 windows falls below the floor or straddles it. Report the latency intervals separately. A miss leaves the method unconfirmed and is not rerun for a better result.
+
+- [ ] **L13** The window, gate and tests are implemented. **Neither of two controls confirmed the method on this host.** No rc.5 archive was built and the processor qualification remains open.
+
+| Window | Updates/s | Lag at the last probe (ms) | Receive p99 (ms) | Host I/O stall time (ms) |
+|---|---:|---:|---:|---:|
+| Go, pair 5, placebo on | 1,889 | 695 | 733 | 1,096, the highest of 60 |
+| Node.js, pair 6, off | 1,954 | 300 | 342 | 716, median 612 |
+
+The longer window removes the sensitivity found in L12. Six of the 60 windows ended with 60 ms or more of lag, and only the two above 240 ms missed the floor. Both were delayed before the processor received the changes, and every window processed all 26,000 updates. Stalls this long occurred on the shared disk in L12 and never in memory, which makes storage the likely cause. The Node.js window had an ordinary total of I/O stall time, so that attribution is an inference.
+
+Latency intervals for Go rate, Go p99 and both receive p99 metrics also crossed their limits in the control. This host cannot qualify the processors with telemetry on its shared disk, even without the shadow reader. `phase-l13-control.json` keeps the run.
+
+**Second control, 2026-12-17, approved by the project owner and recorded before the run.** One A/A control, reader stopped, with the telemetry replica set on a separate idle SATA SSD and everything else unchanged. The confirmation rule above applies as written. If it passes, rc.5 may be built and qualified with the same storage placement. If it fails, this host is not used for processor qualification and the control is not repeated.
+
+**The second control failed.** Three windows missed the floor, none straddled it and no pair was rejected. Every window processed all 26,000 updates.
+
+| Window | Updates/s | Lag at the last probe (ms) | Receive p99 (ms) | Host I/O stall time (ms) |
+|---|---:|---:|---:|---:|
+| Go, pair 13, off | 1,564 | 2,650 | 4,882 | 1,564 |
+| Node.js, pair 0, placebo on | 1,674 | 1,998 | 4,948 | 1,066 |
+| Node.js, pair 2, off | 1,818 | 1,129 | 4,817 | 2,637 |
+
+| Per window | Shared NVMe disk | Separate SATA SSD |
+|---|---:|---:|
+| Median host I/O stall time (ms) | 618 | 127 |
+| Median receive p99 (ms) | 124 | 115 |
+| Windows with receive p99 above 1 second | 0 | 6 |
+| Highest receive p99 (ms) | 733 | 5,538 |
+| Windows below the floor | 2 | 3 |
+
+Separating the disk lowered the usual I/O wait, but six windows had receive p99 between 4.8 and 5.5 seconds. These six also had the six highest I/O stall totals of the run. The three that passed the floor show that a stall which clears between probes is caught by the latency metrics, not by the rate. The pattern points to write pauses in this SSD. Device latency was not traced, so that cause is an inference.
+
+Node.js rate, p99 and receive p99 intervals were inconclusive. `phase-l13-control-ssd.json` keeps the run. No rc.5 archive was built. Next, run the same control on a different host whose telemetry disk sustains MongoDB journal writes without long pauses. Measure that disk's write latency before the control. Keep the window, limits and rule.
+
+**Release prerequisite.** The [candidate procedure](../src/benchmark/README.md#release-3-candidate) requires independent control evidence through `ALARM_HOST_CONTROL`. The preflight replays the 60 windows and rejects missing or ambiguous evidence before launching workloads. Assembly checks placement, versions and chronology against both later runs. Archive replay verifies the saved confirmation separately from the release performance decision. Both recorded controls still fail. No new measurement on this host is authorized by this check.
+
 ## Suggested first pull requests
 
 | Order | Scope | Review proof |

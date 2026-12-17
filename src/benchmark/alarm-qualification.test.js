@@ -311,3 +311,136 @@ test('L12 floor misses match window tail latency and lose no updates', () => {
   }
   assert.equal(misses, 6)
 })
+
+test('L13 timed reports need the 12 second window and still catch capacity loss', () => {
+  const { windowRates } = require('./alarm-qualification')
+  // lag: updates in flight at the last probe. loss: share never keeping up.
+  const run = (comparison, bursts, lag = 0, loss = 0) => {
+    const sent = bursts * 100
+    const report = { ...fixture(), comparison, bursts, timingVersion: 1 }
+    report.results.forEach((row, i) => {
+      const steady = (sent - 2000) * (i ? 1 : 1 - loss)
+      row.sent = row.processed = sent
+      row.timing = {
+        start: { requestMs: 1000, responseMs: 1002, processed: 2000 },
+        end: {
+          requestMs: bursts * 50,
+          responseMs: bursts * 50 + 2,
+          processed: 2000 + Math.round(steady) - (i ? 0 : lag),
+        },
+        durationMs: bursts * 50 + 3,
+      }
+      Object.assign(row, windowRates(row.timing, sent))
+    })
+    return Object.assign(report, qualify(report))
+  }
+  const decide = (bursts, ...rest) =>
+    decision(
+      run('A/A control without shadow', bursts),
+      run('shadow off vs on', bursts, ...rest),
+      { failures: [] },
+    ).status
+  assert.throws(() => decide(80), /window length/)
+  assert.equal(decide(260), 'pass')
+  // The L12 in-memory Go miss: 280 updates, 140 ms of lag.
+  assert.equal(qualify(run('', 80, 280)).status, 'fail')
+  assert.equal(decide(260, 280), 'pass')
+  assert.equal(decide(260, 0, 0.025), 'fail')
+})
+
+test('L13 control replays as unconfirmed, with both misses beyond 240 ms of lag', () => {
+  const {
+    run,
+    confirmed,
+  } = require('../../isa18-2_plan/phase-l13-control.json')
+  const computed = qualify(run)
+  for (const key of Object.keys(computed))
+    assert.deepEqual(run[key], computed[key], key)
+  assert.equal(confirmed, false)
+  assert.equal(run.bursts, 260)
+  const lag = (r) => (r.sent - r.timing.end.processed) / 2
+  const late = run.results.filter((r) => lag(r) > 240)
+  assert.equal(computed.misses.length, 2)
+  assert.deepEqual(
+    late.map(({ lang, pair, on, rate }) => ({ lang, pair, on, rate })),
+    computed.misses,
+  )
+})
+
+test('L13 control on a separate SSD fails with six multi-second stalls', () => {
+  const {
+    run,
+    confirmed,
+  } = require('../../isa18-2_plan/phase-l13-control-ssd.json')
+  const computed = qualify(run)
+  for (const key of Object.keys(computed))
+    assert.deepEqual(run[key], computed[key], key)
+  assert.equal(confirmed, false)
+  assert.equal(computed.status, 'fail')
+  assert.deepEqual(run.storage, { telemetry: 'directory', evidence: 'docker' })
+  assert.equal(computed.misses.length, 3)
+  const stalled = run.results.filter((r) => r.receiveP99 > 1000)
+  assert.equal(stalled.length, 6)
+  // The stalled windows are also the six with the most host I/O stall time.
+  const worst = [...run.results]
+    .sort((a, b) => b.resources.ioStall - a.resources.ioStall)
+    .slice(0, 6)
+  assert.deepEqual(new Set(stalled), new Set(worst))
+})
+
+test('L13 preflight rejects both historical controls and binds confirmation to the host', () => {
+  const { prepare } = require('./alarm-host')
+  const { confirmHost, windowRates } = require('./alarm-qualification')
+  const fingerprint = 'a'.repeat(64)
+  const original = require('../../isa18-2_plan/phase-l13-control.json').run
+  const ssd = require('../../isa18-2_plan/phase-l13-control-ssd.json').run
+  for (const failed of [original, ssd])
+    assert.throws(() => prepare(failed, fingerprint), /missed throughput floor/)
+
+  // Synthetic rates remove only the floor misses. Retain noisy latency.
+  const synthetic = structuredClone(original)
+  synthetic.placement = fingerprint
+  synthetic.privateNote = 'do not archive'
+  for (const row of synthetic.results) {
+    row.timing.start.processed = 1900
+    row.timing.end.processed = 25900
+    Object.assign(row, windowRates(row.timing, row.sent))
+  }
+  Object.assign(synthetic, qualify(synthetic))
+  const approved = prepare(synthetic, fingerprint)
+  assert(!Object.hasOwn(approved, 'privateNote'))
+  assert(!Object.hasOwn(approved.results[0], 'resources'))
+  assert(approved.summary.some((r) => r.status === 'inconclusive'))
+  const later = {
+    ...approved,
+    date: new Date(Date.parse(approved.date) + 1000).toISOString(),
+  }
+  confirmHost(approved, fingerprint, later)
+  assert.throws(
+    () => confirmHost(approved, fingerprint, approved),
+    /separate earlier/,
+  )
+  assert.throws(() => prepare(approved, 'b'.repeat(64)), /host or storage/)
+  assert.throws(
+    () =>
+      confirmHost(approved, fingerprint, { ...later, storage: ssd.storage }),
+    /mismatch/,
+  )
+  assert.throws(
+    () =>
+      prepare({ ...approved, storage: { telemetry: 'memory' } }, fingerprint),
+    /persistent/,
+  )
+  assert.throws(() =>
+    prepare({ ...approved, comparison: 'shadow off vs on' }, fingerprint),
+  )
+  const first = synthetic.results[0]
+  first.timing.end.processed = first.timing.start.processed + 23520
+  first.timing.start.requestMs = 1000
+  first.timing.start.responseMs = 1002
+  first.timing.end.requestMs = 13000
+  first.timing.end.responseMs = 13002
+  first.timing.durationMs = 13003
+  Object.assign(first, windowRates(first.timing, first.sent))
+  assert.throws(() => prepare(synthetic, fingerprint), /straddled/)
+})
