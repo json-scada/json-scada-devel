@@ -574,6 +574,31 @@ Run the [upgrade and primary loss rehearsal](../src/server_realtime_auth/README.
 
 Keep `phase-l9-results.json` alongside the L8 evidence. L9 covers the application and database lifecycle on one Linux host. Independent host loss, native installer upgrades, site-specific recovery objectives, live managed ownership and physical delivery require separate qualification. The rc.4 performance block remains in force.
 
+### L10 combined performance and recovery evidence review
+
+- [x] **L10** Reproduce the L8 decision and verify that the L9 archive rehearsal covers the same component, reference and archive digest. Reject missing stages, inconsistent issue IDs, invalid timing sequences and mismatched samples.
+
+Follow the [combined rc.4 evidence review](../src/benchmark/README.md#combined-rc4-evidence-review). The original rc.4 archive and the recorded measurements matched. Both recovery runs passed. The processor comparison remains inconclusive and rc.4 remains blocked. The fast suite checks the saved records and invalid input cases without requiring the local archive.
+
+### L11 throughput floor diagnosis
+
+- [x] **L11** Keep the request and response times and processed counter behind every sustained rate, judge the floor on unrounded values and report misses that probe timing cannot resolve as inconclusive. rc.5 packaging requires these records. **The processor qualification remains open** and no rc.5 archive has been built.
+
+Earlier reports rounded each rate before checking the 1,960/s floor and discarded its counter samples. The new records show that probe timing spans about 3.5 updates/s in the median window, so it does not explain the misses. A fresh A/A control and shadow comparison ran 15 pairs per processor each.
+
+| Run | Processor | Window | Updates/s | Highest rate allowed by timing | Backlog growth | Receive p99 (ms) |
+|---|---|---|---:|---:|---:|---:|
+| Control, reader stopped | Go | Pair 13, off | 1,810.4 | 1,811.7 | 572 | 350 |
+| Control, reader stopped | Node.js | Pair 4, off | 1,945.6 | 1,947.3 | 162 | 185 |
+| Control, reader stopped | Node.js | Pair 5, placebo on | 1,935.8 | 1,937.3 | 196 | 317 |
+| Comparison | Go | Pair 5, off | 1,891.0 | 1,892.5 | 327 | 602 |
+
+Both runs fail the floor. No miss occurred while the shadow reader was running, which covers 30 of the 120 accepted windows. Four misses are too few to prove the reader harmless. All four rank among the 16 windows with the most host I/O stall time, at a median of 370 ms against 170 ms elsewhere, while processor CPU time stayed level. High receive p99 places the delay before the processor receives the change. The association points at shared storage and does not prove it. The update batches also make the floor coarse: backlog growth of 121 updates between the probes, little more than one batch of 100, already misses it.
+
+In the comparison both processors met the −2% rate limit. End-to-end and receive p99 intervals crossed +20% on both. Two Node.js pairs were repeated after the generator fell behind, once in each leg, and stay in the record. Thresholds and workload are unchanged.
+
+`phase-l11-results.json` keeps both runs. `node --test alarm-qualification.test.js` in `src/benchmark` replays them. Qualify the floor next on a host with storage reserved for the telemetry replica set. Repeating the run here until it passes would be selective evidence.
+
 ## Suggested first pull requests
 
 | Order | Scope | Review proof |

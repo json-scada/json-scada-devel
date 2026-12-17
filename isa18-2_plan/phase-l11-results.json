@@ -1,0 +1,5313 @@
+{
+  "phase": "L11",
+  "base": "51d94f10fe3f523661737884a0206f2f47d621a3",
+  "dirty": true,
+  "scope": "Processor timing diagnosis on one shared Linux host. No release candidate was built.",
+  "control": {
+    "comparison": "A/A control without shadow",
+    "date": "2026-12-17T16:07:39.060Z",
+    "node": "v26.15.0",
+    "mongo": "8.0.40",
+    "points": 100,
+    "enrolled": 1,
+    "bursts": 80,
+    "pairs": 15,
+    "timingVersion": 1,
+    "alpha": 0.003125,
+    "summary": [
+      {
+        "lang": "go",
+        "key": "offered",
+        "off": 1998.8840450253858,
+        "on": 1998.6423417440267,
+        "estimate": -0.0095
+      },
+      {
+        "lang": "go",
+        "key": "rate",
+        "off": 2000.109541332655,
+        "on": 1997.072888500591,
+        "estimate": -0.2149,
+        "low": -1.227,
+        "high": 4.6471,
+        "budget": -2,
+        "status": "pass"
+      },
+      {
+        "lang": "go",
+        "key": "p50",
+        "off": 85.504,
+        "on": 83.456,
+        "estimate": -0.5936,
+        "low": -4.7932,
+        "high": 4.6192,
+        "budget": 20,
+        "status": "pass"
+      },
+      {
+        "lang": "go",
+        "key": "p99",
+        "off": 124.416,
+        "on": 130.56,
+        "estimate": 1.5526,
+        "low": -28.6747,
+        "high": 48.4493,
+        "budget": 20,
+        "status": "inconclusive"
+      },
+      {
+        "lang": "go",
+        "key": "receiveP99",
+        "off": 83.456,
+        "on": 81.408,
+        "estimate": 1.7069,
+        "low": -43.8131,
+        "high": 86.2835,
+        "budget": 20,
+        "status": "inconclusive"
+      },
+      {
+        "lang": "node",
+        "key": "offered",
+        "off": 1998.3096378705661,
+        "on": 1998.1138594421973,
+        "estimate": -0.0136
+      },
+      {
+        "lang": "node",
+        "key": "rate",
+        "off": 1997.6534901442424,
+        "on": 2000.1075864537743,
+        "estimate": -0.124,
+        "low": -3.9109,
+        "high": 3.0604,
+        "budget": -2,
+        "status": "inconclusive"
+      },
+      {
+        "lang": "node",
+        "key": "p50",
+        "off": 82.432,
+        "on": 80.384,
+        "estimate": -0.05,
+        "low": -6.3911,
+        "high": 11.3758,
+        "budget": 20,
+        "status": "pass"
+      },
+      {
+        "lang": "node",
+        "key": "p99",
+        "off": 142.336,
+        "on": 136.192,
+        "estimate": -5.4881,
+        "low": -27.8236,
+        "high": 8.8621,
+        "budget": 20,
+        "status": "pass"
+      },
+      {
+        "lang": "node",
+        "key": "receiveP99",
+        "off": 111.104,
+        "on": 108.032,
+        "estimate": -11.5788,
+        "low": -47.1357,
+        "high": 37.6292,
+        "budget": 20,
+        "status": "inconclusive"
+      }
+    ],
+    "misses": [
+      {
+        "lang": "go",
+        "pair": 13,
+        "on": false,
+        "rate": 1810.3898877341546
+      },
+      {
+        "lang": "node",
+        "pair": 4,
+        "on": false,
+        "rate": 1945.6458846664032
+      },
+      {
+        "lang": "node",
+        "pair": 5,
+        "on": true,
+        "rate": 1935.7749287857864
+      }
+    ],
+    "status": "fail",
+    "uncertainWindows": [],
+    "results": [
+      {
+        "lang": "go",
+        "pair": 0,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1001.4801269999989,
+            "responseMs": 1004.1881969999995,
+            "processed": 1940
+          },
+          "end": {
+            "requestMs": 4001.201411000002,
+            "responseMs": 4003.6803720000025,
+            "processed": 7928
+          },
+          "durationMs": 4003.743598000001
+        },
+        "offered": 1998.1299511777572,
+        "rate": 1996.1854562752085,
+        "rateLow": 1994.5371765166826,
+        "rateHigh": 1997.9891887123308,
+        "backlogDelta": 12,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1992,
+        "p50": 85.504,
+        "p99": 158.72,
+        "receiveP99": 130.56,
+        "resources": {
+          "processor": 1650,
+          "shadow": 0,
+          "primary": 9405,
+          "secondary": 10800,
+          "evidence": 101,
+          "cpuStall": 14,
+          "ioStall": 188
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 0,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.8150099999984,
+            "responseMs": 1003.3352269999959,
+            "processed": 1941
+          },
+          "end": {
+            "requestMs": 3999.924920999998,
+            "responseMs": 4002.4033189999973,
+            "processed": 7939
+          },
+          "durationMs": 4002.4287689999983
+        },
+        "offered": 1998.7863524174072,
+        "rate": 1999.9267042534211,
+        "rateLow": 1998.2753737464675,
+        "rateHigh": 2001.6086993857211,
+        "backlogDelta": 2,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 86.528,
+        "p99": 146.432,
+        "receiveP99": 337.92,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 9856,
+          "secondary": 11615,
+          "evidence": 126,
+          "cpuStall": 12,
+          "ioStall": 163
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 1,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.2397149999961,
+            "responseMs": 1002.9307919999992,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.794984,
+            "responseMs": 4002.9779990000025,
+            "processed": 8000
+          },
+          "durationMs": 4002.9972379999963
+        },
+        "offered": 1998.5025030886638,
+        "rate": 1999.629889170354,
+        "rateLow": 1998.1761420803157,
+        "rateHigh": 2001.4248864279434,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 89.6,
+        "p99": 118.272,
+        "receiveP99": 79.36,
+        "resources": {
+          "processor": 1740,
+          "shadow": 0,
+          "primary": 10168,
+          "secondary": 12149,
+          "evidence": 88,
+          "cpuStall": 11,
+          "ioStall": 171
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 1,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0338360000023,
+            "responseMs": 1002.1043500000014,
+            "processed": 1913
+          },
+          "end": {
+            "requestMs": 4011.9841490000035,
+            "responseMs": 4014.154907999997,
+            "processed": 7870
+          },
+          "durationMs": 4014.1719509999966
+        },
+        "offered": 1992.9390413898607,
+        "rate": 1977.7882703737675,
+        "rateLow": 1976.3638744767752,
+        "rateHigh": 1979.1488025465817,
+        "backlogDelta": 43,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1969,
+        "p50": 95.744,
+        "p99": 148.48,
+        "receiveP99": 95.744,
+        "resources": {
+          "processor": 1710,
+          "shadow": 0,
+          "primary": 10870,
+          "secondary": 12602,
+          "evidence": 121,
+          "cpuStall": 12,
+          "ioStall": 219
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 2,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.1225310000009,
+            "responseMs": 1002.160662000002,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.1935719999965,
+            "responseMs": 4002.319040999995,
+            "processed": 8000
+          },
+          "durationMs": 4002.337928000001
+        },
+        "offered": 1998.831718839309,
+        "rate": 1999.952640454826,
+        "rateLow": 1998.5367313614029,
+        "rateHigh": 2001.3122537737622,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 85.504,
+        "p99": 116.224,
+        "receiveP99": 72.192,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 10228,
+          "secondary": 12500,
+          "evidence": 100,
+          "cpuStall": 13,
+          "ioStall": 169
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 2,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5255130000005,
+            "responseMs": 1002.0648060000021,
+            "processed": 1982
+          },
+          "end": {
+            "requestMs": 4000.502029000003,
+            "responseMs": 4001.729100999997,
+            "processed": 8000
+          },
+          "durationMs": 4001.742250000003
+        },
+        "offered": 1999.1292542641881,
+        "rate": 2006.0157030909222,
+        "rateLow": 2005.1955235767252,
+        "rateHigh": 2007.045521526331,
+        "backlogDelta": -18,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 84.48,
+        "p99": 117.248,
+        "receiveP99": 73.216,
+        "resources": {
+          "processor": 1710,
+          "shadow": 0,
+          "primary": 10169,
+          "secondary": 12228,
+          "evidence": 79,
+          "cpuStall": 14,
+          "ioStall": 156
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 3,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5410929999998,
+            "responseMs": 1002.0339390000008,
+            "processed": 1941
+          },
+          "end": {
+            "requestMs": 4000.6864920000007,
+            "responseMs": 4002.873851000004,
+            "processed": 8000
+          },
+          "durationMs": 4002.895687000004
+        },
+        "offered": 1998.5532038671865,
+        "rate": 2019.568785572715,
+        "rateLow": 2018.0974223643973,
+        "rateHigh": 2020.5742055505154,
+        "backlogDelta": -59,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 83.456,
+        "p99": 305.152,
+        "receiveP99": 382.976,
+        "resources": {
+          "processor": 1500,
+          "shadow": 0,
+          "primary": 8830,
+          "secondary": 11059,
+          "evidence": 89,
+          "cpuStall": 12,
+          "ioStall": 253
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 3,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0490359999967,
+            "responseMs": 1002.191015000004,
+            "processed": 1964
+          },
+          "end": {
+            "requestMs": 4000.3794919999928,
+            "responseMs": 4002.486812000003,
+            "processed": 7962
+          },
+          "durationMs": 4002.50929799999
+        },
+        "offered": 1998.7461375786215,
+        "rate": 1999.113127024168,
+        "rateLow": 1997.7100101607527,
+        "rateHigh": 2000.541342217967,
+        "backlogDelta": 2,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 89.6,
+        "p99": 136.192,
+        "receiveP99": 378.88,
+        "resources": {
+          "processor": 1740,
+          "shadow": 0,
+          "primary": 10372,
+          "secondary": 11845,
+          "evidence": 76,
+          "cpuStall": 12,
+          "ioStall": 155
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 4,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0911780000024,
+            "responseMs": 1002.0071250000037,
+            "processed": 1952
+          },
+          "end": {
+            "requestMs": 3999.8745139999955,
+            "responseMs": 4002.2051659999997,
+            "processed": 7933
+          },
+          "durationMs": 4002.233156000002
+        },
+        "offered": 1998.8840450253858,
+        "rate": 1993.810662331119,
+        "rateLow": 1992.2627934539323,
+        "rateHigh": 1995.0849133440493,
+        "backlogDelta": 19,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1982,
+        "p50": 85.504,
+        "p99": 122.368,
+        "receiveP99": 95.744,
+        "resources": {
+          "processor": 1710,
+          "shadow": 0,
+          "primary": 10161,
+          "secondary": 11946,
+          "evidence": 121,
+          "cpuStall": 13,
+          "ioStall": 217
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 4,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.623443000004,
+            "responseMs": 1002.9308220000094,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.2053300000116,
+            "responseMs": 4002.734859000004,
+            "processed": 7900
+          },
+          "durationMs": 4002.7598940000025
+        },
+        "offered": 1998.6210044703707,
+        "rate": 1966.940801173062,
+        "rateLow": 1965.2834896651286,
+        "rateHigh": 1968.4550027874843,
+        "backlogDelta": 100,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1986,
+        "p50": 87.552,
+        "p99": 144.384,
+        "receiveP99": 132.096,
+        "resources": {
+          "processor": 1650,
+          "shadow": 0,
+          "primary": 9575,
+          "secondary": 11384,
+          "evidence": 115,
+          "cpuStall": 13,
+          "ioStall": 170
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 5,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.4333729999926,
+            "responseMs": 1002.7747089999903,
+            "processed": 1955
+          },
+          "end": {
+            "requestMs": 4000.707900999987,
+            "responseMs": 4002.3789179999876,
+            "processed": 7945
+          },
+          "durationMs": 4002.3930559999862
+        },
+        "offered": 1998.8041874116293,
+        "rate": 1996.483969749588,
+        "rateLow": 1995.3726375806093,
+        "rateHigh": 1998.0431905501937,
+        "backlogDelta": 10,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1985,
+        "p50": 81.408,
+        "p99": 128.512,
+        "receiveP99": 75.264,
+        "resources": {
+          "processor": 1730,
+          "shadow": 0,
+          "primary": 10106,
+          "secondary": 12120,
+          "evidence": 143,
+          "cpuStall": 12,
+          "ioStall": 148
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 5,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.3182579999993,
+            "responseMs": 1002.7962429999898,
+            "processed": 1916
+          },
+          "end": {
+            "requestMs": 4000.018935999993,
+            "responseMs": 4002.0038490000006,
+            "processed": 8000
+          },
+          "durationMs": 4002.0237570000027
+        },
+        "offered": 1998.988633190164,
+        "rate": 2028.2023618624567,
+        "rateLow": 2026.861180345386,
+        "rateHigh": 2029.8791992363956,
+        "backlogDelta": -84,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 83.456,
+        "p99": 168.96,
+        "receiveP99": 80.384,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 9983,
+          "secondary": 11947,
+          "evidence": 109,
+          "cpuStall": 15,
+          "ioStall": 168
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 6,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 998.9264470000053,
+            "responseMs": 1001.0409670000081,
+            "processed": 1927
+          },
+          "end": {
+            "requestMs": 3998.787660999995,
+            "responseMs": 4001.2258680000086,
+            "processed": 7979
+          },
+          "durationMs": 4001.239994000003
+        },
+        "offered": 1999.3801951385758,
+        "rate": 2017.4266635256483,
+        "rateLow": 2015.7882846955367,
+        "rateHigh": 2018.8496953772394,
+        "backlogDelta": -52,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1994,
+        "p50": 85.504,
+        "p99": 126.464,
+        "receiveP99": 71.168,
+        "resources": {
+          "processor": 1640,
+          "shadow": 0,
+          "primary": 10517,
+          "secondary": 12750,
+          "evidence": 132,
+          "cpuStall": 12,
+          "ioStall": 153
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 6,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.944829,
+            "responseMs": 1001.9577149999968,
+            "processed": 1964
+          },
+          "end": {
+            "requestMs": 4000.426714000001,
+            "responseMs": 4002.6986279999983,
+            "processed": 7972
+          },
+          "durationMs": 4002.7099140000064
+        },
+        "offered": 1998.6459603327596,
+        "rate": 2002.3450333212054,
+        "rateLow": 2000.830038746711,
+        "rateHigh": 2003.6892167314988,
+        "backlogDelta": -8,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1992,
+        "p50": 94.72,
+        "p99": 246.784,
+        "receiveP99": 288.768,
+        "resources": {
+          "processor": 1610,
+          "shadow": 0,
+          "primary": 9399,
+          "secondary": 11570,
+          "evidence": 98,
+          "cpuStall": 10,
+          "ioStall": 230
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 7,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.617035999996,
+            "responseMs": 1003.1804700000066,
+            "processed": 1920
+          },
+          "end": {
+            "requestMs": 4000.5075429999997,
+            "responseMs": 4003.009560000006,
+            "processed": 7911
+          },
+          "durationMs": 4003.018366999997
+        },
+        "offered": 1998.4919544587256,
+        "rate": 1997.072888500591,
+        "rateLow": 1995.408645641825,
+        "rateHigh": 1998.78086511382,
+        "backlogDelta": 9,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1986,
+        "p50": 85.504,
+        "p99": 138.24,
+        "receiveP99": 109.056,
+        "resources": {
+          "processor": 1640,
+          "shadow": 0,
+          "primary": 10345,
+          "secondary": 12647,
+          "evidence": 119,
+          "cpuStall": 14,
+          "ioStall": 201
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 7,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.7961499999947,
+            "responseMs": 1002.0805269999983,
+            "processed": 1977
+          },
+          "end": {
+            "requestMs": 3999.935666999998,
+            "responseMs": 4001.4876649999933,
+            "processed": 7988
+          },
+          "durationMs": 4001.494307999994
+        },
+        "offered": 1999.2531250153193,
+        "rate": 2003.5734891458362,
+        "rateLow": 2002.5375592268358,
+        "rateHigh": 2005.1002197524463,
+        "backlogDelta": -11,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 83.456,
+        "p99": 121.344,
+        "receiveP99": 75.264,
+        "resources": {
+          "processor": 1680,
+          "shadow": 0,
+          "primary": 10046,
+          "secondary": 12222,
+          "evidence": 108,
+          "cpuStall": 13,
+          "ioStall": 257
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 8,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5524069999956,
+            "responseMs": 1002.4792650000018,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.2616600000038,
+            "responseMs": 4002.050854000001,
+            "processed": 8000
+          },
+          "durationMs": 4002.0641409999953
+        },
+        "offered": 1998.96846181007,
+        "rate": 2000.1938501204415,
+        "rateLow": 1999.0015340494324,
+        "rateHigh": 2001.4794969799655,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 86.528,
+        "p99": 236.544,
+        "receiveP99": 305.152,
+        "resources": {
+          "processor": 1660,
+          "shadow": 0,
+          "primary": 9612,
+          "secondary": 11817,
+          "evidence": 103,
+          "cpuStall": 12,
+          "ioStall": 261
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 8,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.355653000006,
+            "responseMs": 1002.0644889999967,
+            "processed": 1973
+          },
+          "end": {
+            "requestMs": 3999.1516510000074,
+            "responseMs": 4001.2997250000044,
+            "processed": 7939
+          },
+          "durationMs": 4001.309263999996
+        },
+        "offered": 1999.3455822014182,
+        "rate": 1989.4651066557803,
+        "rateLow": 1988.0410487036904,
+        "rateHigh": 1990.5994312220068,
+        "backlogDelta": 34,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1984,
+        "p50": 79.36,
+        "p99": 122.368,
+        "receiveP99": 116.224,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 9463,
+          "secondary": 11635,
+          "evidence": 101,
+          "cpuStall": 15,
+          "ioStall": 217
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 9,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.2093919999897,
+            "responseMs": 1002.5025200000091,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.2990160000045,
+            "responseMs": 4004.1533669999917,
+            "processed": 7958
+          },
+          "durationMs": 4004.163709000015
+        },
+        "offered": 1997.9203103056668,
+        "rate": 1985.9406706844338,
+        "rateLow": 1983.3925164999112,
+        "rateHigh": 1987.4597918670759,
+        "backlogDelta": 42,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1987,
+        "p50": 83.456,
+        "p99": 120.32,
+        "receiveP99": 70.144,
+        "resources": {
+          "processor": 1710,
+          "shadow": 0,
+          "primary": 10098,
+          "secondary": 12257,
+          "evidence": 104,
+          "cpuStall": 13,
+          "ioStall": 144
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 9,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.9936129999987,
+            "responseMs": 1008.7544040000066,
+            "processed": 1982
+          },
+          "end": {
+            "requestMs": 3999.9317119999905,
+            "responseMs": 4002.2546119999897,
+            "processed": 7930
+          },
+          "durationMs": 4002.309534
+        },
+        "offered": 1998.8458993586676,
+        "rate": 1982.7075771939174,
+        "rateLow": 1981.173522881985,
+        "rateHigh": 1988.5146841987316,
+        "backlogDelta": 52,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 80.384,
+        "p99": 114.176,
+        "receiveP99": 83.456,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 9422,
+          "secondary": 11622,
+          "evidence": 124,
+          "cpuStall": 15,
+          "ioStall": 141
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 10,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.7725680000149,
+            "responseMs": 1003.6063410000061,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.2840450000076,
+            "responseMs": 4002.131446000014,
+            "processed": 8000
+          },
+          "durationMs": 4002.1406720000086
+        },
+        "offered": 1998.9302365031867,
+        "rate": 2000.325735043025,
+        "rateLow": 1999.0944914918641,
+        "rateHigh": 2002.2173195306013,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 77.312,
+        "p99": 115.2,
+        "receiveP99": 69.12,
+        "resources": {
+          "processor": 1410,
+          "shadow": 0,
+          "primary": 8327,
+          "secondary": 9245,
+          "evidence": 81,
+          "cpuStall": 169,
+          "ioStall": 123
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 10,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0307479999901,
+            "responseMs": 1002.1840089999896,
+            "processed": 1942
+          },
+          "end": {
+            "requestMs": 4000.085229999997,
+            "responseMs": 4002.707389999996,
+            "processed": 8000
+          },
+          "durationMs": 4002.7171609999787
+        },
+        "offered": 1998.6423417440267,
+        "rate": 2019.296661559757,
+        "rateLow": 2017.5332619115864,
+        "rateHigh": 2020.7470338129547,
+        "backlogDelta": -58,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 77.312,
+        "p99": 130.56,
+        "receiveP99": 92.672,
+        "resources": {
+          "processor": 1400,
+          "shadow": 0,
+          "primary": 7867,
+          "secondary": 8607,
+          "evidence": 112,
+          "cpuStall": 296,
+          "ioStall": 170
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 11,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0285490000097,
+            "responseMs": 1001.9399480000138,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4001.064889000001,
+            "responseMs": 4013.763655000017,
+            "processed": 7936
+          },
+          "durationMs": 4013.7846319999953
+        },
+        "offered": 1993.1313544378554,
+        "rate": 1977.9833789017086,
+        "rateLow": 1969.648887913902,
+        "rateHigh": 1979.2439850874573,
+        "backlogDelta": 64,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1993,
+        "p50": 80.384,
+        "p99": 121.344,
+        "receiveP99": 72.192,
+        "resources": {
+          "processor": 1630,
+          "shadow": 0,
+          "primary": 9656,
+          "secondary": 11989,
+          "evidence": 93,
+          "cpuStall": 37,
+          "ioStall": 157
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 11,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5471300000208,
+            "responseMs": 1002.794905000017,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.382827000023,
+            "responseMs": 4002.329628000007,
+            "processed": 8000
+          },
+          "durationMs": 4002.3395860000164
+        },
+        "offered": 1998.8308908078664,
+        "rate": 2000.109541332655,
+        "rateLow": 1998.812373647209,
+        "rateHigh": 2001.6093459559875,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 84.48,
+        "p99": 123.392,
+        "receiveP99": 70.144,
+        "resources": {
+          "processor": 1570,
+          "shadow": 0,
+          "primary": 9957,
+          "secondary": 12174,
+          "evidence": 98,
+          "cpuStall": 16,
+          "ioStall": 163
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 12,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.3850070000044,
+            "responseMs": 1002.8317040000111,
+            "processed": 1937
+          },
+          "end": {
+            "requestMs": 4000.6417050000164,
+            "responseMs": 4001.9770310000167,
+            "processed": 8000
+          },
+          "durationMs": 4001.9836639999994
+        },
+        "offered": 1999.0086596215554,
+        "rate": 2020.827085909559,
+        "rateLow": 2019.9280753419189,
+        "rateHigh": 2022.476407103023,
+        "backlogDelta": -63,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 76.288,
+        "p99": 117.248,
+        "receiveP99": 68.096,
+        "resources": {
+          "processor": 1540,
+          "shadow": 0,
+          "primary": 9214,
+          "secondary": 11426,
+          "evidence": 111,
+          "cpuStall": 28,
+          "ioStall": 139
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 12,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.8935360000178,
+            "responseMs": 1001.9669780000113,
+            "processed": 1953
+          },
+          "end": {
+            "requestMs": 4000.234998,
+            "responseMs": 4002.2269490000035,
+            "processed": 7930
+          },
+          "durationMs": 4002.2373789999983
+        },
+        "offered": 1998.8819358832948,
+        "rate": 1992.106590433151,
+        "rateLow": 1990.7848922174414,
+        "rateHigh": 1993.4842249359758,
+        "backlogDelta": 23,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1981,
+        "p50": 83.456,
+        "p99": 138.24,
+        "receiveP99": 73.216,
+        "resources": {
+          "processor": 1640,
+          "shadow": 0,
+          "primary": 10102,
+          "secondary": 12680,
+          "evidence": 121,
+          "cpuStall": 14,
+          "ioStall": 159
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 13,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.7607089999947,
+            "responseMs": 1002.244733999978,
+            "processed": 1963
+          },
+          "end": {
+            "requestMs": 4000.523742999998,
+            "responseMs": 4002.866666999995,
+            "processed": 8000
+          },
+          "durationMs": 4002.8756429999776
+        },
+        "offered": 1998.5632114227649,
+        "rate": 2011.8216372296172,
+        "rateLow": 2010.252080489529,
+        "rateHigh": 2013.4883984707776,
+        "backlogDelta": -37,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 83.456,
+        "p99": 134.144,
+        "receiveP99": 81.408,
+        "resources": {
+          "processor": 1660,
+          "shadow": 0,
+          "primary": 9888,
+          "secondary": 12385,
+          "evidence": 112,
+          "cpuStall": 14,
+          "ioStall": 139
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 13,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.6090769999719,
+            "responseMs": 1002.8199659999809,
+            "processed": 1914
+          },
+          "end": {
+            "requestMs": 3998.8582589999714,
+            "responseMs": 4001.3885419999715,
+            "processed": 7342
+          },
+          "durationMs": 4001.420499
+        },
+        "offered": 1999.2900026376358,
+        "rate": 1810.3898877341546,
+        "rateLow": 1808.8633514425894,
+        "rateHigh": 1811.725842317202,
+        "backlogDelta": 572,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1847,
+        "p50": 84.48,
+        "p99": 292.864,
+        "receiveP99": 350.208,
+        "resources": {
+          "processor": 1570,
+          "shadow": 0,
+          "primary": 9513,
+          "secondary": 12017,
+          "evidence": 103,
+          "cpuStall": 12,
+          "ioStall": 292
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 14,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.4314719999966,
+            "responseMs": 1002.1155699999945,
+            "processed": 1972
+          },
+          "end": {
+            "requestMs": 3999.9861329999985,
+            "responseMs": 4004.718802999996,
+            "processed": 8000
+          },
+          "durationMs": 4004.769968000008
+        },
+        "offered": 1997.61785668684,
+        "rate": 2009.6316557839837,
+        "rateLow": 2006.4658722218608,
+        "rateHigh": 2010.7605960037547,
+        "backlogDelta": -28,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 87.552,
+        "p99": 124.416,
+        "receiveP99": 111.104,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 10064,
+          "secondary": 12639,
+          "evidence": 125,
+          "cpuStall": 12,
+          "ioStall": 189
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 14,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.9474259999988,
+            "responseMs": 1002.2259780000022,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.3499109999975,
+            "responseMs": 4001.896524999989,
+            "processed": 7942
+          },
+          "durationMs": 4001.902715000004
+        },
+        "offered": 1999.049094825383,
+        "rate": 1980.4009727714922,
+        "rateLow": 1979.3806637092546,
+        "rateHigh": 1981.9060628538764,
+        "backlogDelta": 58,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1985,
+        "p50": 86.528,
+        "p99": 122.368,
+        "receiveP99": 74.24,
+        "resources": {
+          "processor": 1710,
+          "shadow": 0,
+          "primary": 10071,
+          "secondary": 12983,
+          "evidence": 99,
+          "cpuStall": 12,
+          "ioStall": 177
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 0,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0618099999847,
+            "responseMs": 1004.4207009999955,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.2856049999828,
+            "responseMs": 4003.442851,
+            "processed": 7923
+          },
+          "durationMs": 4003.454521000007
+        },
+        "offered": 1998.2742299272359,
+        "rate": 1974.1860623433938,
+        "rateLow": 1972.1107375798908,
+        "rateHigh": 1977.058442151978,
+        "backlogDelta": 77,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1979,
+        "p50": 79.36,
+        "p99": 146.432,
+        "receiveP99": 250.88,
+        "resources": {
+          "processor": 1830,
+          "shadow": 0,
+          "primary": 9111,
+          "secondary": 11783,
+          "evidence": 87,
+          "cpuStall": 11,
+          "ioStall": 138
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 0,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.6003979999805,
+            "responseMs": 1003.1745539999974,
+            "processed": 1973
+          },
+          "end": {
+            "requestMs": 4000.449009999982,
+            "responseMs": 4002.1107649999904,
+            "processed": 8000
+          },
+          "durationMs": 4002.1202229999762
+        },
+        "offered": 1998.9404501205179,
+        "rate": 2009.1013846134701,
+        "rateLow": 2007.9890665258463,
+        "rateHigh": 2010.8268656996258,
+        "backlogDelta": -27,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 78.336,
+        "p99": 136.192,
+        "receiveP99": 119.296,
+        "resources": {
+          "processor": 1700,
+          "shadow": 0,
+          "primary": 9360,
+          "secondary": 11870,
+          "evidence": 89,
+          "cpuStall": 12,
+          "ioStall": 144
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 1,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.1931410000252,
+            "responseMs": 1002.2500419999997,
+            "processed": 1961
+          },
+          "end": {
+            "requestMs": 4000.2517490000173,
+            "responseMs": 4004.7725980000105,
+            "processed": 7952
+          },
+          "durationMs": 4004.821214000025
+        },
+        "offered": 1997.5922950152326,
+        "rate": 1996.960987370156,
+        "rateLow": 1993.9562543577722,
+        "rateHigh": 1998.3310836720498,
+        "backlogDelta": 9,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 82.432,
+        "p99": 127.488,
+        "receiveP99": 82.432,
+        "resources": {
+          "processor": 1650,
+          "shadow": 0,
+          "primary": 9781,
+          "secondary": 12358,
+          "evidence": 95,
+          "cpuStall": 11,
+          "ioStall": 177
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 1,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.9896109999972,
+            "responseMs": 1002.2317400000175,
+            "processed": 1957
+          },
+          "end": {
+            "requestMs": 4000.0093990000023,
+            "responseMs": 4002.727503000002,
+            "processed": 7950
+          },
+          "durationMs": 4002.739254999993
+        },
+        "offered": 1998.6313097978734,
+        "rate": 1997.6534901442424,
+        "rateLow": 1995.8451971338397,
+        "rateHigh": 1999.147595889142,
+        "backlogDelta": 7,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1986,
+        "p50": 83.456,
+        "p99": 156.672,
+        "receiveP99": 138.24,
+        "resources": {
+          "processor": 1690,
+          "shadow": 0,
+          "primary": 9331,
+          "secondary": 12052,
+          "evidence": 140,
+          "cpuStall": 11,
+          "ioStall": 150
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 2,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.686904000002,
+            "responseMs": 1003.1077240000013,
+            "processed": 1300
+          },
+          "end": {
+            "requestMs": 4000.2375530000136,
+            "responseMs": 4004.212728000013,
+            "processed": 7935
+          },
+          "durationMs": 4004.2667440000223
+        },
+        "offered": 1997.8689012132293,
+        "rate": 2211.9979878359354,
+        "rateLow": 2209.070402186086,
+        "rateHigh": 2213.7846468311845,
+        "backlogDelta": -635,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1982,
+        "p50": 94.72,
+        "p99": 370.688,
+        "receiveP99": 419.84,
+        "resources": {
+          "processor": 1410,
+          "shadow": 0,
+          "primary": 8505,
+          "secondary": 10681,
+          "evidence": 92,
+          "cpuStall": 10,
+          "ioStall": 332
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 2,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0296119999839,
+            "responseMs": 1002.8885559999908,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 3999.8883069999865,
+            "responseMs": 4004.1910170000046,
+            "processed": 7913
+          },
+          "durationMs": 4004.203609999997
+        },
+        "offered": 1997.9004014733423,
+        "rate": 2004.4277452208444,
+        "rateLow": 2001.5569036977088,
+        "rateHigh": 2006.339839699242,
+        "backlogDelta": -13,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1976,
+        "p50": 99.84,
+        "p99": 164.864,
+        "receiveP99": 138.24,
+        "resources": {
+          "processor": 1530,
+          "shadow": 0,
+          "primary": 9232,
+          "secondary": 11828,
+          "evidence": 124,
+          "cpuStall": 12,
+          "ioStall": 282
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 3,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.7977639999881,
+            "responseMs": 1002.0547800000058,
+            "processed": 1400
+          },
+          "end": {
+            "requestMs": 3999.6798579999886,
+            "responseMs": 4002.368803999998,
+            "processed": 7822
+          },
+          "durationMs": 4002.3790739999968
+        },
+        "offered": 1998.8111700785907,
+        "rate": 2140.750802454704,
+        "rateLow": 2138.833657704225,
+        "rateHigh": 2142.362648061632,
+        "backlogDelta": -422,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1954,
+        "p50": 105.984,
+        "p99": 193.536,
+        "receiveP99": 514.048,
+        "resources": {
+          "processor": 1380,
+          "shadow": 0,
+          "primary": 8647,
+          "secondary": 11132,
+          "evidence": 100,
+          "cpuStall": 11,
+          "ioStall": 233
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 3,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.7467000000179,
+            "responseMs": 1002.9838359999994,
+            "processed": 1912
+          },
+          "end": {
+            "requestMs": 4000.132890000008,
+            "responseMs": 4003.4075520000188,
+            "processed": 7900
+          },
+          "durationMs": 4003.4271850000077
+        },
+        "offered": 1998.287874442753,
+        "rate": 1995.7430879922892,
+        "rateLow": 1993.5672817431648,
+        "rateHigh": 1997.8986337060508,
+        "backlogDelta": 12,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1973,
+        "p50": 127.488,
+        "p99": 236.544,
+        "receiveP99": 248.832,
+        "resources": {
+          "processor": 1620,
+          "shadow": 0,
+          "primary": 9885,
+          "secondary": 12236,
+          "evidence": 161,
+          "cpuStall": 11,
+          "ioStall": 338
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 4,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0533929999801,
+            "responseMs": 1002.5474549999926,
+            "processed": 1904
+          },
+          "end": {
+            "requestMs": 4000.5994049999863,
+            "responseMs": 4003.6436379999795,
+            "processed": 7742
+          },
+          "durationMs": 4003.656390999997
+        },
+        "offered": 1998.173474123196,
+        "rate": 1945.6458846664032,
+        "rateLow": 1943.6739114858863,
+        "rateHigh": 1947.264456174621,
+        "backlogDelta": 162,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1934,
+        "p50": 113.152,
+        "p99": 164.864,
+        "receiveP99": 185.344,
+        "resources": {
+          "processor": 1630,
+          "shadow": 0,
+          "primary": 10118,
+          "secondary": 12735,
+          "evidence": 133,
+          "cpuStall": 12,
+          "ioStall": 303
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 4,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.851668999996,
+            "responseMs": 1003.34758099998,
+            "processed": 1895
+          },
+          "end": {
+            "requestMs": 3999.4520870000124,
+            "responseMs": 4002.982370999991,
+            "processed": 7928
+          },
+          "durationMs": 4002.9943469999707
+        },
+        "offered": 1998.5039464258975,
+        "rate": 2011.9386243612425,
+        "rateLow": 2009.572733119469,
+        "rateHigh": 2013.614674627753,
+        "backlogDelta": -33,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1981,
+        "p50": 110.08,
+        "p99": 175.104,
+        "receiveP99": 136.192,
+        "resources": {
+          "processor": 1710,
+          "shadow": 0,
+          "primary": 10585,
+          "secondary": 13335,
+          "evidence": 107,
+          "cpuStall": 12,
+          "ioStall": 286
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 5,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.8400559999864,
+            "responseMs": 1003.1821979999659,
+            "processed": 1896
+          },
+          "end": {
+            "requestMs": 3999.1225080000004,
+            "responseMs": 4004.663942999963,
+            "processed": 7700
+          },
+          "durationMs": 4004.7116629999946
+        },
+        "offered": 1997.6469402061946,
+        "rate": 1935.7749287857864,
+        "rateLow": 1932.2038236391602,
+        "rateHigh": 1937.28826326314,
+        "backlogDelta": 196,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1923,
+        "p50": 144.384,
+        "p99": 242.688,
+        "receiveP99": 317.44,
+        "resources": {
+          "processor": 1490,
+          "shadow": 0,
+          "primary": 7968,
+          "secondary": 9826,
+          "evidence": 136,
+          "cpuStall": 10,
+          "ioStall": 375
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 5,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.2418039999902,
+            "responseMs": 1008.8919260000112,
+            "processed": 1955
+          },
+          "end": {
+            "requestMs": 4000.8931539999903,
+            "responseMs": 4005.186439000012,
+            "processed": 8000
+          },
+          "durationMs": 4005.199612000026
+        },
+        "offered": 1997.4035691082925,
+        "rate": 2014.5626048824365,
+        "rateLow": 2011.6843184366878,
+        "rateHigh": 2020.3868713118195,
+        "backlogDelta": -45,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1997,
+        "p50": 108.032,
+        "p99": 189.44,
+        "receiveP99": 203.776,
+        "resources": {
+          "processor": 1660,
+          "shadow": 0,
+          "primary": 9963,
+          "secondary": 12996,
+          "evidence": 119,
+          "cpuStall": 12,
+          "ioStall": 279
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 6,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.9817840000032,
+            "responseMs": 1009.4606180000119,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 3999.884947000013,
+            "responseMs": 4005.6862410000176,
+            "processed": 8000
+          },
+          "durationMs": 4005.699834000028
+        },
+        "offered": 1997.154138234898,
+        "rate": 2000.0645600839282,
+        "rateLow": 1996.2042462380298,
+        "rateHigh": 2006.4042222417318,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1997,
+        "p50": 78.336,
+        "p99": 136.192,
+        "receiveP99": 92.672,
+        "resources": {
+          "processor": 1730,
+          "shadow": 0,
+          "primary": 9440,
+          "secondary": 12396,
+          "evidence": 130,
+          "cpuStall": 12,
+          "ioStall": 148
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 6,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.6744610000169,
+            "responseMs": 1010.8277620000299,
+            "processed": 1981
+          },
+          "end": {
+            "requestMs": 4000.490988000005,
+            "responseMs": 4018.9196130000055,
+            "processed": 8000
+          },
+          "durationMs": 4018.931832000031
+        },
+        "offered": 1990.5786747367597,
+        "rate": 2006.456043503231,
+        "rateLow": 1994.2051413589159,
+        "rateHigh": 2013.2702398233432,
+        "backlogDelta": -19,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1991,
+        "p50": 78.336,
+        "p99": 132.096,
+        "receiveP99": 105.984,
+        "resources": {
+          "processor": 1670,
+          "shadow": 0,
+          "primary": 9895,
+          "secondary": 12308,
+          "evidence": 111,
+          "cpuStall": 11,
+          "ioStall": 145
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 7,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.1544399999548,
+            "responseMs": 1001.8327639999916,
+            "processed": 1927
+          },
+          "end": {
+            "requestMs": 4000.219585999963,
+            "responseMs": 4018.4678549999953,
+            "processed": 8000
+          },
+          "durationMs": 4018.482731999946
+        },
+        "offered": 1990.801139020574,
+        "rate": 2024.289375214782,
+        "rateLow": 2012.0508260736462,
+        "rateHigh": 2025.4224556487388,
+        "backlogDelta": -73,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1991,
+        "p50": 79.36,
+        "p99": 132.096,
+        "receiveP99": 83.456,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 9639,
+          "secondary": 12380,
+          "evidence": 117,
+          "cpuStall": 11,
+          "ioStall": 130
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 7,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 998.922940999968,
+            "responseMs": 1000.4516669999575,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 3998.980775999953,
+            "responseMs": 4003.3689009999507,
+            "processed": 8000
+          },
+          "durationMs": 4003.3835839999956
+        },
+        "offered": 1998.3096378705661,
+        "rate": 2033.294134811248,
+        "rateLow": 2030.3244196144685,
+        "rateHigh": 2034.330759601777,
+        "backlogDelta": -100,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 85.504,
+        "p99": 130.56,
+        "receiveP99": 100.864,
+        "resources": {
+          "processor": 1640,
+          "shadow": 0,
+          "primary": 9218,
+          "secondary": 12320,
+          "evidence": 96,
+          "cpuStall": 12,
+          "ioStall": 197
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 8,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.1950129999896,
+            "responseMs": 1002.1964210000006,
+            "processed": 1960
+          },
+          "end": {
+            "requestMs": 4000.3521520000068,
+            "responseMs": 4002.9206959999865,
+            "processed": 7958
+          },
+          "durationMs": 4002.9309130000183
+        },
+        "offered": 1998.5356164951536,
+        "rate": 1998.5624618104896,
+        "rateLow": 1996.8534523463693,
+        "rateHigh": 2000.5631922259836,
+        "backlogDelta": 2,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1988,
+        "p50": 82.432,
+        "p99": 128.512,
+        "receiveP99": 96.768,
+        "resources": {
+          "processor": 1680,
+          "shadow": 0,
+          "primary": 9530,
+          "secondary": 12835,
+          "evidence": 100,
+          "cpuStall": 12,
+          "ioStall": 154
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 8,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.9173080000328,
+            "responseMs": 1010.6241620000219,
+            "processed": 1970
+          },
+          "end": {
+            "requestMs": 3999.807944,
+            "responseMs": 4010.852532000048,
+            "processed": 8000
+          },
+          "durationMs": 4010.8656650000485
+        },
+        "offered": 1994.5818853546427,
+        "rate": 2010.0732765512942,
+        "rateLow": 2002.7000089324968,
+        "rateHigh": 2017.2730884969199,
+        "backlogDelta": -30,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1995,
+        "p50": 80.384,
+        "p99": 150.528,
+        "receiveP99": 183.296,
+        "resources": {
+          "processor": 1550,
+          "shadow": 0,
+          "primary": 9242,
+          "secondary": 12020,
+          "evidence": 137,
+          "cpuStall": 11,
+          "ioStall": 162
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 9,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.0711109999684,
+            "responseMs": 1002.0156509999651,
+            "processed": 1961
+          },
+          "end": {
+            "requestMs": 3999.836743999971,
+            "responseMs": 4002.5818839999847,
+            "processed": 7943
+          },
+          "durationMs": 4002.5910859999713
+        },
+        "offered": 1998.7052956725786,
+        "rate": 1993.4912391073744,
+        "rateLow": 1991.6692338096593,
+        "rateHigh": 1995.4492994822583,
+        "backlogDelta": 18,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1984,
+        "p50": 81.408,
+        "p99": 115.2,
+        "receiveP99": 102.912,
+        "resources": {
+          "processor": 1570,
+          "shadow": 0,
+          "primary": 9568,
+          "secondary": 12397,
+          "evidence": 114,
+          "cpuStall": 13,
+          "ioStall": 164
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 9,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.8287280000513,
+            "responseMs": 1002.3422810000484,
+            "processed": 1927
+          },
+          "end": {
+            "requestMs": 4000.5157040000195,
+            "responseMs": 4003.007943000004,
+            "processed": 7947
+          },
+          "durationMs": 4003.0191430000123
+        },
+        "offered": 1998.4915670436942,
+        "rate": 2006.207261253519,
+        "rateLow": 2004.542376269774,
+        "rateHigh": 2007.889188069845,
+        "backlogDelta": -20,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1985,
+        "p50": 76.288,
+        "p99": 132.096,
+        "receiveP99": 102.912,
+        "resources": {
+          "processor": 1470,
+          "shadow": 0,
+          "primary": 9329,
+          "secondary": 12108,
+          "evidence": 103,
+          "cpuStall": 14,
+          "ioStall": 147
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 10,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.9665650000097,
+            "responseMs": 1008.291212000011,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.404368999996,
+            "responseMs": 4011.037146000017,
+            "processed": 7992
+          },
+          "durationMs": 4011.056042000011
+        },
+        "offered": 1994.4872163917719,
+        "rate": 1997.0418956899755,
+        "rateLow": 1989.989885262004,
+        "rateHigh": 2002.5980588273685,
+        "backlogDelta": 8,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1994,
+        "p50": 78.336,
+        "p99": 142.336,
+        "receiveP99": 111.104,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 9222,
+          "secondary": 11574,
+          "evidence": 92,
+          "cpuStall": 28,
+          "ioStall": 135
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 10,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0473340000026,
+            "responseMs": 1003.2027229999658,
+            "processed": 1946
+          },
+          "end": {
+            "requestMs": 4000.3259940000135,
+            "responseMs": 4002.716241999995,
+            "processed": 7900
+          },
+          "durationMs": 4002.72890799999
+        },
+        "offered": 1998.6364762327341,
+        "rate": 1984.4823347175286,
+        "rateLow": 1982.902605124659,
+        "rateHigh": 1986.5716093864012,
+        "backlogDelta": 46,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1974,
+        "p50": 74.24,
+        "p99": 136.192,
+        "receiveP99": 99.84,
+        "resources": {
+          "processor": 1550,
+          "shadow": 0,
+          "primary": 9396,
+          "secondary": 12115,
+          "evidence": 144,
+          "cpuStall": 12,
+          "ioStall": 168
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 11,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.7814329999965,
+            "responseMs": 1001.8327809999464,
+            "processed": 1947
+          },
+          "end": {
+            "requestMs": 4000.626179999963,
+            "responseMs": 4003.763961999968,
+            "processed": 7900
+          },
+          "durationMs": 4003.7758419999736
+        },
+        "offered": 1998.1138594421973,
+        "rate": 1983.7747374139867,
+        "rateLow": 1981.7026039701232,
+        "rateHigh": 1985.1317539864863,
+        "backlogDelta": 47,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 80.384,
+        "p99": 115.2,
+        "receiveP99": 87.552,
+        "resources": {
+          "processor": 1620,
+          "shadow": 0,
+          "primary": 9692,
+          "secondary": 12572,
+          "evidence": 96,
+          "cpuStall": 12,
+          "ioStall": 164
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 11,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5289120000089,
+            "responseMs": 1009.7727939999895,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.033184,
+            "responseMs": 4003.2594079999835,
+            "processed": 7951
+          },
+          "durationMs": 4003.2715580000076
+        },
+        "offered": 1998.3655577931156,
+        "rate": 1983.994507209696,
+        "rateLow": 1981.8628438108253,
+        "rateHigh": 1990.1276891809343,
+        "backlogDelta": 49,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 79.36,
+        "p99": 115.2,
+        "receiveP99": 85.504,
+        "resources": {
+          "processor": 1540,
+          "shadow": 0,
+          "primary": 9446,
+          "secondary": 12372,
+          "evidence": 89,
+          "cpuStall": 11,
+          "ioStall": 154
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 12,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.034410000022,
+            "responseMs": 1018.9259910000255,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.5193290000316,
+            "responseMs": 4002.773540000024,
+            "processed": 7960
+          },
+          "durationMs": 4002.783240000019
+        },
+        "offered": 1998.6093476298163,
+        "rate": 1986.3455944268924,
+        "rateLow": 1984.854408581273,
+        "rateHigh": 1998.9312170914127,
+        "backlogDelta": 40,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1989,
+        "p50": 78.336,
+        "p99": 138.24,
+        "receiveP99": 103.936,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 9171,
+          "secondary": 12338,
+          "evidence": 121,
+          "cpuStall": 11,
+          "ioStall": 152
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 12,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5540470000124,
+            "responseMs": 1003.3493470000103,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.234775000019,
+            "responseMs": 4002.789992999984,
+            "processed": 7900
+          },
+          "durationMs": 4002.8011730000144
+        },
+        "offered": 1998.600393634883,
+        "rate": 1966.8759894769664,
+        "rateLow": 1965.2019715042263,
+        "rateHigh": 1968.7105635991577,
+        "backlogDelta": 100,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 78.336,
+        "p99": 129.536,
+        "receiveP99": 87.552,
+        "resources": {
+          "processor": 1540,
+          "shadow": 0,
+          "primary": 9364,
+          "secondary": 12605,
+          "evidence": 102,
+          "cpuStall": 11,
+          "ioStall": 147
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 13,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5660439999774,
+            "responseMs": 1014.0242989999824,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.4046729999827,
+            "responseMs": 4003.986395999964,
+            "processed": 8000
+          },
+          "durationMs": 4003.991609999968
+        },
+        "offered": 1998.006184633355,
+        "rate": 2000.1075864537743,
+        "rateLow": 1997.7223621077824,
+        "rateHigh": 2009.1211595941193,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 85.504,
+        "p99": 140.288,
+        "receiveP99": 108.032,
+        "resources": {
+          "processor": 1770,
+          "shadow": 0,
+          "primary": 9065,
+          "secondary": 12443,
+          "evidence": 111,
+          "cpuStall": 16,
+          "ioStall": 139
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 13,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.7122979999986,
+            "responseMs": 1001.8039049999788,
+            "processed": 1929
+          },
+          "end": {
+            "requestMs": 3999.7811269999947,
+            "responseMs": 4002.1803620000137,
+            "processed": 7946
+          },
+          "durationMs": 4002.191374999995
+        },
+        "offered": 1998.9049124368796,
+        "rate": 2005.620651712057,
+        "rateLow": 2004.0179851185153,
+        "rateHigh": 2007.0199185789438,
+        "backlogDelta": -17,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1985,
+        "p50": 84.48,
+        "p99": 187.392,
+        "receiveP99": 325.632,
+        "resources": {
+          "processor": 1630,
+          "shadow": 0,
+          "primary": 9090,
+          "secondary": 11867,
+          "evidence": 90,
+          "cpuStall": 17,
+          "ioStall": 141
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 14,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.8719849999761,
+            "responseMs": 1003.4818649999797,
+            "processed": 1934
+          },
+          "end": {
+            "requestMs": 4000.0861269999878,
+            "responseMs": 4002.338350999984,
+            "processed": 7919
+          },
+          "durationMs": 4002.349327999982
+        },
+        "offered": 1998.8260255127925,
+        "rate": 1994.85760573419,
+        "rateLow": 1993.3612138921073,
+        "rateHigh": 1997.260724712933,
+        "backlogDelta": 15,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1979,
+        "p50": 76.288,
+        "p99": 123.392,
+        "receiveP99": 92.672,
+        "resources": {
+          "processor": 1480,
+          "shadow": 0,
+          "primary": 9065,
+          "secondary": 12080,
+          "evidence": 108,
+          "cpuStall": 12,
+          "ioStall": 153
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 14,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0371309999609,
+            "responseMs": 1008.9800159999868,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.74910799996,
+            "responseMs": 4003.000718999945,
+            "processed": 8000
+          },
+          "durationMs": 4003.0136949999724
+        },
+        "offered": 1998.4942869399938,
+        "rate": 1999.5254612868837,
+        "rateLow": 1998.02622448582,
+        "rateHigh": 2005.5023684963096,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 80.384,
+        "p99": 128.512,
+        "receiveP99": 112.128,
+        "resources": {
+          "processor": 1650,
+          "shadow": 0,
+          "primary": 8996,
+          "secondary": 12036,
+          "evidence": 99,
+          "cpuStall": 16,
+          "ioStall": 136
+        }
+      }
+    ],
+    "rejected": [],
+    "comparisons": [
+      {
+        "lang": "go",
+        "seq": 1,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 2,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 3,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 4,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 5,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 6,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 7,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 8,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 9,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 10,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 11,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 12,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 13,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 14,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 15,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 16,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 1,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 2,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 3,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 4,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 5,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 6,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 7,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 8,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 9,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 10,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 11,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 12,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 13,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 14,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 15,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 16,
+        "disposition": "intentional"
+      }
+    ]
+  },
+  "shadow": {
+    "comparison": "shadow off vs on",
+    "date": "2026-12-17T16:14:39.032Z",
+    "node": "v26.15.0",
+    "mongo": "8.0.40",
+    "points": 100,
+    "enrolled": 1,
+    "bursts": 80,
+    "pairs": 15,
+    "timingVersion": 1,
+    "alpha": 0.003125,
+    "summary": [
+      {
+        "lang": "go",
+        "key": "offered",
+        "off": 1998.8318951331846,
+        "on": 1998.6021951125072,
+        "estimate": -0.0018
+      },
+      {
+        "lang": "go",
+        "key": "rate",
+        "off": 1995.9541585811305,
+        "on": 1997.1481677727434,
+        "estimate": 0.0602,
+        "low": -0.772,
+        "high": 2.4163,
+        "budget": -2,
+        "status": "pass"
+      },
+      {
+        "lang": "go",
+        "key": "p50",
+        "off": 85.504,
+        "on": 89.6,
+        "estimate": 1.9583,
+        "low": -8.4038,
+        "high": 12.1977,
+        "budget": 20,
+        "status": "pass"
+      },
+      {
+        "lang": "go",
+        "key": "p99",
+        "off": 148.48,
+        "on": 154.624,
+        "estimate": -1.3361,
+        "low": -46.1913,
+        "high": 28.8289,
+        "budget": 20,
+        "status": "inconclusive"
+      },
+      {
+        "lang": "go",
+        "key": "receiveP99",
+        "off": 99.84,
+        "on": 113.152,
+        "estimate": -3.015,
+        "low": -61.2291,
+        "high": 143.3192,
+        "budget": 20,
+        "status": "inconclusive"
+      },
+      {
+        "lang": "node",
+        "key": "offered",
+        "off": 1998.0940924741926,
+        "on": 1996.8238624477167,
+        "estimate": -0.0693
+      },
+      {
+        "lang": "node",
+        "key": "rate",
+        "off": 2003.5668270874874,
+        "on": 1999.83757119261,
+        "estimate": -0.1608,
+        "low": -1.8956,
+        "high": 1.1163,
+        "budget": -2,
+        "status": "pass"
+      },
+      {
+        "lang": "node",
+        "key": "p50",
+        "off": 90.624,
+        "on": 90.624,
+        "estimate": -2.9764,
+        "low": -18.7192,
+        "high": 15.968,
+        "budget": 20,
+        "status": "pass"
+      },
+      {
+        "lang": "node",
+        "key": "p99",
+        "off": 181.248,
+        "on": 168.96,
+        "estimate": 1.5387,
+        "low": -19.9052,
+        "high": 25.3521,
+        "budget": 20,
+        "status": "inconclusive"
+      },
+      {
+        "lang": "node",
+        "key": "receiveP99",
+        "off": 152.576,
+        "on": 144.384,
+        "estimate": 2.3889,
+        "low": -43.0929,
+        "high": 42.1594,
+        "budget": 20,
+        "status": "inconclusive"
+      }
+    ],
+    "misses": [
+      {
+        "lang": "go",
+        "pair": 5,
+        "on": false,
+        "rate": 1891.0431460404234
+      }
+    ],
+    "status": "fail",
+    "uncertainWindows": [],
+    "results": [
+      {
+        "lang": "go",
+        "pair": 0,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.6604000000007,
+            "responseMs": 1003.4306650000035,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4001.357210000002,
+            "responseMs": 4014.2867750000005,
+            "processed": 8000
+          },
+          "durationMs": 4014.430969000001
+        },
+        "offered": 1992.8104535305556,
+        "rate": 1999.5355678736491,
+        "rateLow": 1990.9568252302013,
+        "rateHigh": 2001.383259375357,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1993,
+        "p50": 80.384,
+        "p99": 104.96,
+        "receiveP99": 68.096,
+        "resources": {
+          "processor": 1630,
+          "shadow": 0,
+          "primary": 8808,
+          "secondary": 10573,
+          "evidence": 71,
+          "cpuStall": 15,
+          "ioStall": 192
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 0,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5678009999974,
+            "responseMs": 1003.3503419999979,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 3999.1845169999942,
+            "responseMs": 4001.5037909999955,
+            "processed": 7900
+          },
+          "durationMs": 4001.5250400000004
+        },
+        "offered": 1999.2377706075779,
+        "rate": 2000.9226147460743,
+        "rateLow": 1999.3762012897862,
+        "rateHigh": 2002.7810784954436,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1974,
+        "p50": 116.224,
+        "p99": 154.624,
+        "receiveP99": 536.576,
+        "resources": {
+          "processor": 1640,
+          "shadow": 50,
+          "primary": 9648,
+          "secondary": 12131,
+          "evidence": 173,
+          "cpuStall": 13,
+          "ioStall": 388
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 1,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.5916129999969,
+            "responseMs": 1004.3846940000003,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4000.477681000004,
+            "responseMs": 4003.151208000003,
+            "processed": 7800
+          },
+          "durationMs": 4003.1736509999973
+        },
+        "offered": 1998.4144325094644,
+        "rate": 1966.0859713784996,
+        "rateLow": 1964.335919893738,
+        "rateHigh": 1969.2312707249073,
+        "backlogDelta": 100,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1948,
+        "p50": 107.008,
+        "p99": 156.672,
+        "receiveP99": 166.912,
+        "resources": {
+          "processor": 1650,
+          "shadow": 50,
+          "primary": 9752,
+          "secondary": 12509,
+          "evidence": 149,
+          "cpuStall": 13,
+          "ioStall": 263
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 1,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.9618770000016,
+            "responseMs": 1002.0875089999972,
+            "processed": 1916
+          },
+          "end": {
+            "requestMs": 3999.8652,
+            "responseMs": 4002.117865,
+            "processed": 7903
+          },
+          "durationMs": 4002.140271999997
+        },
+        "offered": 1998.9304362893172,
+        "rate": 1995.7309804279992,
+        "rateLow": 1994.2334855120137,
+        "rateHigh": 1997.1460919114545,
+        "backlogDelta": 13,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1975,
+        "p50": 96.768,
+        "p99": 166.912,
+        "receiveP99": 123.392,
+        "resources": {
+          "processor": 1730,
+          "shadow": 0,
+          "primary": 9888,
+          "secondary": 12395,
+          "evidence": 75,
+          "cpuStall": 12,
+          "ioStall": 231
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 2,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.1425470000031,
+            "responseMs": 1001.9679400000023,
+            "processed": 1922
+          },
+          "end": {
+            "requestMs": 4000.654730000002,
+            "responseMs": 4003.3528959999967,
+            "processed": 7977
+          },
+          "durationMs": 4003.442492000002
+        },
+        "offered": 1998.280234070113,
+        "rate": 2017.9888068129874,
+        "rateLow": 2016.1757906888502,
+        "rateHigh": 2019.2172187479441,
+        "backlogDelta": -55,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1993,
+        "p50": 84.48,
+        "p99": 121.344,
+        "receiveP99": 79.36,
+        "resources": {
+          "processor": 1740,
+          "shadow": 0,
+          "primary": 10600,
+          "secondary": 12529,
+          "evidence": 110,
+          "cpuStall": 13,
+          "ioStall": 152
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 2,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.9736390000035,
+            "responseMs": 1003.1337459999995,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.5600150000027,
+            "responseMs": 4002.5384859999976,
+            "processed": 7986
+          },
+          "durationMs": 4002.5608589999974
+        },
+        "offered": 1998.7203897253733,
+        "rate": 1995.6084771869232,
+        "rateLow": 1994.2930788195001,
+        "rateHigh": 1997.046620265005,
+        "backlogDelta": 14,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 89.6,
+        "p99": 152.576,
+        "receiveP99": 98.816,
+        "resources": {
+          "processor": 1780,
+          "shadow": 40,
+          "primary": 10261,
+          "secondary": 12649,
+          "evidence": 115,
+          "cpuStall": 14,
+          "ioStall": 138
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 3,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.036795,
+            "responseMs": 1002.4731830000019,
+            "processed": 1972
+          },
+          "end": {
+            "requestMs": 3999.891493000003,
+            "responseMs": 4002.764399000007,
+            "processed": 7932
+          },
+          "durationMs": 4002.7975650000008
+        },
+        "offered": 1998.6021951125072,
+        "rate": 1986.7628935406506,
+        "rateLow": 1984.8620274648083,
+        "rateHigh": 1988.3777916870063,
+        "backlogDelta": 40,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1982,
+        "p50": 80.384,
+        "p99": 207.872,
+        "receiveP99": 346.112,
+        "resources": {
+          "processor": 1610,
+          "shadow": 50,
+          "primary": 9571,
+          "secondary": 12033,
+          "evidence": 173,
+          "cpuStall": 13,
+          "ioStall": 176
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 3,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.9898400000093,
+            "responseMs": 1002.5728150000068,
+            "processed": 1915
+          },
+          "end": {
+            "requestMs": 3999.5577279999998,
+            "responseMs": 4001.698409000004,
+            "processed": 7902
+          },
+          "durationMs": 4001.725038999997
+        },
+        "offered": 1999.1378523095989,
+        "rate": 1995.9541585811305,
+        "rateLow": 1994.530735538574,
+        "rateHigh": 1997.674387358524,
+        "backlogDelta": 13,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1975,
+        "p50": 86.528,
+        "p99": 123.392,
+        "receiveP99": 78.336,
+        "resources": {
+          "processor": 1630,
+          "shadow": 0,
+          "primary": 10206,
+          "secondary": 12795,
+          "evidence": 101,
+          "cpuStall": 12,
+          "ioStall": 150
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 4,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.7757009999914,
+            "responseMs": 1001.1392339999875,
+            "processed": 1950
+          },
+          "end": {
+            "requestMs": 4000.6781419999897,
+            "responseMs": 4002.992269999988,
+            "processed": 7954
+          },
+          "durationMs": 4003.01703599999
+        },
+        "offered": 1998.492618955724,
+        "rate": 2000.7314859590276,
+        "rateLow": 1999.1898226637704,
+        "rateHigh": 2001.6409802142814,
+        "backlogDelta": -4,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1987,
+        "p50": 81.408,
+        "p99": 138.24,
+        "receiveP99": 84.48,
+        "resources": {
+          "processor": 1640,
+          "shadow": 0,
+          "primary": 10153,
+          "secondary": 12654,
+          "evidence": 97,
+          "cpuStall": 12,
+          "ioStall": 161
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 4,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1001.0411900000036,
+            "responseMs": 1003.9004030000069,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.6594719999994,
+            "responseMs": 4003.094351000007,
+            "processed": 7978
+          },
+          "durationMs": 4003.1492759999965
+        },
+        "offered": 1998.4266007671124,
+        "rate": 1992.9202445099675,
+        "rateLow": 1991.303844202642,
+        "rateHigh": 1994.8216931549446,
+        "backlogDelta": 22,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 85.504,
+        "p99": 136.192,
+        "receiveP99": 79.36,
+        "resources": {
+          "processor": 1640,
+          "shadow": 40,
+          "primary": 10138,
+          "secondary": 12613,
+          "evidence": 142,
+          "cpuStall": 12,
+          "ioStall": 157
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 5,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.2657650000037,
+            "responseMs": 1002.482044000004,
+            "processed": 1970
+          },
+          "end": {
+            "requestMs": 4000.598496999999,
+            "responseMs": 4002.8359939999937,
+            "processed": 7988
+          },
+          "durationMs": 4002.8583990000043
+        },
+        "offered": 1998.5718210762998,
+        "rate": 2005.7775378760923,
+        "rateLow": 2004.2828447027875,
+        "rateHigh": 2007.260256344689,
+        "backlogDelta": -18,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 85.504,
+        "p99": 125.44,
+        "receiveP99": 83.456,
+        "resources": {
+          "processor": 1690,
+          "shadow": 60,
+          "primary": 10132,
+          "secondary": 13073,
+          "evidence": 131,
+          "cpuStall": 12,
+          "ioStall": 162
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 5,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0826550000056,
+            "responseMs": 1002.3234730000113,
+            "processed": 1927
+          },
+          "end": {
+            "requestMs": 4000.014207,
+            "responseMs": 4002.950469000003,
+            "processed": 7600
+          },
+          "durationMs": 4002.988431000005
+        },
+        "offered": 1998.506900006574,
+        "rate": 1891.0431460404234,
+        "rateLow": 1889.1940476205073,
+        "rateHigh": 1892.4567286599956,
+        "backlogDelta": 327,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1899,
+        "p50": 109.056,
+        "p99": 493.568,
+        "receiveP99": 602.112,
+        "resources": {
+          "processor": 1620,
+          "shadow": 0,
+          "primary": 8914,
+          "secondary": 12230,
+          "evidence": 157,
+          "cpuStall": 13,
+          "ioStall": 370
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 6,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.2858230000129,
+            "responseMs": 1002.948378000001,
+            "processed": 1916
+          },
+          "end": {
+            "requestMs": 3999.8343550000136,
+            "responseMs": 4002.703489000007,
+            "processed": 7910
+          },
+          "durationMs": 4002.7152620000124
+        },
+        "offered": 1998.6432899558008,
+        "rate": 1998.3007229435948,
+        "rateLow": 1996.3911310132867,
+        "rateHigh": 2000.0760943198122,
+        "backlogDelta": 6,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1976,
+        "p50": 105.984,
+        "p99": 179.2,
+        "receiveP99": 138.24,
+        "resources": {
+          "processor": 1400,
+          "shadow": 0,
+          "primary": 8077,
+          "secondary": 9666,
+          "evidence": 92,
+          "cpuStall": 98,
+          "ioStall": 224
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 6,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.671405999994,
+            "responseMs": 1003.016672999991,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4000.187473999991,
+            "responseMs": 4003.017418000003,
+            "processed": 7934
+          },
+          "durationMs": 4003.028437999994
+        },
+        "offered": 1998.486926562277,
+        "rate": 2011.6578351998364,
+        "rateLow": 2009.7616916514091,
+        "rateHigh": 2013.231944601478,
+        "backlogDelta": -34,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1982,
+        "p50": 104.96,
+        "p99": 195.584,
+        "receiveP99": 120.32,
+        "resources": {
+          "processor": 1730,
+          "shadow": 60,
+          "primary": 10399,
+          "secondary": 13677,
+          "evidence": 152,
+          "cpuStall": 14,
+          "ioStall": 263
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 7,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.8598829999974,
+            "responseMs": 1003.125761999996,
+            "processed": 1965
+          },
+          "end": {
+            "requestMs": 4000.1377159999975,
+            "responseMs": 4002.0194219999976,
+            "processed": 7966
+          },
+          "durationMs": 4002.0301420000033
+        },
+        "offered": 1998.985443923224,
+        "rate": 2000.8149741824868,
+        "rateLow": 1999.5604772146035,
+        "rateHigh": 2002.327682407368,
+        "backlogDelta": -1,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 96.768,
+        "p99": 156.672,
+        "receiveP99": 113.152,
+        "resources": {
+          "processor": 1650,
+          "shadow": 50,
+          "primary": 10232,
+          "secondary": 13530,
+          "evidence": 180,
+          "cpuStall": 13,
+          "ioStall": 219
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 7,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.6269590000011,
+            "responseMs": 1002.5896210000064,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.0476330000092,
+            "responseMs": 4002.326396000004,
+            "processed": 7969
+          },
+          "durationMs": 4002.3375749999977
+        },
+        "offered": 1998.8318951331846,
+        "rate": 1990.0509627546776,
+        "rateLow": 1988.5402004024809,
+        "rateHigh": 1991.3539993233421,
+        "backlogDelta": 31,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 86.528,
+        "p99": 305.152,
+        "receiveP99": 333.824,
+        "resources": {
+          "processor": 1540,
+          "shadow": 0,
+          "primary": 9258,
+          "secondary": 12014,
+          "evidence": 110,
+          "cpuStall": 11,
+          "ioStall": 207
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 8,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.6444460000057,
+            "responseMs": 1002.5408900000039,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.555496000001,
+            "responseMs": 4001.9045520000072,
+            "processed": 7966
+          },
+          "durationMs": 4001.9117499999993
+        },
+        "offered": 1999.0445816302674,
+        "rate": 1988.72563238167,
+        "rateLow": 1987.831707112958,
+        "rateHigh": 1989.983633855587,
+        "backlogDelta": 34,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 84.48,
+        "p99": 124.416,
+        "receiveP99": 77.312,
+        "resources": {
+          "processor": 1650,
+          "shadow": 0,
+          "primary": 10524,
+          "secondary": 13003,
+          "evidence": 155,
+          "cpuStall": 12,
+          "ioStall": 163
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 8,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.7422260000021,
+            "responseMs": 1002.5696670000034,
+            "processed": 1928
+          },
+          "end": {
+            "requestMs": 4000.759171999991,
+            "responseMs": 4010.939593999996,
+            "processed": 8000
+          },
+          "durationMs": 4011.1196099999943
+        },
+        "offered": 1994.4556078695473,
+        "rate": 2023.9885671632544,
+        "rateLow": 2017.143481868865,
+        "rateHigh": 2025.222218233342,
+        "backlogDelta": -72,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1994,
+        "p50": 81.408,
+        "p99": 116.224,
+        "receiveP99": 73.216,
+        "resources": {
+          "processor": 1560,
+          "shadow": 50,
+          "primary": 9769,
+          "secondary": 12865,
+          "evidence": 140,
+          "cpuStall": 11,
+          "ioStall": 154
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 9,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.6045829999784,
+            "responseMs": 1003.5903709999984,
+            "processed": 1947
+          },
+          "end": {
+            "requestMs": 4000.2261199999775,
+            "responseMs": 4001.9831330000015,
+            "processed": 7926
+          },
+          "durationMs": 4001.9922030000016
+        },
+        "offered": 1999.0043943621338,
+        "rate": 1993.251457308763,
+        "rateLow": 1992.0846039230719,
+        "rateHigh": 1995.237493243975,
+        "backlogDelta": 21,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1981,
+        "p50": 82.432,
+        "p99": 168.96,
+        "receiveP99": 71.168,
+        "resources": {
+          "processor": 1570,
+          "shadow": 50,
+          "primary": 9891,
+          "secondary": 12985,
+          "evidence": 125,
+          "cpuStall": 12,
+          "ioStall": 150
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 9,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.8611880000099,
+            "responseMs": 1001.5340419999848,
+            "processed": 1954
+          },
+          "end": {
+            "requestMs": 3999.9650919999985,
+            "responseMs": 4002.523148999986,
+            "processed": 7945
+          },
+          "durationMs": 4002.5334919999877
+        },
+        "offered": 1998.7340558148726,
+        "rate": 1996.9308369661128,
+        "rateLow": 1995.2295922131768,
+        "rateHigh": 1998.044944205061,
+        "backlogDelta": 9,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1997,
+        "p50": 81.408,
+        "p99": 121.344,
+        "receiveP99": 69.12,
+        "resources": {
+          "processor": 1620,
+          "shadow": 0,
+          "primary": 9981,
+          "secondary": 12586,
+          "evidence": 113,
+          "cpuStall": 11,
+          "ioStall": 148
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 10,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.6168590000016,
+            "responseMs": 1002.561423999985,
+            "processed": 1972
+          },
+          "end": {
+            "requestMs": 3999.2022899999865,
+            "responseMs": 4001.4852319999773,
+            "processed": 7957
+          },
+          "durationMs": 4001.5015789999743
+        },
+        "offered": 1999.249492236687,
+        "rate": 1995.941132150465,
+        "rateLow": 1994.4226990591994,
+        "rateHigh": 1997.2363281519758,
+        "backlogDelta": 15,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1989,
+        "p50": 78.336,
+        "p99": 121.344,
+        "receiveP99": 99.84,
+        "resources": {
+          "processor": 1500,
+          "shadow": 0,
+          "primary": 9564,
+          "secondary": 12318,
+          "evidence": 114,
+          "cpuStall": 12,
+          "ioStall": 157
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 10,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.4864530000195,
+            "responseMs": 1002.6037350000115,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.868760000012,
+            "responseMs": 4003.334292000014,
+            "processed": 8000
+          },
+          "durationMs": 4003.346125000011
+        },
+        "offered": 1998.3283358992544,
+        "rate": 1999.7451611422314,
+        "rateLow": 1998.1032412212116,
+        "rateHigh": 2001.1573193066877,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 87.552,
+        "p99": 138.24,
+        "receiveP99": 98.816,
+        "resources": {
+          "processor": 1660,
+          "shadow": 50,
+          "primary": 10135,
+          "secondary": 13015,
+          "evidence": 170,
+          "cpuStall": 12,
+          "ioStall": 163
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 11,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.6841060000006,
+            "responseMs": 1002.5824830000056,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 3999.9608230000013,
+            "responseMs": 4002.1351670000004,
+            "processed": 7990
+          },
+          "durationMs": 4002.144740000018
+        },
+        "offered": 1998.9282046805645,
+        "rate": 1997.1481677727434,
+        "rateLow": 1995.7013718572173,
+        "rateHigh": 1998.4130531883434,
+        "backlogDelta": 10,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1996,
+        "p50": 81.408,
+        "p99": 136.192,
+        "receiveP99": 71.168,
+        "resources": {
+          "processor": 1560,
+          "shadow": 40,
+          "primary": 9786,
+          "secondary": 12891,
+          "evidence": 147,
+          "cpuStall": 12,
+          "ioStall": 141
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 11,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5370720000064,
+            "responseMs": 1002.8419500000018,
+            "processed": 1929
+          },
+          "end": {
+            "requestMs": 3999.705696000019,
+            "responseMs": 4002.111047000013,
+            "processed": 7906
+          },
+          "durationMs": 4002.1355860000185
+        },
+        "offered": 1998.932776786729,
+        "rate": 1992.8856124229628,
+        "rateLow": 1991.2885871819924,
+        "rateHigh": 1994.418334159382,
+        "backlogDelta": 23,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1994,
+        "p50": 84.48,
+        "p99": 148.48,
+        "receiveP99": 94.72,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 10016,
+          "secondary": 12917,
+          "evidence": 105,
+          "cpuStall": 12,
+          "ioStall": 156
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 12,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.7076390000002,
+            "responseMs": 1001.7521460000135,
+            "processed": 1960
+          },
+          "end": {
+            "requestMs": 4000.053473000007,
+            "responseMs": 4002.0129850000085,
+            "processed": 7969
+          },
+          "durationMs": 4002.022158000007
+        },
+        "offered": 1998.9894318820975,
+        "rate": 2002.7691247808289,
+        "rateLow": 2001.461979210686,
+        "rateHigh": 2004.134789885317,
+        "backlogDelta": -9,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1991,
+        "p50": 85.504,
+        "p99": 391.168,
+        "receiveP99": 528.384,
+        "resources": {
+          "processor": 1510,
+          "shadow": 0,
+          "primary": 9003,
+          "secondary": 11808,
+          "evidence": 133,
+          "cpuStall": 10,
+          "ioStall": 233
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 12,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1004.5410090000078,
+            "responseMs": 1006.1979679999931,
+            "processed": 1867
+          },
+          "end": {
+            "requestMs": 4000.0846399999864,
+            "responseMs": 4001.777841000003,
+            "processed": 7800
+          },
+          "durationMs": 4001.785743000015
+        },
+        "offered": 1999.107526931876,
+        "rate": 1980.6087745146392,
+        "rateLow": 1979.4898877046796,
+        "rateHigh": 1981.704937427242,
+        "backlogDelta": 67,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1949,
+        "p50": 90.624,
+        "p99": 146.432,
+        "receiveP99": 126.464,
+        "resources": {
+          "processor": 1630,
+          "shadow": 50,
+          "primary": 10083,
+          "secondary": 12809,
+          "evidence": 137,
+          "cpuStall": 11,
+          "ioStall": 192
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 13,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.517760000017,
+            "responseMs": 1002.9718690000009,
+            "processed": 1926
+          },
+          "end": {
+            "requestMs": 4000.5466430000088,
+            "responseMs": 4002.992956000002,
+            "processed": 7900
+          },
+          "durationMs": 4003.0095560000045
+        },
+        "offered": 1998.4963533272141,
+        "rate": 1991.314161624362,
+        "rateLow": 1989.6917076813147,
+        "rateHigh": 1992.9444468963843,
+        "backlogDelta": 26,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1974,
+        "p50": 111.104,
+        "p99": 160.768,
+        "receiveP99": 118.272,
+        "resources": {
+          "processor": 1720,
+          "shadow": 50,
+          "primary": 10786,
+          "secondary": 13856,
+          "evidence": 219,
+          "cpuStall": 13,
+          "ioStall": 303
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 13,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.4286770000181,
+            "responseMs": 1002.5106900000246,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4000.3634719999973,
+            "responseMs": 4002.617105000012,
+            "processed": 7900
+          },
+          "durationMs": 4002.6403810000047
+        },
+        "offered": 1998.6806803766142,
+        "rate": 2000.0434709448548,
+        "rateLow": 1998.5421114946794,
+        "rateHigh": 2001.4325039661187,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1974,
+        "p50": 110.08,
+        "p99": 160.768,
+        "receiveP99": 109.056,
+        "resources": {
+          "processor": 1820,
+          "shadow": 0,
+          "primary": 10699,
+          "secondary": 14156,
+          "evidence": 111,
+          "cpuStall": 13,
+          "ioStall": 290
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 14,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.2080710000009,
+            "responseMs": 1002.4942940000037,
+            "processed": 1917
+          },
+          "end": {
+            "requestMs": 4000.056833999988,
+            "responseMs": 4002.3058200000087,
+            "processed": 7900
+          },
+          "durationMs": 4002.3171129999973
+        },
+        "offered": 1998.8421142380391,
+        "rate": 1994.4338773987806,
+        "rateLow": 1992.9397708628655,
+        "rateHigh": 1995.955020174502,
+        "backlogDelta": 17,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1987,
+        "p50": 102.912,
+        "p99": 173.056,
+        "receiveP99": 125.44,
+        "resources": {
+          "processor": 1810,
+          "shadow": 0,
+          "primary": 10877,
+          "secondary": 14600,
+          "evidence": 102,
+          "cpuStall": 13,
+          "ioStall": 290
+        }
+      },
+      {
+        "lang": "go",
+        "pair": 14,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.8214759999828,
+            "responseMs": 1002.9285460000101,
+            "processed": 1901
+          },
+          "end": {
+            "requestMs": 3999.8094120000023,
+            "responseMs": 4001.5127309999953,
+            "processed": 7949
+          },
+          "durationMs": 4001.521278
+        },
+        "offered": 1999.2396501758649,
+        "rate": 2016.6803365226876,
+        "rateLow": 2015.535583650033,
+        "rateHigh": 2018.0982396115094,
+        "backlogDelta": -48,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 89.6,
+        "p99": 168.96,
+        "receiveP99": 121.344,
+        "resources": {
+          "processor": 1640,
+          "shadow": 40,
+          "primary": 10212,
+          "secondary": 13953,
+          "evidence": 152,
+          "cpuStall": 12,
+          "ioStall": 185
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 0,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.9292750000022,
+            "responseMs": 1003.1827550000162,
+            "processed": 1914
+          },
+          "end": {
+            "requestMs": 4000.7170580000093,
+            "responseMs": 4008.046441000013,
+            "processed": 7900
+          },
+          "durationMs": 4008.158488999994
+        },
+        "offered": 1995.9290586824927,
+        "rate": 1995.4744912033618,
+        "rateLow": 1990.6108307586903,
+        "rateHigh": 1996.974644796922,
+        "backlogDelta": 14,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1990,
+        "p50": 90.624,
+        "p99": 181.248,
+        "receiveP99": 123.392,
+        "resources": {
+          "processor": 1990,
+          "shadow": 0,
+          "primary": 9814,
+          "secondary": 12761,
+          "evidence": 74,
+          "cpuStall": 11,
+          "ioStall": 185
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 0,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5306339999952,
+            "responseMs": 1002.880651000014,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4000.004367000016,
+            "responseMs": 4012.140564000001,
+            "processed": 8000
+          },
+          "durationMs": 4012.1548270000203
+        },
+        "offered": 1993.940998030174,
+        "rate": 2033.690087993832,
+        "rateLow": 2025.4947160437832,
+        "rateHigh": 2035.2846855922035,
+        "backlogDelta": -100,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1994,
+        "p50": 90.624,
+        "p99": 195.584,
+        "receiveP99": 146.432,
+        "resources": {
+          "processor": 1840,
+          "shadow": 50,
+          "primary": 9980,
+          "secondary": 13184,
+          "evidence": 122,
+          "cpuStall": 12,
+          "ioStall": 198
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 1,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.3235029999923,
+            "responseMs": 1002.3184840000176,
+            "processed": 1954
+          },
+          "end": {
+            "requestMs": 4000.546948000003,
+            "responseMs": 4006.6247450000083,
+            "processed": 8000
+          },
+          "durationMs": 4006.6376579999924
+        },
+        "offered": 1996.6866691891946,
+        "rate": 2015.1832391270373,
+        "rateLow": 2011.1091714740303,
+        "rateHigh": 2016.524115021553,
+        "backlogDelta": -46,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1997,
+        "p50": 78.336,
+        "p99": 129.536,
+        "receiveP99": 89.6,
+        "resources": {
+          "processor": 1620,
+          "shadow": 50,
+          "primary": 9527,
+          "secondary": 12606,
+          "evidence": 201,
+          "cpuStall": 12,
+          "ioStall": 148
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 1,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.6450999999943,
+            "responseMs": 1002.5370410000032,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4000.5673940000124,
+            "responseMs": 4002.930242000002,
+            "processed": 7916
+          },
+          "durationMs": 4002.940858999995
+        },
+        "offered": 1998.5306507872167,
+        "rate": 2005.3852768227614,
+        "rateLow": 2003.807005483953,
+        "rateHigh": 2006.650797908043,
+        "backlogDelta": -16,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1999,
+        "p50": 83.456,
+        "p99": 130.56,
+        "receiveP99": 102.912,
+        "resources": {
+          "processor": 1680,
+          "shadow": 0,
+          "primary": 9477,
+          "secondary": 12475,
+          "evidence": 89,
+          "cpuStall": 12,
+          "ioStall": 162
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 2,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0692039999994,
+            "responseMs": 1002.9068960000004,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 3999.2824989999935,
+            "responseMs": 4002.434762000019,
+            "processed": 7900
+          },
+          "durationMs": 4002.488433999999
+        },
+        "offered": 1998.7565565567359,
+        "rate": 1967.182530777629,
+        "rateLow": 1965.1171338143768,
+        "rateHigh": 1969.045534242395,
+        "backlogDelta": 100,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1974,
+        "p50": 81.408,
+        "p99": 150.528,
+        "receiveP99": 109.056,
+        "resources": {
+          "processor": 1580,
+          "shadow": 0,
+          "primary": 9558,
+          "secondary": 12805,
+          "evidence": 141,
+          "cpuStall": 11,
+          "ioStall": 187
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 2,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.2626370000071,
+            "responseMs": 1003.3284560000175,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4000.7655290000257,
+            "responseMs": 4022.6173320000235,
+            "processed": 7919
+          },
+          "durationMs": 4022.6383320000023
+        },
+        "offered": 1988.7445352370285,
+        "rate": 2005.9970667076973,
+        "rateLow": 1991.4935894047894,
+        "rateHigh": 2008.048827519117,
+        "backlogDelta": -19,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1969,
+        "p50": 113.152,
+        "p99": 179.2,
+        "receiveP99": 171.008,
+        "resources": {
+          "processor": 1730,
+          "shadow": 50,
+          "primary": 10193,
+          "secondary": 13982,
+          "evidence": 148,
+          "cpuStall": 12,
+          "ioStall": 296
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 3,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.3762329999881,
+            "responseMs": 1007.9009589999914,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.6198960000183,
+            "responseMs": 4018.919292000006,
+            "processed": 8000
+          },
+          "durationMs": 4018.9336089999997
+        },
+        "offered": 1990.5777945882958,
+        "rate": 1999.83757119261,
+        "rateLow": 1987.7139012844423,
+        "rateHigh": 2004.8658515238133,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1991,
+        "p50": 81.408,
+        "p99": 177.152,
+        "receiveP99": 150.528,
+        "resources": {
+          "processor": 1650,
+          "shadow": 50,
+          "primary": 9526,
+          "secondary": 12730,
+          "evidence": 133,
+          "cpuStall": 11,
+          "ioStall": 169
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 3,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5553620000137,
+            "responseMs": 1008.1104599999962,
+            "processed": 1979
+          },
+          "end": {
+            "requestMs": 4000.321916999994,
+            "responseMs": 4004.128971999977,
+            "processed": 7979
+          },
+          "durationMs": 4004.1688539999886
+        },
+        "offered": 1997.9177431561986,
+        "rate": 2000.1556421113041,
+        "rateLow": 1997.62042788759,
+        "rateHigh": 2005.2058773999959,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1993,
+        "p50": 82.432,
+        "p99": 138.24,
+        "receiveP99": 162.816,
+        "resources": {
+          "processor": 1590,
+          "shadow": 0,
+          "primary": 8757,
+          "secondary": 11360,
+          "evidence": 96,
+          "cpuStall": 10,
+          "ioStall": 149
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 4,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.848851000017,
+            "responseMs": 1006.1692569999723,
+            "processed": 1958
+          },
+          "end": {
+            "requestMs": 4000.041451999976,
+            "responseMs": 4002.630311999994,
+            "processed": 7858
+          },
+          "durationMs": 4002.6390680000186
+        },
+        "offered": 1998.6813360109747,
+        "rate": 1966.5404141165939,
+        "rateLow": 1964.8449534636466,
+        "rateHigh": 1970.6920054414657,
+        "backlogDelta": 100,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1963,
+        "p50": 80.384,
+        "p99": 118.272,
+        "receiveP99": 90.624,
+        "resources": {
+          "processor": 1600,
+          "shadow": 0,
+          "primary": 9395,
+          "secondary": 12719,
+          "evidence": 85,
+          "cpuStall": 11,
+          "ioStall": 156
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 4,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5372970000026,
+            "responseMs": 1002.5320659999852,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4023.862429999979,
+            "responseMs": 4027.2424529999844,
+            "processed": 7904
+          },
+          "durationMs": 4027.258274999971
+        },
+        "offered": 1986.4631105637388,
+        "rate": 1985.892927778617,
+        "rateLow": 1983.6752146465224,
+        "rateHigh": 1987.2040712724959,
+        "backlogDelta": -4,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1963,
+        "p50": 109.056,
+        "p99": 168.96,
+        "receiveP99": 144.384,
+        "resources": {
+          "processor": 1690,
+          "shadow": 60,
+          "primary": 10328,
+          "secondary": 14033,
+          "evidence": 149,
+          "cpuStall": 12,
+          "ioStall": 278
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 5,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.4060290000052,
+            "responseMs": 1002.9101249999949,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4000.1279179999838,
+            "responseMs": 4002.8013400000054,
+            "processed": 7800
+          },
+          "durationMs": 4002.8136500000255
+        },
+        "offered": 1998.594163882685,
+        "rate": 1966.8490007808327,
+        "rateLow": 1965.09765998632,
+        "rateHigh": 1968.4922509733753,
+        "backlogDelta": 100,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1949,
+        "p50": 119.296,
+        "p99": 199.68,
+        "receiveP99": 197.632,
+        "resources": {
+          "processor": 1730,
+          "shadow": 60,
+          "primary": 9658,
+          "secondary": 13229,
+          "evidence": 173,
+          "cpuStall": 14,
+          "ioStall": 290
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 5,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.3119339999976,
+            "responseMs": 1002.24943299999,
+            "processed": 1862
+          },
+          "end": {
+            "requestMs": 3999.6214899999904,
+            "responseMs": 4001.7893710000208,
+            "processed": 7900
+          },
+          "durationMs": 4001.7968190000392
+        },
+        "offered": 1999.101993888591,
+        "rate": 2013.1299845063456,
+        "rateLow": 2011.675958502284,
+        "rateHigh": 2014.4312701851543,
+        "backlogDelta": -38,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1974,
+        "p50": 100.864,
+        "p99": 158.72,
+        "receiveP99": 123.392,
+        "resources": {
+          "processor": 1550,
+          "shadow": 0,
+          "primary": 9631,
+          "secondary": 13035,
+          "evidence": 100,
+          "cpuStall": 13,
+          "ioStall": 280
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 6,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.2822490000399,
+            "responseMs": 1007.5664920000127,
+            "processed": 1942
+          },
+          "end": {
+            "requestMs": 4000.324523999996,
+            "responseMs": 4003.433644999983,
+            "processed": 7900
+          },
+          "durationMs": 4003.4452969999984
+        },
+        "offered": 1998.2788339820304,
+        "rate": 1985.9720143443935,
+        "rateLow": 1983.9159650545014,
+        "rateHigh": 1990.8057839271494,
+        "backlogDelta": 42,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1984,
+        "p50": 103.936,
+        "p99": 181.248,
+        "receiveP99": 152.576,
+        "resources": {
+          "processor": 1560,
+          "shadow": 0,
+          "primary": 9745,
+          "secondary": 13036,
+          "evidence": 148,
+          "cpuStall": 12,
+          "ioStall": 305
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 6,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.0345560000278,
+            "responseMs": 1002.7442880000453,
+            "processed": 1929
+          },
+          "end": {
+            "requestMs": 4000.428411000001,
+            "responseMs": 4010.314695000008,
+            "processed": 8000
+          },
+          "durationMs": 4010.3281730000162
+        },
+        "offered": 1994.8492130546563,
+        "rate": 2023.4010244631882,
+        "rateLow": 2016.7558232692575,
+        "rateHigh": 2025.230061239541,
+        "backlogDelta": -71,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1995,
+        "p50": 84.48,
+        "p99": 183.296,
+        "receiveP99": 193.536,
+        "resources": {
+          "processor": 1650,
+          "shadow": 50,
+          "primary": 9417,
+          "secondary": 12226,
+          "evidence": 155,
+          "cpuStall": 11,
+          "ioStall": 157
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 7,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.9776909999782,
+            "responseMs": 1011.9526469999691,
+            "processed": 1921
+          },
+          "end": {
+            "requestMs": 3999.9476199999917,
+            "responseMs": 4002.4923019999987,
+            "processed": 7900
+          },
+          "durationMs": 4002.5042179999873
+        },
+        "offered": 1998.7486743980305,
+        "rate": 1993.0199773679042,
+        "rateLow": 1991.3308591722816,
+        "rateHigh": 2001.007382551562,
+        "backlogDelta": 21,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1983,
+        "p50": 111.104,
+        "p99": 166.912,
+        "receiveP99": 140.288,
+        "resources": {
+          "processor": 1630,
+          "shadow": 50,
+          "primary": 9890,
+          "secondary": 13217,
+          "evidence": 178,
+          "cpuStall": 12,
+          "ioStall": 315
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 7,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.1047630000394,
+            "responseMs": 1004.0697219999856,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4000.813436000026,
+            "responseMs": 4003.9434210000327,
+            "processed": 7900
+          },
+          "durationMs": 4003.9589569999953
+        },
+        "offered": 1998.0224787304205,
+        "rate": 1999.5276629108564,
+        "rateLow": 1997.444164992171,
+        "rateHigh": 2002.1732162044736,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1973,
+        "p50": 116.224,
+        "p99": 181.248,
+        "receiveP99": 158.72,
+        "resources": {
+          "processor": 1810,
+          "shadow": 0,
+          "primary": 10186,
+          "secondary": 13714,
+          "evidence": 115,
+          "cpuStall": 12,
+          "ioStall": 309
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 8,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1016.5461509999586,
+            "responseMs": 1018.515786999953,
+            "processed": 1748
+          },
+          "end": {
+            "requestMs": 4000.633773999987,
+            "responseMs": 4003.804818000004,
+            "processed": 7900
+          },
+          "durationMs": 4003.815451000002
+        },
+        "offered": 1998.0940924741926,
+        "rate": 2061.6016609509397,
+        "rateLow": 2059.4132232205206,
+        "rateHigh": 2062.9633122560717,
+        "backlogDelta": -152,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1973,
+        "p50": 111.104,
+        "p99": 185.344,
+        "receiveP99": 164.864,
+        "resources": {
+          "processor": 1620,
+          "shadow": 0,
+          "primary": 9818,
+          "secondary": 12785,
+          "evidence": 122,
+          "cpuStall": 12,
+          "ioStall": 300
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 8,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.989241000032,
+            "responseMs": 1003.9071310000145,
+            "processed": 1946
+          },
+          "end": {
+            "requestMs": 4000.012906000018,
+            "responseMs": 4002.394311000011,
+            "processed": 7900
+          },
+          "durationMs": 4002.405077000032
+        },
+        "offered": 1998.7981841149199,
+        "rate": 1984.6510110779502,
+        "rateLow": 1983.0768537837707,
+        "rateHigh": 1987.2462613573757,
+        "backlogDelta": 46,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1974,
+        "p50": 98.816,
+        "p99": 152.576,
+        "receiveP99": 129.536,
+        "resources": {
+          "processor": 1580,
+          "shadow": 50,
+          "primary": 8277,
+          "secondary": 11410,
+          "evidence": 138,
+          "cpuStall": 67,
+          "ioStall": 261
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 9,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.7716740000178,
+            "responseMs": 1001.9230430000462,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4000.0983950000373,
+            "responseMs": 4002.752634000033,
+            "processed": 7889
+          },
+          "durationMs": 4002.763357000018
+        },
+        "offered": 1998.6192753587666,
+        "rate": 1996.1159423343886,
+        "rateLow": 1994.3516391792139,
+        "rateHigh": 1997.5482741544524,
+        "backlogDelta": 11,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1971,
+        "p50": 108.032,
+        "p99": 173.056,
+        "receiveP99": 150.528,
+        "resources": {
+          "processor": 1790,
+          "shadow": 60,
+          "primary": 9505,
+          "secondary": 12468,
+          "evidence": 170,
+          "cpuStall": 15,
+          "ioStall": 287
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 9,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.4343499999959,
+            "responseMs": 1002.4196690000244,
+            "processed": 1911
+          },
+          "end": {
+            "requestMs": 4000.05394100002,
+            "responseMs": 4002.5482240000274,
+            "processed": 7900
+          },
+          "durationMs": 4002.557961000013
+        },
+        "offered": 1998.721836872851,
+        "rate": 1996.5865064921,
+        "rateLow": 1994.9276580972016,
+        "rateHigh": 1997.908836291824,
+        "backlogDelta": 11,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1974,
+        "p50": 120.32,
+        "p99": 216.064,
+        "receiveP99": 211.968,
+        "resources": {
+          "processor": 1660,
+          "shadow": 0,
+          "primary": 9061,
+          "secondary": 12522,
+          "evidence": 107,
+          "cpuStall": 12,
+          "ioStall": 353
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 10,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.8807870000019,
+            "responseMs": 1002.1161980000325,
+            "processed": 1933
+          },
+          "end": {
+            "requestMs": 3999.0320599999977,
+            "responseMs": 4015.464804999996,
+            "processed": 7942
+          },
+          "durationMs": 4015.4773150000256
+        },
+        "offered": 1992.2911704956175,
+        "rate": 2003.5668270874874,
+        "rateLow": 1992.64884152865,
+        "rateHigh": 2005.061295244354,
+        "backlogDelta": -9,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1978,
+        "p50": 134.144,
+        "p99": 193.536,
+        "receiveP99": 171.008,
+        "resources": {
+          "processor": 1730,
+          "shadow": 0,
+          "primary": 9913,
+          "secondary": 13562,
+          "evidence": 108,
+          "cpuStall": 12,
+          "ioStall": 338
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 10,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.8063669999829,
+            "responseMs": 1011.548226999992,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.403583999956,
+            "responseMs": 4006.356040999992,
+            "processed": 8000
+          },
+          "durationMs": 4006.3623789999983
+        },
+        "offered": 1996.8238624477167,
+        "rate": 2000.2685580568912,
+        "rateLow": 1996.3070488915773,
+        "rateHigh": 2007.4574655972797,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1997,
+        "p50": 86.528,
+        "p99": 148.48,
+        "receiveP99": 130.56,
+        "resources": {
+          "processor": 1540,
+          "shadow": 40,
+          "primary": 9375,
+          "secondary": 12756,
+          "evidence": 155,
+          "cpuStall": 12,
+          "ioStall": 178
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 11,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.5990749999764,
+            "responseMs": 1006.3350280000013,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 4000.622221000027,
+            "responseMs": 4003.724869000027,
+            "processed": 7900
+          },
+          "durationMs": 4003.743914999999
+        },
+        "offered": 1998.129792974035,
+        "rate": 1966.6514932948123,
+        "rateLow": 1964.61966787659,
+        "rateHigh": 1970.4188742458912,
+        "backlogDelta": 100,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1973,
+        "p50": 88.576,
+        "p99": 136.192,
+        "receiveP99": 103.936,
+        "resources": {
+          "processor": 1400,
+          "shadow": 40,
+          "primary": 7665,
+          "secondary": 10048,
+          "evidence": 146,
+          "cpuStall": 59,
+          "ioStall": 259
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 11,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.1052360000322,
+            "responseMs": 1002.9761520000175,
+            "processed": 1936
+          },
+          "end": {
+            "requestMs": 4000.5241950000054,
+            "responseMs": 4012.427364000003,
+            "processed": 8000
+          },
+          "durationMs": 4012.438787000021
+        },
+        "offered": 1993.7998869713244,
+        "rate": 2021.0510874858307,
+        "rateLow": 2013.0649187994343,
+        "rateHigh": 2022.9867588480963,
+        "backlogDelta": -64,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1994,
+        "p50": 87.552,
+        "p99": 236.544,
+        "receiveP99": 514.048,
+        "resources": {
+          "processor": 1670,
+          "shadow": 0,
+          "primary": 8704,
+          "secondary": 11600,
+          "evidence": 115,
+          "cpuStall": 14,
+          "ioStall": 173
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 12,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.3461009999737,
+            "responseMs": 1002.5215329999919,
+            "processed": 1923
+          },
+          "end": {
+            "requestMs": 4000.536573999969,
+            "responseMs": 4003.30327699997,
+            "processed": 7965
+          },
+          "durationMs": 4003.313979999977
+        },
+        "offered": 1998.3443816715185,
+        "rate": 2013.8721372441375,
+        "rateLow": 2012.0167041636187,
+        "rateHigh": 2015.3334514241506,
+        "backlogDelta": -42,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1990,
+        "p50": 94.72,
+        "p99": 350.208,
+        "receiveP99": 403.456,
+        "resources": {
+          "processor": 1500,
+          "shadow": 0,
+          "primary": 7997,
+          "secondary": 10341,
+          "evidence": 97,
+          "cpuStall": 11,
+          "ioStall": 273
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 12,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.2405840000138,
+            "responseMs": 1002.8503140000394,
+            "processed": 1932
+          },
+          "end": {
+            "requestMs": 4000.6509390000138,
+            "responseMs": 4017.1148430000176,
+            "processed": 7994
+          },
+          "durationMs": 4017.1270760000334
+        },
+        "offered": 1991.472972760878,
+        "rate": 2020.3903075784447,
+        "rateLow": 2009.3644877361767,
+        "rateHigh": 2022.1491547657715,
+        "backlogDelta": -62,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1991,
+        "p50": 91.648,
+        "p99": 509.952,
+        "receiveP99": 708.608,
+        "resources": {
+          "processor": 1520,
+          "shadow": 50,
+          "primary": 8122,
+          "secondary": 10635,
+          "evidence": 135,
+          "cpuStall": 12,
+          "ioStall": 325
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 13,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 1000.4859399999841,
+            "responseMs": 1002.6925549999578,
+            "processed": 1939
+          },
+          "end": {
+            "requestMs": 3999.939710000006,
+            "responseMs": 4004.3242880000034,
+            "processed": 8000
+          },
+          "durationMs": 4004.3359150000033
+        },
+        "offered": 1997.834389975246,
+        "rate": 2020.7012558823187,
+        "rateLow": 2017.7517222374713,
+        "rateHigh": 2022.1889242230018,
+        "backlogDelta": -61,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1998,
+        "p50": 85.504,
+        "p99": 124.416,
+        "receiveP99": 86.528,
+        "resources": {
+          "processor": 1620,
+          "shadow": 60,
+          "primary": 9397,
+          "secondary": 12158,
+          "evidence": 157,
+          "cpuStall": 13,
+          "ioStall": 231
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 13,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.1156279999996,
+            "responseMs": 1002.8195429999614,
+            "processed": 1916
+          },
+          "end": {
+            "requestMs": 4000.413797999965,
+            "responseMs": 4008.77386799996,
+            "processed": 7992
+          },
+          "durationMs": 4008.786563999951
+        },
+        "offered": 1995.6163473112504,
+        "rate": 2025.1320554583647,
+        "rateLow": 2019.5048806873058,
+        "rateHigh": 2026.9587819849864,
+        "backlogDelta": -76,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1996,
+        "p50": 80.384,
+        "p99": 115.2,
+        "receiveP99": 100.864,
+        "resources": {
+          "processor": 1780,
+          "shadow": 0,
+          "primary": 9146,
+          "secondary": 11492,
+          "evidence": 100,
+          "cpuStall": 14,
+          "ioStall": 154
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 14,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.943907000008,
+            "responseMs": 1002.4005100000068,
+            "processed": 1950
+          },
+          "end": {
+            "requestMs": 4000.086284000019,
+            "responseMs": 4008.0152019999805,
+            "processed": 8000
+          },
+          "durationMs": 4008.022093000007
+        },
+        "offered": 1995.996981646375,
+        "rate": 2016.570962225363,
+        "rateLow": 2011.255521122898,
+        "rateHigh": 2018.2235417980721,
+        "backlogDelta": -50,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1996,
+        "p50": 83.456,
+        "p99": 130.56,
+        "receiveP99": 104.96,
+        "resources": {
+          "processor": 1640,
+          "shadow": 0,
+          "primary": 9505,
+          "secondary": 11621,
+          "evidence": 124,
+          "cpuStall": 14,
+          "ioStall": 244
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 14,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.6698449999676,
+            "responseMs": 1001.9773189999978,
+            "processed": 2000
+          },
+          "end": {
+            "requestMs": 3999.458998999966,
+            "responseMs": 4003.0884339999757,
+            "processed": 7917
+          },
+          "durationMs": 4003.0992899999837
+        },
+        "offered": 1998.4515547702122,
+        "rate": 1972.4719626078104,
+        "rateLow": 1970.0883592020625,
+        "rateHigh": 1973.9903798177886,
+        "backlogDelta": 83,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1978,
+        "p50": 66.048,
+        "p99": 123.392,
+        "receiveP99": 92.672,
+        "resources": {
+          "processor": 1660,
+          "shadow": 40,
+          "primary": 7807,
+          "secondary": 10276,
+          "evidence": 152,
+          "cpuStall": 44,
+          "ioStall": 151
+        }
+      }
+    ],
+    "rejected": [
+      {
+        "lang": "node",
+        "pair": 3,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.8478969999996,
+            "responseMs": 1002.158912999992,
+            "processed": 1970
+          },
+          "end": {
+            "requestMs": 4075.001986999996,
+            "responseMs": 4078.804743000015,
+            "processed": 7750
+          },
+          "durationMs": 4078.817146000016
+        },
+        "offered": 1961.3529397475886,
+        "rate": 1879.5806098939279,
+        "rateLow": 1877.259178708207,
+        "rateHigh": 1880.9942000962697,
+        "backlogDelta": 220,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1900,
+        "p50": 107.008,
+        "p99": 272.384,
+        "receiveP99": 325.632,
+        "resources": {
+          "processor": 1560,
+          "shadow": 60,
+          "primary": 9839,
+          "secondary": 13337,
+          "evidence": 221,
+          "cpuStall": 13,
+          "ioStall": 312
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 3,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 1000.7103269999789,
+            "responseMs": 1002.5057669999951,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4000.4254139999975,
+            "responseMs": 4003.553350000002,
+            "processed": 7900
+          },
+          "durationMs": 4003.562252999982
+        },
+        "offered": 1998.220458294454,
+        "rate": 2000.1899600406825,
+        "rateLow": 1998.1064458060264,
+        "rateHigh": 2001.3878644159654,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1973,
+        "p50": 118.272,
+        "p99": 177.152,
+        "receiveP99": 119.296,
+        "resources": {
+          "processor": 1770,
+          "shadow": 0,
+          "primary": 10395,
+          "secondary": 14212,
+          "evidence": 153,
+          "cpuStall": 13,
+          "ioStall": 302
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 9,
+        "on": true,
+        "timing": {
+          "start": {
+            "requestMs": 999.9165439999779,
+            "responseMs": 1002.2677900000126,
+            "processed": 1900
+          },
+          "end": {
+            "requestMs": 4000.487628999981,
+            "responseMs": 4002.9827419999638,
+            "processed": 7900
+          },
+          "durationMs": 4002.9979879999883
+        },
+        "offered": 1998.502128650089,
+        "rate": 1999.619349127999,
+        "rateLow": 1997.9579551046675,
+        "rateHigh": 2001.1874786344054,
+        "backlogDelta": 0,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1989,
+        "p50": 132.096,
+        "p99": 246.784,
+        "receiveP99": 185.344,
+        "resources": {
+          "processor": 1800,
+          "shadow": 40,
+          "primary": 9498,
+          "secondary": 13305,
+          "evidence": 163,
+          "cpuStall": 13,
+          "ioStall": 446
+        }
+      },
+      {
+        "lang": "node",
+        "pair": 9,
+        "on": false,
+        "timing": {
+          "start": {
+            "requestMs": 999.4264069999917,
+            "responseMs": 1009.5381020000204,
+            "processed": 1824
+          },
+          "end": {
+            "requestMs": 4049.9337860000087,
+            "responseMs": 4054.3941910000285,
+            "processed": 7923
+          },
+          "durationMs": 4054.4039340000018
+        },
+        "offered": 1973.1630420226395,
+        "rate": 1999.3395334776426,
+        "rateLow": 1996.4203982584213,
+        "rateHigh": 2005.98890206819,
+        "backlogDelta": -99,
+        "sent": 8000,
+        "processed": 8000,
+        "windowRate": 1954,
+        "p50": 123.392,
+        "p99": 201.728,
+        "receiveP99": 214.016,
+        "resources": {
+          "processor": 1680,
+          "shadow": 0,
+          "primary": 9096,
+          "secondary": 12376,
+          "evidence": 104,
+          "cpuStall": 13,
+          "ioStall": 352
+        }
+      }
+    ],
+    "comparisons": [
+      {
+        "lang": "go",
+        "seq": 1,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 2,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 3,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 4,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 5,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 6,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 7,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 8,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 9,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 10,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 11,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 12,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 13,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 14,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "go",
+        "seq": 15,
+        "disposition": "match"
+      },
+      {
+        "lang": "go",
+        "seq": 16,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 1,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 2,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 3,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 4,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 5,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 6,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 7,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 8,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 9,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 10,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 11,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 12,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 13,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 14,
+        "disposition": "intentional"
+      },
+      {
+        "lang": "node",
+        "seq": 15,
+        "disposition": "match"
+      },
+      {
+        "lang": "node",
+        "seq": 16,
+        "disposition": "intentional"
+      }
+    ]
+  }
+}

@@ -40,6 +40,8 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 
 ## Verification
 
+- L11 retains request and response timestamps and processed counters at burst 20 and the last boundary, including rejected pairs. Replay raw rates before qualification. Preserve historical reports without timing fields, but require timing version 1 for new packages.
+- Keep `alarm-review.js` offline. Replay L8 measurements and validate both L9 runs against the same reference and archive digest. Recovery success cannot override a performance block. Use only repository code for replay.
 - Run `node --test alarm-qualification.test.js` for interval boundaries, evidence validation and rc.3 replay.
 - Run `npm run alarm-release` on an idle Linux host. Verify the extracted hashes, startup refusals and manifest. Preserve a nonzero exit for a blocked candidate.
 - Run `node alarm-checks.js fast` and `node alarm-checks.js replica` here. Set `ALARM_TEST_SEED` to repeat an order. Keep the two-processor recovery trace in integration mode and performance thresholds in the separate paired benchmark.

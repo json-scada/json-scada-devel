@@ -7,7 +7,7 @@ const assert = require('node:assert/strict')
 const { execFileSync, spawnSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const root = path.resolve(__dirname, '../..')
-const version = 'isa18-2-3.0.0-rc.4'
+const version = 'isa18-2-3.0.0-rc.5'
 const [out, controlExit, shadowExit, viewerExit] = process.argv.slice(2)
 assert.equal(path.dirname(out), path.join(__dirname, 'work'))
 assert.match(path.basename(out), /^release-\w+$/)
@@ -20,6 +20,8 @@ assert.equal(revision, run('git', ['rev-parse', 'HEAD']))
 const comparison = JSON.parse(read('comparison.json'))
 const control = JSON.parse(read('control.json'))
 const shadow = JSON.parse(read('shadow.json'))
+assert.equal(control.timingVersion, 1, 'missing control timing evidence')
+assert.equal(shadow.timingVersion, 1, 'missing shadow timing evidence')
 assert.equal(Object.keys(comparison.results).length, 13)
 const qualification = require('./alarm-qualification').decision(
   control,
@@ -119,6 +121,7 @@ for (const name of [
   'phase-k5-rc3',
   'phase-l5-results',
   'phase-l8-replay',
+  'phase-l11-results',
 ])
   copy('isa18-2_plan/' + name + '.json', 'evidence/' + name + '.json')
 for (const name of [
@@ -280,11 +283,13 @@ const replayFiles = [
   'src/benchmark/alarm-checks.js',
   'src/benchmark/alarm-qualification.js',
   'src/benchmark/alarm-qualification.test.js',
+  'src/benchmark/alarm-review.js',
   'src/benchmark/alarm-evidence.js',
   'src/server_realtime_auth/alarm-deadlines.js',
   'src/server_realtime_auth/app/services/ownership-preflight.js',
   'isa18-2_plan/phase-l5-results.json',
   'isa18-2_plan/phase-l8-replay.json',
+  'isa18-2_plan/phase-l11-results.json',
   'src/benchmark/alarm-shadow.js',
   'src/benchmark/alarm-faults.js',
   'src/benchmark/package.json',

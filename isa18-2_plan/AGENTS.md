@@ -23,6 +23,8 @@
 
 ## Verification
 
+- For L11, preserve the paired timing records separately from rc.4. Report absolute floor misses, ambiguous timing and paired uncertainty independently. Keep the same workload and thresholds for both processors. Keep both runs in `phase-l11-results.json`. Never rerun on the same host to select a passing result.
+- For L10, verify the L8 performance and L9 recovery records together. Distinguish matching recorded digests from checking the actual archive. Preserve the original candidate status.
 - For L9, preserve separate checkout and pinned archive results in `phase-l9-results.json`. Keep single-host election observations separate from site recovery objectives and the L8 release decision.
 - For L8, keep the original rc.3 decision and its stricter reassessment separate. Keep the recovered numeric samples in `phase-l8-replay.json` separate from the fresh blocked run in `phase-l8-rc4.json`. Verify both replay commands in each new archive.
 - For L5, preserve the baseline and candidate burst measurements separately from K2. Check the full transition order, retry safety, alarm persistence, point latency and achieved input rate for both processors.

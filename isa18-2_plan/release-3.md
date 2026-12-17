@@ -1,6 +1,6 @@
-# ISA-18.2 component candidate 3.0.0-rc.4
+# ISA-18.2 component candidate 3.0.0-rc.5
 
-**For isolated evaluation only, not for deployment.** `manifest.json` records the candidate status and any performance failures. rc.1 and rc.2 remain blocked. This package supports isolated evaluation with an existing JSON-SCADA installation. Both data processors retain live ownership. No released writer qualifies for managed takeover. The package neither installs services nor activates features. It makes no site acceptance or standards certification claim.
+**For isolated evaluation only, not for deployment.** `manifest.json` records the candidate status and any performance failures. rc.1, rc.2 and rc.4 remain blocked. This package supports isolated evaluation with an existing JSON-SCADA installation. Both data processors retain live ownership. No released writer qualifies for managed takeover. The package neither installs services nor activates features. It makes no site acceptance or standards certification claim.
 
 ## Compatibility matrix
 
@@ -17,7 +17,7 @@ List polling and older servers may cache rights for ten seconds. Current alarm a
 
 ## Verify and stage
 
-1. Verify the adjacent archive checksum with `sha256sum -c isa18-2-3.0.0-rc.4.tar.gz.sha256`. Extract into a new empty directory. Inside the extracted version directory run `sha256sum -c SHA256SUMS`. Inspect `manifest.json` and its performance failures. Checksums detect corruption. They provide no publisher authentication.
+1. Verify the adjacent archive checksum with `sha256sum -c isa18-2-3.0.0-rc.5.tar.gz.sha256`. Extract into a new empty directory. Inside the extracted version directory run `sha256sum -c SHA256SUMS`. Inspect `manifest.json` and its performance failures. Checksums detect corruption. They provide no publisher authentication.
 2. Use isolated staging copies of the engineering, reporting and evidence databases. Quiesce writers and verify separate backups before any migration. Keep previous server, UI, role assignments and site configuration together. See the recovery procedures in `src/backup-mongo/README.md` and `src/server_realtime_auth/README.md`. Never reseed an existing database.
 3. Run `npm ci --omit=dev` in the staged server and backup tool directories. Stage the complete `src/AdminUI/dist` alongside the matching server. Review local viewer configuration, authentication settings and static overrides before replacement. Leave all optional alarm flags and URIs unset.
 4. From `src/server_realtime_auth`, set `JS_ALARM_SCHEMA_URI` privately to the matching staging database and run `node alarm-schema.js --dry-run NAME`. Review duplicates, indexes, writer roster and conflicts. Apply with `node alarm-schema.js --apply NAME` only after reviewing a clean preflight. Repeat the dry run. Use each database's own URI. Engineering holds the issue counter, register and audit indexes. `alarm_reporting` holds reporting data and `alarmShadow` holds private evidence. The marker is `alarmSchemaVersions` version 1. See `docs/schema.md` and the server's `app/services/alarm-indexes.js`.
@@ -36,7 +36,9 @@ This single-host exercise leaves production failover, installer upgrades and per
 
 ## Evidence and replay
 
-rc.4 requires each accepted window to sustain 1,960 updates/s. Simultaneous paired confidence intervals must establish the −2% rate and +20% latency limits. A crossing interval or an unsuccessful A/A control leaves processor qualification inconclusive. Both failure and uncertainty block assessment. Read `performanceStatus` in the manifest and `evidence/qualification.json` for the reasons.
+rc.5 assembly requires version 1 timing records for both control and shadow runs. The gate uses unrounded rates and checks the range implied by each pair of counter request and response times. A window crossing the throughput floor is inconclusive. See the processor isolation section in the benchmark README for counter and replay details. The new format cannot qualify an older archive retroactively.
+
+The gate introduced in rc.4 requires each accepted window to sustain 1,960 updates/s. Simultaneous paired confidence intervals must establish the −2% rate and +20% latency limits. A crossing interval or an unsuccessful A/A control leaves processor qualification inconclusive. Both failure and uncertainty block assessment. Read `performanceStatus` in the manifest and `evidence/qualification.json` for the reasons.
 
 After verifying checksums run `node evidence/compare-alarms.mjs --replay` and `node evidence/alarm-qualification.js` from the extracted directory. The first reconstructs the 13 comparisons from numeric samples, including all 1,000 read and 1,000 acknowledgement durations per side. The second recomputes the paired bounds, floor violations and decision. Replay success verifies reproducibility even for blocked candidates.
 

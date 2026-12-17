@@ -137,3 +137,135 @@ test('replay rc.3 with the L8 gate and reproduce pooled timings from numeric evi
   write('qualification', { status: 'pass', failures: [] })
   assert.throws(() => run('alarm-qualification.js'))
 })
+
+test('L10 recovery cannot clear an inconclusive performance decision', () => {
+  const { review } = require('./alarm-review')
+  const result = review()
+  assert.equal(result.archive, 'not supplied')
+  assert.equal(result.recovery, 'passed')
+  assert.equal(result.comparisons, 13)
+  assert.equal(result.performance, 'inconclusive')
+  assert.equal(result.status, 'blocked')
+  const report = structuredClone(
+    require('../../isa18-2_plan/phase-l8-rc4.json'),
+  )
+  const rehearsal = structuredClone(
+    require('../../isa18-2_plan/phase-l9-results.json'),
+  )
+  report.status = rehearsal.releaseStatus = 'local candidate for assessment'
+  assert.throws(() => review(report, rehearsal), /performance gate/)
+  report.status = rehearsal.releaseStatus = 'blocked'
+  report.samples.api.candidate[0].ackMs.samples.pop()
+  assert.throws(() => review(report, rehearsal))
+})
+
+test('L10 rejects incomplete or mismatched recovery evidence', () => {
+  const { verifyRecovery } = require('./alarm-review')
+  const report = require('../../isa18-2_plan/phase-l8-rc4.json')
+  for (const alter of [
+    (r) => r.runs.pop(),
+    (r) => (r.runs[0].sha256 = '0'.repeat(64)),
+    (r) => r.runs[1].stages.pop(),
+    (r) => (r.runs[0].viewer = false),
+    (r) => (r.runs[1].issues.restored = 'AM-2'),
+    (r) => (r.runs[0].receiptMs = 1),
+    (r) => (r.runs[0].outcome = 'failed'),
+    (r) => (r.base = 'other'),
+  ]) {
+    const rehearsal = structuredClone(
+      require('../../isa18-2_plan/phase-l9-results.json'),
+    )
+    alter(rehearsal)
+    assert.throws(() => verifyRecovery(report, rehearsal))
+  }
+})
+
+test('L10 CLI distinguishes blocked evidence from an invalid archive', () => {
+  const run = (...args) =>
+    require('node:child_process').spawnSync(
+      process.execPath,
+      [path.join(__dirname, 'alarm-review.js'), ...args],
+      { encoding: 'utf8' },
+    )
+  const blocked = run()
+  assert.equal(blocked.status, 2)
+  assert.equal(JSON.parse(blocked.stdout).status, 'blocked')
+  const invalid = run('--archive', __filename)
+  assert.equal(invalid.status, 1)
+  assert.match(invalid.stderr, /archive digest/)
+})
+
+test('L11 retains sub-unit rate misses and accounts for probe duration', () => {
+  const { windowRates } = require('./alarm-qualification')
+  const run = fixture()
+  run.timingVersion = 1
+  for (const row of run.results) {
+    row.timing = {
+      start: { requestMs: 1000, responseMs: 1000.1, processed: 1900 },
+      end: { requestMs: 4000, responseMs: 4000.1, processed: 7900 },
+      durationMs: 4001,
+    }
+    Object.assign(row, windowRates(row.timing, row.sent))
+  }
+  assert.equal(qualify(run).status, 'pass')
+  const leg = run.results[1]
+  leg.timing.end.processed = 7779
+  const refresh = () => Object.assign(leg, windowRates(leg.timing, leg.sent))
+  refresh()
+  assert.equal(Math.round(leg.rate), 1960)
+  assert.equal(leg.backlogDelta, 121)
+  assert(leg.rateHigh < 1960)
+  assert.equal(qualify(run).status, 'fail')
+  leg.timing.start.responseMs = 1002
+  refresh()
+  assert.equal(qualify(run).status, 'inconclusive')
+  assert.equal(qualify(run).uncertainWindows.length, 1)
+  leg.timing.end.processed = 7781
+  leg.timing.end.responseMs = leg.timing.durationMs = 4002
+  refresh()
+  assert(leg.rate > 1960 && leg.rateLow < 1960)
+  assert.equal(qualify(run).status, 'inconclusive')
+  leg.rate = 2000
+  assert.throws(() => qualify(run), /inconsistent rate/)
+  delete leg.timing
+  assert.throws(() => qualify(run), /missing window timing/)
+})
+
+test('L11 rejects impossible probe order and counter discontinuities', () => {
+  const { windowRates } = require('./alarm-qualification')
+  for (const change of [
+    (t) => (t.start.processed = 2001),
+    (t) => (t.start.responseMs = t.end.requestMs),
+    (t) => (t.end.processed = 8001),
+    (t) => (t.end.processed = 100),
+    (t) => (t.end.responseMs = NaN),
+    (t) => (t.durationMs = 3999),
+  ]) {
+    const timing = {
+      start: { requestMs: 1000, responseMs: 1001, processed: 1900 },
+      end: { requestMs: 4000, responseMs: 4001, processed: 7900 },
+      durationMs: 4001,
+    }
+    change(timing)
+    assert.throws(() => windowRates(timing, 8000))
+  }
+})
+
+test('L11 replays the recorded timing runs and places every floor miss outside reader activity', () => {
+  const {
+    control,
+    shadow,
+  } = require('../../isa18-2_plan/phase-l11-results.json')
+  const readerOff = []
+  for (const report of [control, shadow]) {
+    const computed = qualify(report)
+    for (const key of Object.keys(computed))
+      assert.deepEqual(report[key], computed[key], key)
+    assert.equal(computed.status, 'fail')
+    assert.equal(computed.uncertainWindows.length, 0)
+    for (const miss of computed.misses)
+      readerOff.push(report === control || !miss.on)
+  }
+  // The control never starts the reader, so its "on" label is a placebo.
+  assert.deepEqual(readerOff, [true, true, true, true])
+})

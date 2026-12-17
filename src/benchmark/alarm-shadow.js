@@ -18,6 +18,7 @@ const {
   feed,
 } = require('./alarm-capture')
 
+const { qualify, windowRates } = require('./alarm-qualification')
 const shadowBin = path.join(work, 'shadow')
 const containers = [],
   clients = [],
@@ -594,15 +595,21 @@ async function test(
       // empty pipeline to the window end charges in-flight work as lost
       // throughput, about latency x offered rate / duration.
       const settle = 20
-      const marks = {}
+      const timing = {}
       await send(bursts, async (i) => {
-        if (i === settle || i === bursts)
-          marks[i] = {
-            t: performance.now(),
-            n: (await stats()).counters.changesProcessed,
-          }
+        if (i !== settle && i !== bursts) return
+        const requestMs = performance.now() - begin
+        const snapshot = await stats()
+        const responseMs = performance.now() - begin
+        assert(snapshot, 'missing processor counter')
+        timing[i === settle ? 'start' : 'end'] = {
+          requestMs,
+          responseMs,
+          processed: snapshot.counters.changesProcessed,
+        }
       })
-      const duration = (performance.now() - begin) / 1000
+      timing.durationMs = performance.now() - begin
+      const duration = timing.durationMs / 1000
       const m = await stats()
       await until(
         'processor drain',
@@ -644,13 +651,10 @@ async function test(
         pair,
         on,
         ...load?.actions,
-        offered: Math.round((count * bursts) / duration),
+        timing,
+        ...windowRates(timing, count * bursts),
         sent: count * bursts,
         processed: final.counters.changesProcessed,
-        rate: Math.round(
-          (marks[bursts].n - marks[settle].n) /
-            ((marks[bursts].t - marks[settle].t) / 1000),
-        ),
         windowRate: Math.round(m.counters.changesProcessed / duration),
         p50: final.latencyMs.endToEnd.p50Ms,
         p99: final.latencyMs.endToEnd.p99Ms,
@@ -769,8 +773,14 @@ async function main(managed) {
     console.log('Shadow recovery passed for both processors')
     return
   }
-  const qualification = require('./alarm-qualification').qualify({
-    results, rejected, pairs, points: count, bursts,
+  const timingVersion = 1
+  const qualification = qualify({
+    results,
+    rejected,
+    pairs,
+    points: count,
+    bursts,
+    timingVersion,
   })
   console.table(qualification.summary)
   console.log(qualification.status, qualification.misses)
@@ -798,6 +808,7 @@ async function main(managed) {
         enrolled: 1,
         bursts,
         pairs,
+        timingVersion,
         ...qualification,
         results,
         rejected,
@@ -807,7 +818,11 @@ async function main(managed) {
       2,
     ) + '\n',
   )
-  assert.equal(qualification.status, 'pass', 'processor qualification ' + qualification.status)
+  assert.equal(
+    qualification.status,
+    'pass',
+    'processor qualification ' + qualification.status,
+  )
 }
 async function run(managed) {
   try {

@@ -39,7 +39,36 @@ function interval(off, on, critical) {
   }
 }
 
-function qualify({ results, rejected, pairs, points, bursts }) {
+// The remote counter is sampled somewhere between request and response.
+// Keep the original request-to-request estimator, plus the full time range.
+function windowRates({ start, end, durationMs }, sent) {
+  for (const mark of [start, end]) {
+    assert(Number.isFinite(mark.requestMs) && mark.requestMs >= 0)
+    assert(
+      Number.isFinite(mark.responseMs) && mark.responseMs >= mark.requestMs,
+    )
+    assert(Number.isSafeInteger(mark.processed) && mark.processed >= 0)
+  }
+  assert(Number.isFinite(durationMs) && durationMs >= end.responseMs)
+  assert(end.requestMs > start.responseMs)
+  assert(start.processed <= 2000 && end.processed <= sent)
+  const processed = end.processed - start.processed
+  assert(processed > 0)
+  return {
+    offered: (sent * 1000) / durationMs,
+    rate: (processed * 1000) / (end.requestMs - start.requestMs),
+    rateLow: (processed * 1000) / (end.responseMs - start.requestMs),
+    rateHigh: (processed * 1000) / (end.requestMs - start.responseMs),
+    backlogDelta: sent - 2000 - processed,
+  }
+}
+
+function qualify({ results, rejected, pairs, points, bursts, timingVersion }) {
+  assert(
+    timingVersion === undefined || timingVersion === 1,
+    'unknown timing format',
+  )
+  const uncertainWindows = []
   assert(
     Number.isSafeInteger(pairs) && pairs >= 15 && pairs <= 100,
     'require 15–100 pairs',
@@ -58,6 +87,11 @@ function qualify({ results, rejected, pairs, points, bursts }) {
     assert.equal(r.on, on)
     assert.equal(r.sent, points * bursts)
     assert.equal(r.processed, r.sent)
+    if (timingVersion === 1) {
+      assert(r.timing, 'missing window timing')
+      for (const [key, value] of Object.entries(windowRates(r.timing, r.sent)))
+        assert.equal(r[key], value, 'inconsistent ' + key)
+    } else assert(!r.timing, 'missing timing version')
     for (const key of ['offered', ...Object.keys(budgets)])
       assert(Number.isFinite(r[key]) && r[key] > 0, key)
   }
@@ -85,7 +119,10 @@ function qualify({ results, rejected, pairs, points, bursts }) {
       const pair = Math.floor(i / 2)
       validate(r, lang, pair, !!((pair + i) % 2))
       assert(r.offered >= 1980, 'underfed pair must be repeated')
-      if (r.rate < 1960) misses.push({ lang, pair, on: r.on, rate: r.rate })
+      const window = { lang, pair, on: r.on, rate: r.rate }
+      if (timingVersion && r.rateLow < 1960 && r.rateHigh >= 1960)
+        uncertainWindows.push(window)
+      else if (r.rate < 1960) misses.push(window)
     })
     for (const key of ['offered', ...Object.keys(budgets)]) {
       const leg = (on) => rows.filter((r) => r.on === on).map((r) => r[key])
@@ -116,10 +153,17 @@ function qualify({ results, rejected, pairs, points, bursts }) {
   const status =
     misses.length || summary.some((r) => r.status === 'fail')
       ? 'fail'
-      : summary.some((r) => r.status === 'inconclusive')
+      : uncertainWindows.length ||
+          summary.some((r) => r.status === 'inconclusive')
         ? 'inconclusive'
         : 'pass'
-  return { alpha, summary, misses, status }
+  return {
+    alpha,
+    summary,
+    misses,
+    status,
+    ...(timingVersion ? { uncertainWindows } : {}),
+  }
 }
 
 function decision(control, shadow, comparison) {
@@ -136,12 +180,23 @@ function decision(control, shadow, comparison) {
     for (const row of computed.summary)
       if (row.status && row.status !== 'pass')
         failures.push([label, row.lang, row.key, row.status].join(' '))
+    for (const r of computed.uncertainWindows || [])
+      failures.push(
+        [
+          label,
+          r.lang,
+          r.pair,
+          r.on ? 'on' : 'off',
+          'rate inconclusive',
+          r.rate,
+        ].join(' '),
+      )
     for (const r of computed.misses)
       failures.push(
         [label, r.lang, r.pair, r.on ? 'on' : 'off', 'rate', r.rate].join(' '),
       )
   }
-  for (const key of ['node', 'mongo', 'pairs', 'enrolled'])
+  for (const key of ['node', 'mongo', 'pairs', 'enrolled', 'timingVersion'])
     assert.equal(control[key], shadow[key], key)
   const status = comparison.failures.length
     ? 'fail'
@@ -158,4 +213,4 @@ if (require.main === module) {
   assert.deepEqual(result, read('qualification'))
   console.log('Verified performance decision:', result.status)
 }
-module.exports = { qualify, decision }
+module.exports = { qualify, decision, windowRates }
