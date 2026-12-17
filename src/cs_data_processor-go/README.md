@@ -100,7 +100,11 @@ The alarm list and the retention job are implemented in both as well (`alarmlist
   alarms, and a failed write is retried with the same batch until it succeeds (backoff 100 ms to
   5 s). Each new alarm gets its `_id` before the first attempt and is written as an upsert with
   `$setOnInsert`, so a retry after a lost reply neither duplicates it, ends it, nor overwrites its
-  acknowledgement. A batch holds at most one change per point. `limits.go` computes `alarmRange` (-3..3 levels, with hysteresis and
+  acknowledgement. The writer drains up to 500 queued changes without waiting for more.
+  A batch ends early when a point reaches 64 changes to limit individual bursts.
+  For each point the first clear excludes the IDs of all subsequent inserts for that point in the batch.
+  Later clears target only active occurrences inserted since the preceding clear. This preserves
+  return times and the final active occurrence across partial and complete retries. `limits.go` computes `alarmRange` (-3..3 levels, with hysteresis and
   escalation). The contract is in [docs/schema.md](../../docs/schema.md).
 - **Data retention** (`retention.go`). Instance 1, while active, once a day deletes `soeData`,
   acknowledged inactive `alarmsData` and `secEvents` older than their retention, and sets the `hist`

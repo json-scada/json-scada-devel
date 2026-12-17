@@ -32,6 +32,7 @@ const { getPgPool } = require('./pg-pool') // historian pool shared with /Invoke
 const { authJwt } = require('./app/middlewares')
 const { propertyProblem } = require('./app/services/point-properties')
 const AlarmList = require('./app/services/alarm-list')
+const { legacyOnly } = require('./app/services/alarm-writers')
 const managedConfig = require('./app/services/managed-configuration')
 const managed = require('./app/services/managed-alarms')
 const {
@@ -1799,7 +1800,7 @@ const resolvers = {
       ctx = await alarmContext(ctx)
       requireTokenRight(ctx, 'ackAlarms', 'User has no right to ack or silence alarms!')
       const mdb = nativeDb()
-      const gf = groupAccessFilter(ctx) || {}
+      const gf = { ...groupAccessFilter(ctx), ...legacyOnly }
       let result = null
 
       switch (action) {
@@ -1843,15 +1844,16 @@ const resolvers = {
         case 'ACK_ONE_ALARM': {
           if (!tagOrId)
             throw gqlError('A tagOrId is required for this action!', 'BAD_USER_INPUT')
-          const findPoint = findPointQuery(ctx, tagOrId, true)
+          const findPoint = { ...findPointQuery(ctx, tagOrId, true), ...legacyOnly }
           // all the alarms of the point in the alarm list
           const point = await mdb
             .collection(COLL_REALTIME)
             .findOne(findPoint, { projection: { _id: 1 } })
-          if (point)
-            await mdb
-              .collection(COLL_ALARMS)
-              .updateMany({ pointKey: point._id, ack: 0, ...gf }, alarmAckUpdate(ctx.username))
+          if (!point) return { ok: false, matchedCount: 0 }
+          findPoint._id = point._id
+          await mdb
+            .collection(COLL_ALARMS)
+            .updateMany({ pointKey: point._id, ack: 0, ...gf }, alarmAckUpdate(ctx.username))
           result = await mdb
             .collection(COLL_REALTIME)
             .updateOne(findPoint, { $set: { alarmed: false } })
@@ -1890,10 +1892,10 @@ const resolvers = {
             // just remove groups from beep list
             await mdb
               .collection(COLL_REALTIME)
-              .updateOne({ _id: beepPointKey }, { $pullAll: { beepGroup1List: g } })
+              .updateOne({ _id: beepPointKey, ...legacyOnly }, { $pullAll: { beepGroup1List: g } })
             // force silence when list is empty
             result = await mdb.collection(COLL_REALTIME).updateOne(
-              { _id: beepPointKey, beepGroup1List: { $eq: [] } },
+              { _id: beepPointKey, ...legacyOnly, beepGroup1List: { $eq: [] } },
               {
                 $set: {
                   value: new Double(0),
@@ -1904,7 +1906,7 @@ const resolvers = {
             )
           } else {
             result = await mdb.collection(COLL_REALTIME).updateOne(
-              { _id: beepPointKey },
+              { _id: beepPointKey, ...legacyOnly },
               {
                 $set: {
                   value: new Double(0),
@@ -1939,7 +1941,7 @@ const resolvers = {
       if (problem) throw gqlError(problem, 'BAD_USER_INPUT')
       const mdb = nativeDb()
       // the group1 restriction of the user applies to property writes
-      const findPoint = findPointQuery(ctx, tagOrId, true)
+      const findPoint = { ...findPointQuery(ctx, tagOrId, true), ...legacyOnly }
       const prevData = await mdb.collection(COLL_REALTIME).findOne(findPoint)
       if (!prevData) throw gqlError('Point not found!', 'NOT_FOUND')
 
@@ -1983,7 +1985,8 @@ const resolvers = {
           throw gqlError('Managed alarm configuration is protected', 'FORBIDDEN')
         findPoint._id = prevData._id
       }
-      const result = await mdb.collection(COLL_REALTIME).updateOne(findPoint, { $set: set })
+      const result = await mdb.collection(COLL_REALTIME).updateOne({ ...findPoint, _id: prevData._id }, { $set: set })
+      if (result.matchedCount !== 1) throw gqlError('Point changed', 'NOT_FOUND')
       if (!result.acknowledged) throw gqlError('Could not update point!')
 
       UserActionsQueue.enqueue({
@@ -2006,7 +2009,7 @@ const resolvers = {
           // driver wrote in the meantime
           mdb
             .collection(COLL_REALTIME)
-            .updateOne({ _id: prevData._id }, [
+            .updateOne({ _id: prevData._id, ...legacyOnly }, [
               {
                 $set: {
                   sourceDataUpdate: {

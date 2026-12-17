@@ -264,6 +264,7 @@ const FilteredReadFields = Object.fromEntries(
   )
 )
 // fields of a point read before a property write (the rest is not needed)
+const { legacyOnly } = require('./app/services/alarm-writers')
 const managedConfig = require('./app/services/managed-configuration')
 const PropertyWriteFields = Object.fromEntries(
   ['_id', 'tag', 'type', 'group1', 'value', 'description', 'unit', 'priority',
@@ -425,7 +426,7 @@ function maskConnectionString(cs) {
   require('./app/routes/auth.routes')(app, OPCAPI_AP)
   const managed = require('./app/services/managed-alarms')
   if (managed.enabled) {
-    for (const op of ['list', 'overview', 'prepare', 'ack', 'silence', 'control', 'configuration', 'activate']) {
+    for (const op of ['list', 'overview', 'audio', 'prepare', 'ack', 'silence', 'control', 'configuration', 'activate']) {
       app.post(
         OPCAPI_AP + 'auth/managedAlarms/' + op,
         authJwt.verifyToken,
@@ -1060,12 +1061,13 @@ function maskConnectionString(cs) {
                   Log.log('Ack All Alarms')
                   // the alarm list, then the alarmed flag of the points
                   await db.collection(COLL_ALARMS).updateMany(
-                    { ack: 0, ...group1Restriction },
+                    { ack: 0, ...legacyOnly, ...group1Restriction },
                     alarmAckUpdate(username)
                   )
                   let result = await db.collection(COLL_REALTIME).updateMany(
                     {
                       alarmed: true,
+                      ...legacyOnly,
                       ...group1Restriction,
                     },
                     {
@@ -1077,6 +1079,7 @@ function maskConnectionString(cs) {
                   // make digital event tags return to zero after acknowledged
                   result = await db.collection(COLL_REALTIME).updateMany(
                     {
+                      ...legacyOnly,
                       $and: [
                         {
                           ...(userRights?.group1List?.length == 0
@@ -1121,23 +1124,27 @@ function maskConnectionString(cs) {
                     typeof almId === 'string' && ObjectId.isValid(almId)
                       ? new ObjectId(almId)
                       : null
+                  Object.assign(findPoint, legacyOnly)
                   const point = await db
                     .collection(COLL_REALTIME)
                     .findOne(findPoint, { projection: { _id: 1 } })
-                  let matched = 0
-                  if (point) {
-                    const changed = await db.collection(COLL_ALARMS).updateMany(
-                      {
-                        pointKey: point._id,
-                        ack: 0,
-                        ...group1Restriction,
-                        ...(alarmObjectId ? { _id: alarmObjectId } : {}),
-                      },
-                      alarmAckUpdate(username)
-                    )
-                    matched = changed.matchedCount
+                  if (!point) {
+                    OpcResp.Body.ResponseHeader.ServiceResult = opc.StatusCode.BadNodeIdInvalid
+                    res.send(OpcResp)
+                    return
                   }
-                  if (alarmObjectId && !matched) {
+                  findPoint._id = point._id
+                  const changed = await db.collection(COLL_ALARMS).updateMany(
+                    {
+                      pointKey: point._id,
+                      ack: 0,
+                      ...legacyOnly,
+                      ...group1Restriction,
+                      ...(alarmObjectId ? { _id: alarmObjectId } : {}),
+                    },
+                    alarmAckUpdate(username)
+                  )
+                  if (alarmObjectId && !changed.matchedCount) {
                     OpcResp.Body.ResponseHeader.ServiceResult =
                       opc.StatusCode.BadNodeIdInvalid
                     OpcResp.Body.ResponseHeader.StringTable = [
@@ -1208,7 +1215,7 @@ function maskConnectionString(cs) {
                   if (userRights.group1List.length > 0) {
                     // just remove groups from beep list
                     await db.collection(COLL_REALTIME).updateOne(
-                      { _id: beepPointKey },
+                      { _id: beepPointKey, ...legacyOnly },
                       {
                         $pullAll: {
                           beepGroup1List: userRights.group1List,
@@ -1217,7 +1224,7 @@ function maskConnectionString(cs) {
                     )
                     // force silence when list is empty
                     await db.collection(COLL_REALTIME).updateOne(
-                      { _id: beepPointKey, beepGroup1List: { $eq: [] } },
+                      { _id: beepPointKey, ...legacyOnly, beepGroup1List: { $eq: [] } },
                       {
                         $set: {
                           value: new Double(0),
@@ -1233,7 +1240,7 @@ function maskConnectionString(cs) {
                     })
                   } else {
                     await db.collection(COLL_REALTIME).updateOne(
-                      { _id: beepPointKey },
+                      { _id: beepPointKey, ...legacyOnly },
                       {
                         $set: {
                           value: new Double(0),
@@ -1594,6 +1601,7 @@ function maskConnectionString(cs) {
                     }
 
                     if (findPoint !== null) {
+                      Object.assign(findPoint, legacyOnly)
                       let prevData = await db
                         .collection(COLL_REALTIME)
                         .findOne(findPoint, { projection: PropertyWriteFields })
@@ -1707,7 +1715,11 @@ function maskConnectionString(cs) {
                       }
                       let result = await db
                         .collection(COLL_REALTIME)
-                        .updateOne(findPoint, set)
+                        .updateOne({ ...findPoint, _id: prevData._id }, set)
+                      if (result.matchedCount !== 1) {
+                        OpcResp.Body.Results.push(opc.StatusCode.BadNodeIdUnknown)
+                        continue
+                      }
                       if (result.acknowledged) {
                         // updateOne ok
                         OpcResp.Body.Results.push(opc.StatusCode.Good)
@@ -1731,7 +1743,7 @@ function maskConnectionString(cs) {
                             // merge on the server: a copy read earlier could overwrite
                             // what a driver wrote in the meantime
                             db.collection(COLL_REALTIME)
-                              .updateOne({ _id: prevData._id }, [
+                              .updateOne({ _id: prevData._id, ...legacyOnly }, [
                                 {
                                   $set: {
                                     sourceDataUpdate: {

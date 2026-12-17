@@ -26,6 +26,8 @@
     "browser": "Browser",
     "speaker": "Speaker",
     "tone": "Tone",
+    "monitor": "Monitor audio",
+    "stopMonitor": "Stop monitoring",
     "audioUnavailable": "Audio unavailable. Check playback permissions and refresh.",
     "title": "Managed alarms · Test",
     "notice": "Manual snapshot. Test actions leave live alarms unchanged.",

@@ -64,29 +64,45 @@ function alarmDocument(fd, a) {
   return doc
 }
 
-// bulk write operations: deactivate the earlier active alarms of the point,
-// then insert the new alarm (doc may be null)
+// Only the first clear per point needs to search pre-existing alarms.
+// Exclude every later insert from that search, even after a lost reply.
+// Subsequent clears only target IDs inserted since the preceding clear.
+function alarmBatch(changes) {
+  const points = new Map()
+  const batch = []
+  for (const { pointKey, deactivate, doc, now } of changes) {
+    const key = idKey(pointKey)
+    let point = points.get(key)
+    if (deactivate) {
+      const update = { $set: { active: false, timeTagNormal: now } }
+      if (!point) {
+        const filter = { pointKey, active: true }
+        point = { filter, ids: [], cleared: 0 }
+        points.set(key, point)
+        batch.push({ updateMany: { filter, update } })
+      } else {
+        while (point.cleared < point.ids.length) {
+          const filter = { _id: point.ids[point.cleared++], active: true }
+          batch.push({ updateOne: { filter, update } })
+        }
+      }
+    }
+    if (doc) {
+      const id = new ObjectId()
+      if (point) point.ids.push(id)
+      batch.push({
+        updateOne: { filter: { _id: id }, update: { $setOnInsert: doc }, upsert: true },
+      })
+    }
+  }
+  for (const { filter, ids } of points.values()) {
+    if (ids.length) filter._id = ids.length === 1 ? { $ne: ids[0] } : { $nin: ids }
+  }
+  return batch
+}
+
 function alarmOps(pointKey, deactivate, doc, now) {
-  const ops = []
-  // Reuse this identity after a lost reply. A retry must neither end its
-  // own occurrence nor overwrite an operator's acknowledgement.
-  const id = doc ? new ObjectId() : null
-  if (deactivate)
-    ops.push({
-      updateMany: {
-        filter: { pointKey, active: true, ...(id && { _id: { $ne: id } }) },
-        update: { $set: { active: false, timeTagNormal: now } },
-      },
-    })
-  if (doc)
-    ops.push({
-      updateOne: {
-        filter: { _id: id },
-        update: { $setOnInsert: doc },
-        upsert: true,
-      },
-    })
-  return ops
+  return alarmBatch([{ pointKey, deactivate, doc, now }])
 }
 
 // One ordered writer. Readers wait for space before admitting more changes.
@@ -105,7 +121,7 @@ class AlarmWriter {
 
   write(pointKey, deactivate, doc, now) {
     if (!deactivate && !doc) return
-    this.queue.enqueue({ key: idKey(pointKey), ops: alarmOps(pointKey, deactivate, doc, now) })
+    this.queue.enqueue({ pointKey, deactivate, doc, now })
     if (this.pending >= this.maxPending && !this.space)
       this.space = new Promise((resolve) => { this.resume = resolve })
     if (!this.flushing) this.flushing = this.flush()
@@ -113,16 +129,18 @@ class AlarmWriter {
 
   async flush() {
     while (this.pending) {
-      // A replay of an earlier change must not deactivate a later alarm.
-      const seen = new Set()
-      const batch = []
-      while (this.pending && seen.size < 500) {
-        const { key, ops } = this.queue.peek()
-        if (seen.has(key)) break
-        seen.add(key)
-        batch.push(...ops)
-        this.queue.dequeue()
+      const changes = []
+      // Limit consecutive work on a hot point so telemetry gets frequent turns.
+      const counts = new Map()
+      while (this.pending && changes.length < 500) {
+        const change = this.queue.dequeue()
+        changes.push(change)
+        const key = idKey(change.pointKey)
+        const count = (counts.get(key) || 0) + 1
+        if (count === 64) break
+        counts.set(key, count)
       }
+      const batch = alarmBatch(changes)
       if (this.space && this.pending < this.maxPending) {
         this.resume()
         this.space = this.resume = null
@@ -137,7 +155,7 @@ class AlarmWriter {
           break
         } catch (err) {
           M.inc(Counter.Errors)
-          Log.log('Alarm list - retrying ' + seen.size + ' changes in ' + delay + 'ms: ' + err, Log.levelMin)
+          Log.log('Alarm list - retrying ' + changes.length + ' changes in ' + delay + 'ms: ' + err, Log.levelMin)
           await sleep(delay)
         }
       }
@@ -151,5 +169,6 @@ module.exports = {
   digitalAlarmText,
   alarmDocument,
   alarmOps,
+  alarmBatch,
   AlarmWriter,
 }

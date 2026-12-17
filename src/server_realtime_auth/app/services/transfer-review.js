@@ -2,6 +2,7 @@
 
 const { createHash } = require('node:crypto')
 const { BSON } = require('mongodb')
+const { readiness } = require('./managed-controls')
 const { isDeepStrictEqual } = require('node:util')
 
 function check(ok, code) {
@@ -35,7 +36,7 @@ function latched(row) {
 function hash(doc) {
   return createHash('sha256').update(BSON.serialize(doc)).digest('hex')
 }
-async function inspect(db, owner, opts, creating = false) {
+async function inspect(db, owner, opts, creating = false, reviewAt) {
   const {
     _id: point,
     group1,
@@ -223,6 +224,7 @@ async function inspect(db, owner, opts, creating = false) {
     applied: owner.applied,
     boundary: owner.transfer?.boundary ?? null,
     counts,
+    ...(reviewAt ? { controls: readiness(bindings, reviewAt) } : {}),
     obligations,
     blockers,
     digest: digest.digest('hex'),

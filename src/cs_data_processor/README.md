@@ -130,8 +130,12 @@ in `alarmsData`, in order, through one writer (`alarmlist.js`). Alarms are never
 20,000 changes are waiting, the change stream and source queue readers pause until the writer
 catches up, and a failed write is retried with the same batch (backoff 100 ms to 5 s). Each new
 alarm gets its `_id` before the first attempt and is written as an upsert with `$setOnInsert`, so a
-retry after a lost reply neither duplicates it, ends it, nor overwrites its acknowledgement. The
-`queue_alarms` gauge shows the waiting changes. The contract is in the
+retry after a lost reply neither duplicates it, ends it, nor overwrites its acknowledgement. The writer drains
+up to 500 queued changes without waiting for more.
+A batch ends early when a point reaches 64 changes to limit individual bursts. Each point’s first clear excludes IDs inserted
+later in that batch. Subsequent clears target only active occurrences inserted since the previous
+clear. This preserves return times and the latest active occurrence even after a partial retry.
+The `queue_alarms` gauge shows the waiting changes. The contract is in the
 [Schema Documentation](../../docs/schema.md). The Go implementation does the same
 (`../cs_data_processor-go/alarmlist.go`).
 

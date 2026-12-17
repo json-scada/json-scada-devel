@@ -4,6 +4,7 @@
 // processor hook. The H6 simulator is the only available execution adapter.
 const { MongoClient } = require('mongodb')
 const { readFileSync } = require('node:fs')
+const { preflight } = require('./app/services/ownership-preflight')
 const { discover } = require('./alarm-schema')
 const { fixture } = require('./app/services/managed-transfer')
 
@@ -49,30 +50,22 @@ async function transfer(db, action, input) {
     return run(scope, op, digest ? { digest, actor, reason } : undefined)
   }
   const report = await discover(db)
-  const source =
-    op === 'preview' && report.domain === 'engineering' ?
-      await db.collection('realtimeData').findOne(
-        {
-          _id: scope.point,
-          group1: scope.group1,
-          pointGeneration: scope.generation,
-        },
-        {
-          projection: { tag: 1, group1: 1, pointGeneration: 1 },
-          maxTimeMS: 2000,
-          readPreference: 'primary',
-        }
-      )
-    : undefined
+  const inspection =
+    report.domain === 'engineering' && ['preview', 'reconcile'].includes(op) ?
+      await preflight(db, scope)
+    : {}
   // Qualification alone must never turn a fixture into a live writer.
   return {
     scope,
-    source,
     blocked: true,
-    reason: report.managedAllowed ? 'NO_LIVE_ADAPTER' : 'INCOMPATIBLE_WRITERS',
+    reason:
+      report.managedAllowed && inspection.compatibility?.compatible !== false ?
+        'NO_LIVE_ADAPTER'
+      : 'INCOMPATIBLE_WRITERS',
     ready: report.ready,
     conflicts: report.conflicts,
     compatibility: report.compatibility,
+    ...inspection,
   }
 }
 async function main() {

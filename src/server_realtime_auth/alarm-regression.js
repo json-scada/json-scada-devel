@@ -6,7 +6,7 @@ const assert = require('node:assert/strict')
 const test = require('node:test')
 const { execFileSync, spawn } = require('node:child_process')
 const { once } = require('node:events')
-const { appendFileSync, mkdtempSync, rmSync, writeFileSync } = require('node:fs')
+const { appendFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync } = require('node:fs')
 const { createServer } = require('node:net')
 const os = require('node:os')
 const path = require('node:path')
@@ -180,7 +180,8 @@ async function start(
   cwd = __dirname,
   managed = false,
   performanceUri = '',
-  env = {}
+  env = {},
+  lifecycle
 ) {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'alarm-test-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
@@ -213,12 +214,19 @@ async function start(
     },
     stdio: ['ignore', 'ignore', 'inherit'],
   })
-  t.after(async () => {
+  const stop = async () => {
     if (server.exitCode !== null || server.signalCode !== null) return
     const closed = once(server, 'close')
     server.kill()
-    await closed
-  })
+    const force = setTimeout(() => server.kill('SIGKILL'), 5000)
+    try {
+      await closed
+    } finally {
+      clearTimeout(force)
+    }
+  }
+  t.after(stop)
+  if (lifecycle) lifecycle.stop = stop
   const base = 'http://' + host + ':' + port
   for (let i = 0; i < 100; i++) {
     assert.equal(server.exitCode, null, 'API exited before startup')
@@ -2634,6 +2642,74 @@ async function audioFixture(db) {
     )
 }
 
+test('position audio workstation recovers without changing operator state', {
+  skip: process.platform !== 'linux' || !require('node:fs').existsSync('/usr/bin/aplay'),
+}, async (t) => {
+  const { db, uri } = await replica(t)
+  await seed(db)
+  await managedSeed(db)
+  await audioFixture(db)
+  const origin = await start(t, uri, false, false, __dirname, true)
+  const user = await login(origin, 'north')
+  const snapshot = () => Promise.all(
+    ['managedAlarmActions', 'managedAlarmOccurrences', 'managedAlarmControls', 'realtimeData']
+      .map(name => db.collection(name).find().sort({ _id: 1 }).toArray())
+  )
+  const before = await snapshot()
+  const { audio } = await user.managed('audio')
+  assert.deepEqual(audio.map(d => d.route).sort(), ['backup', 'north'])
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'position-audio-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const file = path.join(dir, 'desk.json')
+  const launch = async (device) => {
+    if (device) writeFileSync(file, JSON.stringify({
+      origin, route: 'backup', position: 'Backup', group1: 'N01', device,
+    }))
+    const child = spawn(process.execPath, [require.resolve('../alarm_beep/position-speaker'), file], {
+      env: { JS_POSITION_TOKEN: user.cookie().split('=')[1] },
+    })
+    t.after(() => child.kill('SIGKILL'))
+    const statuses = []
+    child.stdout.on('data', chunk => statuses.push(...chunk.toString().trim().split('\n').map(line => JSON.parse(line).status)))
+    return {
+      async expect(status) {
+        for (let i = 0; i < 70; i++) {
+          if (statuses.at(-1) === status) return
+          await delay(100)
+        }
+        assert.fail('Expected ' + status + ', got ' + statuses.join(','))
+      },
+      async stop() {
+        const exit = once(child, 'exit')
+        child.kill('SIGTERM')
+        assert.equal((await exit)[0], 0)
+      },
+    }
+  }
+  const broken = await launch('nonexistent-l4-device')
+  await broken.expect('PLAYER_FAILED')
+  await broken.stop()
+  const first = await launch('null')
+  await first.expect('PLAYED')
+  const routes = db.collection('managedAlarmAudio')
+  await routes.updateOne({ _id: 'backup' }, { $set: { position: 'Moved' } })
+  await first.expect('ROUTE_UNAVAILABLE')
+  await routes.updateOne({ _id: 'backup' }, { $set: { position: 'Backup' } })
+  await first.expect('PLAYED')
+  await first.stop()
+  const next = await launch()
+  await next.expect('PLAYED')
+  assert.deepEqual(await snapshot(), before)
+  const { route, generation } = audio.find(d => d.route === 'backup')
+  await user.managed('silence', { route, generation })
+  await next.expect('QUIET')
+  await db.collection('realtimeData').updateOne({ _id: -1 }, {
+    $inc: { 'audioGenerations.0.generation': 1 },
+  })
+  await next.expect('PLAYED')
+  await next.stop()
+})
+
 test('position audio fences legacy and managed generations', async (t) => {
   const { db, uri } = await replica(t)
   await seed(db)
@@ -3822,7 +3898,7 @@ if (process.env.MANAGED_UI === '1')
       const NativeAudio = window.Audio
       window.Audio = function (src) {
         const player = new NativeAudio(src)
-        player.addEventListener('playing', () => { window.played = player.currentSrc })
+        player.addEventListener('playing', () => { window.played = player.currentSrc; window.plays = (window.plays || 0) + 1 })
         if (window.blockAudio) player.play = () => Promise.reject(new DOMException('blocked', 'NotAllowedError'))
         return player
       }
@@ -3844,6 +3920,18 @@ if (process.env.MANAGED_UI === '1')
     await page.waitForResponse(base+'/Invoke/auth/listAlarms')
     assert.ok(liveReads>before)
     assert.deepEqual(calls,['overview'])
+    const count = await page.evaluate(() => window.plays)
+    await button('Monitor audio').click()
+    await page.waitForFunction(n => window.plays >= n + 2, count)
+    assert.ok(calls.slice(1).every(op => op === 'audio'))
+    await button('Stop monitoring').click()
+    await button('Monitor audio ★').waitFor()
+    await page.evaluate(() => { window.blockAudio = true })
+    await button('Monitor audio ★').click()
+    await panel.getByText(/Audio unavailable/).waitFor()
+    await page.evaluate(() => { window.blockAudio = false })
+    assert.equal(await panel.locator('article').count(), 3)
+    calls.splice(1)
     await panel.getByRole('checkbox',{name:'TEST-41 '+managedRow(1)._id,exact:true}).check()
     await button('Review selection (1)').click()
     await button('Acknowledge (1)').waitFor()
@@ -5511,6 +5599,39 @@ test(
   }
 )
 
+async function mongoMember(t, setName) {
+  const socket = createServer().listen(0, host)
+  await once(socket, 'listening')
+  const port = socket.address().port
+  await new Promise((resolve) => socket.close(resolve))
+  const id = execFileSync(
+    'docker',
+    [
+      'run',
+      '-d',
+      '--network',
+      'host',
+      'mongo:8.0',
+      'mongod',
+      '--bind_ip',
+      host,
+      '--port',
+      String(port),
+      '--replSet',
+      setName,
+    ],
+    { encoding: 'utf8' }
+  ).trim()
+  t.after(() => execFileSync('docker', ['rm', '-fv', id]))
+  const address = host + ':' + port
+  const uri = 'mongodb://' + address + '/alarm_test?directConnection=true'
+  const client = await MongoClient.connect(uri, {
+    serverSelectionTimeoutMS: 15000,
+  })
+  t.after(() => client.close())
+  return { id, port, uri, address, db: client.db(), admin: client.db('admin') }
+}
+
 test('live reporting exporter fences and resumes on an isolated secondary', async (t) => {
   const sink = await replica(t, false)
   const report = sink.client.db('alarm_reporting')
@@ -5525,39 +5646,7 @@ test('live reporting exporter fences and resumes on an isolated secondary', asyn
     assert.fail('export timeout ' + log)
   }
   let log = ''
-  async function member() {
-    const socket = createServer().listen(0, host)
-    await once(socket, 'listening')
-    const port = socket.address().port
-    await new Promise((resolve) => socket.close(resolve))
-    const id = execFileSync(
-      'docker',
-      [
-        'run',
-        '--rm',
-        '-d',
-        '--network',
-        'host',
-        'mongo:8.0',
-        'mongod',
-        '--bind_ip',
-        host,
-        '--port',
-        String(port),
-        '--replSet',
-        'exportTest',
-      ],
-      { encoding: 'utf8' }
-    ).trim()
-    t.after(() => execFileSync('docker', ['rm', '-f', id]))
-    const address = host + ':' + port
-    const uri = 'mongodb://' + address + '/alarm_test?directConnection=true'
-    const client = await MongoClient.connect(uri, {
-      serverSelectionTimeoutMS: 15000,
-    })
-    t.after(() => client.close())
-    return { uri, address, db: client.db(), admin: client.db('admin') }
-  }
+  const member = () => mongoMember(t, 'exportTest')
   const primary = await member(),
     reader = await member()
   await primary.admin.command({
@@ -5818,3 +5907,774 @@ test('live reporting routes keep demand and delivery distinct', () => {
     { kind: 'return', group1, occurrence, at: new Date(3500) },
   ])
 })
+
+test('production ownership preflight checks roster, plan, projection and outstanding demands', async (t) => {
+  const { client, uri } = await replica(t, false)
+  const db = client.db('production')
+  const { transfer } = require('./alarm-transfer')
+  const { baseline } = require('./app/services/managed-configuration')
+  const { token, state } = transferPlan(41)
+  const point = {
+    _id: 41,
+    group1: 'N01',
+    tag: 'TEST',
+    pointGeneration: 1,
+    origin: 'supervised',
+    type: 'digital',
+    alarmState: 1,
+  }
+  const owner = {
+    _id: 41,
+    generation: 1,
+    group1: 'N01',
+    mode: 'legacy',
+    epoch: 7,
+    sequence: 0,
+    ...state,
+    baseline: baseline(point),
+    timers: [],
+    queue: [],
+  }
+  const preview = () => transfer(db, '--preview', token)
+  const points = db.collection('realtimeData')
+  const owners = db.collection('managedAlarmOwners')
+  await points.insertOne(point)
+  await owners.insertOne(owner)
+  await db.collection('processInstances').insertOne({
+    processName: 'CS_DATA_PROCESSOR',
+    processInstanceNumber: 1,
+    enabled: true,
+    activeNodeName: 'n1',
+    nodeNames: ['n1', 'n2'],
+    softwareVersion: 'build',
+    activeNodeKeepAliveTimeTag: new Date(),
+  })
+  const evidence = db.collection('alarmWriterEvidence')
+  const record = (node) => ({
+    _id: JSON.stringify(['CS_DATA_PROCESSOR', 1, node]),
+    version: 'build',
+    sha256: 'a'.repeat(64),
+    observedAt: new Date(),
+    capability: 'alarm-ownership-v1',
+    supported: true,
+  })
+  await evidence.insertMany([
+    record('n1'),
+    { ...record('n2'), observedAt: new Date(0) },
+  ])
+  const before = await preview()
+  assert.equal(before.blocked, true)
+  assert.equal(before.review.sequence, 0)
+  assert.equal(before.compatibility.writers[1].version, 'build')
+  assert.equal(before.compatibility.writers[1].supported, false)
+  assert(
+    before.compatibility.blockers.includes(
+      'CS_DATA_PROCESSOR/1/n2:STALE_EVIDENCE'
+    )
+  )
+  assert(
+    before.compatibility.blockers.includes(
+      'CS_DATA_PROCESSOR/1/n1:UNQUALIFIED_BUILD'
+    )
+  )
+  assert.deepEqual(before.blockers, ['INCOMPATIBLE_WRITERS'])
+  assert.equal((await preview()).digest, before.digest)
+  await evidence.updateOne(
+    { _id: record('n2')._id },
+    { $set: { sha256: 'b'.repeat(64) } }
+  )
+  assert.notEqual((await preview()).digest, before.digest)
+  await evidence.updateOne(
+    { _id: record('n1')._id },
+    { $set: { version: 'different' } }
+  )
+  const changed = await preview()
+  assert(
+    changed.compatibility.blockers.includes(
+      'CS_DATA_PROCESSOR/1/n1:VERSION_MISMATCH'
+    )
+  )
+  assert.notEqual(changed.digest, before.digest)
+  const bindings = db.collection('managedAlarmControls')
+  const binding = {
+    _id: managedRow(6).raised.rule.id,
+    point: 41,
+    generation: 1,
+    epoch: 7,
+    version: 1,
+    revision: 3,
+    group1: 'N01',
+    position: 'N01-desk',
+    mode: 'suppressed',
+    policy: {
+      approved: true,
+      revision: 3,
+      sampleAgeMs: 5000,
+      mode: { approved: false },
+    },
+    shelf: { until: new Date(0) },
+    service: { until: new Date(0) },
+  }
+  await bindings.insertOne(binding)
+  const due = await preview()
+  assert(due.blockers.includes('CONTROL_RECONCILIATION_DUE'))
+  assert(due.blockers.includes('SERVICE_OVERDUE'))
+  assert(due.blockers.includes('CONTROL_UNCERTAIN'))
+  assert.equal(due.review.controls.expired, 1)
+  assert.deepEqual(await bindings.findOne(), binding)
+  await bindings.updateOne(
+    { _id: binding._id },
+    { $set: { 'shelf.until': 'invalid' } }
+  )
+  assert((await preview()).blockers.includes('INVALID_CONTROL'))
+  await bindings.deleteOne({ _id: binding._id })
+  await db.collection('alarmsData').insertMany([
+    { pointKey: 41, group1: 'N01', active: true, ack: 1 },
+    { pointKey: 41, group1: 'N01', active: false, ack: 0 },
+    { pointKey: 41, group1: 'N01', active: false, ack: 1 },
+  ])
+  const pending = await preview()
+  assert.equal(pending.outstanding, 2)
+  assert(pending.blockers.includes('OUTSTANDING_PROJECTION'))
+  await points.updateOne(
+    { _id: 41 },
+    { $set: { alarmState: 0, alarmOwnership: null } }
+  )
+  const drift = await preview()
+  assert(drift.blockers.includes('CONFIG_DRIFT'))
+  assert(drift.blockers.includes('PROJECTION_MISMATCH'))
+  assert.deepEqual(await owners.findOne(), owner)
+  await owners.updateOne({ _id: 41 }, { $inc: { accepted: 1 } })
+  assert((await preview()).blockers.includes('INPUT_GAP'))
+  assert(
+    (await transfer(db, '--preview', { ...token, epoch: 6 })).blockers.includes(
+      'STALE_OWNER'
+    )
+  )
+  const cutover = { ...state.cutover, from: 'engine', to: 'legacy' }
+  await owners.replaceOne(
+    { _id: 41 },
+    {
+      ...owner,
+      mode: 'managed',
+      writer: 'engine',
+      cutover,
+      transfer: { plan: cutover, boundary: 0, reviewed: true },
+    }
+  )
+  await points.updateOne(
+    { _id: 41 },
+    { $set: { alarmState: 1, alarmOwnership: { generation: 1, epoch: 7 } } }
+  )
+  const reverse = await transfer(db, '--reconcile', {
+    ...token,
+    writer: 'engine',
+  })
+  assert(reverse.blocked)
+  assert(reverse.blockers.includes('NO_RECEIPT'))
+  assert(reverse.blockers.includes('OCCURRENCE_MISMATCH'))
+  assert(!reverse.blockers.includes('PROJECTION_MISMATCH'))
+  const { inspectPoint } = require('./alarm-deadlines')
+  await owners.updateOne({ _id: 41 }, { $unset: { transfer: '', cutover: '' } })
+  await bindings.insertOne(binding)
+  const report = await inspectPoint(db, 41, 'N01', 1, 7)
+  const inspectCLI = require('node:child_process').spawnSync(
+    process.execPath,
+    ['alarm-deadlines.js', '--inspect', 'production', '41', 'N01', '1', '7'],
+    {
+      cwd: __dirname,
+      env: { JS_ALARM_DEADLINE_URI: uri.replace('/alarm_test?', '/production?') },
+      encoding: 'utf8',
+      timeout: 15000,
+    }
+  )
+  assert.equal(inspectCLI.status, 2, inspectCLI.stderr)
+  assert.deepEqual(JSON.parse(inspectCLI.stdout), report)
+  assert.equal(report.checked, 1)
+  assert.equal(report.controls.shelved, 1)
+  assert.equal(report.controls.outOfService, 1)
+  assert.equal(report.controls.suppressed, 1)
+  assert(report.blockers.includes('CONTROL_RECONCILIATION_DUE'))
+  assert(report.blockers.includes('INCOMPATIBLE_WRITERS'))
+  assert(report.blockers.includes('SERVICE_OVERDUE'))
+  await assert.rejects(inspectPoint(db, 41, 'S02', 1, 7), /STALE_OWNER/)
+  await assert.rejects(inspectPoint(db, 41, 'N01', 1, 8), /STALE_OWNER/)
+  assert.deepEqual(await bindings.findOne(), binding)
+  assert.equal(await db.collection('managedAlarmActions').countDocuments(), 0)
+})
+
+test('production ownership markers fence legacy alarm writes on both APIs', async (t) => {
+  const { db, uri } = await replica(t)
+  await seed(db)
+  const points = db.collection('realtimeData')
+  const alarms = db.collection('alarmsData')
+  const alarmOwnership = { generation: 1, epoch: 7 }
+  await points.updateOne({ _id: 1 }, { $set: { alarmOwnership } })
+  await alarms.updateMany({ pointKey: 1 }, { $set: { alarmOwnership } })
+  await points.updateOne(
+    { _id: -1 },
+    {
+      $set: { alarmOwnership, value: 1, beepType: 2, beepGroup1List: ['N01'] },
+    },
+    { upsert: true }
+  )
+  await db
+    .collection('roles')
+    .updateOne(
+      { name: 'all' },
+      { $set: { isAdmin: true, disableAlarms: true } }
+    )
+  const base = await start(t, uri)
+  const user = await login(base, 'all')
+  const snapshot = () =>
+    Promise.all([
+      points
+        .find({ _id: { $in: [-1, 1] } })
+        .sort({ _id: 1 })
+        .toArray(),
+      alarms.find({ pointKey: 1 }).sort({ _id: 1 }).toArray(),
+    ])
+  const before = await snapshot()
+  for (const [op, body] of [
+    ['updateTag', { _id: 1, priority: 8 }],
+    ['deleteTag', { _id: 1 }],
+    ['pruneConfiguration', { confirm: true }],
+    ['importProject', {}],
+  ])
+    await user.post('/Invoke/auth/' + op, body, 'MANAGED_CONFIGURATION')
+  await assert.rejects(
+    user.graphql(
+      'mutation {updateTagProperties(tagOrId:"OIL",properties:{alarmDisabled:true}){ok}}'
+    ),
+    /Point not found/
+  )
+
+  assert.equal(
+    await user.ack(
+      reference70821,
+      Acknowledge.AckOneAlarm | Acknowledge.SilenceBeep
+    ),
+    StatusCode.BadNodeIdInvalid
+  )
+  const single = await user.graphql(
+    'mutation { ackAlarms(action: ACK_ONE_ALARM, tagOrId: "OIL") { ok matchedCount } }'
+  )
+  assert.equal(single.ackAlarms.matchedCount, 0)
+  await user.ack(null, Acknowledge.AckAllAlarms | Acknowledge.SilenceBeep)
+  assert.deepEqual(await snapshot(), before)
+  assert.equal(await alarms.countDocuments({ pointKey: 2, ack: 0 }), 0)
+  await alarms.updateMany({ pointKey: 2 }, { $set: { ack: 0 } })
+  await user.graphql(
+    'mutation { ackAlarms(action: ACK_ALL_ALARMS) { ok } silence: ackAlarms(action: SILENCE_BEEP) { ok } }'
+  )
+  assert.deepEqual(await snapshot(), before)
+  assert.equal(await alarms.countDocuments({ pointKey: 2, ack: 0 }), 0)
+  assert.equal(await db.collection('managedAlarmOwners').countDocuments(), 0)
+})
+
+test('independent deadlines expire, escalate and release once without a viewer', async (t) => {
+  const { client, db, uri } = await replica(t)
+  const { sweep, run } = require('./alarm-deadlines')
+  await assert.rejects(sweep(client.db('production')), /LAB_ONLY/)
+  await seed(db)
+  await managedSeed(db)
+  const id = await controlFixture(db)
+  const controls = db.collection('managedAlarmControls')
+  const rows = db.collection('managedAlarmOccurrences')
+  const owners = db.collection('managedAlarmOwners')
+  const audit = db.collection('managedAlarmActions')
+  const pending = managedRow(6)
+  const snapshot = () =>
+    Promise.all(
+      ['realtimeData', 'alarmsData', 'commandsQueue', 'soeData'].map((name) =>
+        db.collection(name).find().sort({ _id: 1 }).toArray()
+      )
+    )
+  const before = await snapshot()
+  const patch = (fields) => controls.updateOne({ _id: id }, { $set: fields })
+  const sample = {
+    at: new Date(),
+    quality: 'good',
+    active: true,
+    occurrence: pending._id,
+  }
+  const expired = { until: new Date(0) }
+  await patch({
+    pending,
+    sample,
+    shelf: expired,
+    service: { ...expired, workRef: 'WO-4' },
+    mode: 'suppressed',
+    'policy.mode': {
+      approved: true,
+      version: 1,
+      source: 'UNIT',
+      equals: 'STOP',
+      maxAgeMs: 60000,
+      stableMs: 100,
+    },
+    signal: {
+      quality: 'good',
+      at: new Date(0),
+      value: 'STOP',
+      source: 'UNIT',
+      conflict: false,
+      oscillating: false,
+      stableSince: new Date(-1000),
+    },
+  })
+  const original = await controls.findOne({ _id: id })
+  await controls.insertOne({
+    ...original,
+    _id: '0'.repeat(24),
+    pending: null,
+    shelf: { until: 'invalid' },
+  })
+  const passes = await Promise.all([sweep(db), sweep(db)])
+  assert.equal(passes[0].changed + passes[1].changed, 1)
+  assert(passes.every((r) => r.refused === 1))
+  const held = await controls.findOne({ _id: id })
+  assert.equal(held.version, 2)
+  assert.equal(held.service.overdue, true)
+  assert.equal(held.mode, 'uncertain')
+  assert.equal(held.waiting, 'held')
+  assert.equal(held.shelf, null)
+  assert.equal(await rows.findOne({ _id: pending._id }), null)
+  assert.deepEqual(
+    (await audit.findOne({ definition: id })).events.map((e) => e.action),
+    ['expired', 'mode', 'overdue', 'held']
+  )
+  await controls.deleteOne({ _id: '0'.repeat(24) })
+  await owners.updateOne({ _id: 41 }, { $set: { transfer: { boundary: 0 } } })
+  await patch({ service: null, 'sample.quality': 'bad' })
+  assert.equal((await sweep(db)).refused, 1)
+  assert.equal((await controls.findOne({ _id: id })).version, 2)
+  await owners.updateOne({ _id: 41 }, { $unset: { transfer: '' } })
+  const once = () =>
+    JSON.parse(
+      execFileSync(process.execPath, ['alarm-deadlines.js', '--once'], {
+        cwd: __dirname,
+        env: { ...process.env, JS_ALARM_DEADLINE_URI: uri },
+        timeout: 15000,
+        encoding: 'utf8',
+      })
+    )
+  assert.equal(once().changed, 1)
+  assert.equal((await controls.findOne({ _id: id })).waiting, 'uncertain')
+  assert.equal(once().changed, 0)
+  assert.equal(await rows.findOne({ _id: pending._id }), null)
+  // Install the short shelf after the first pass, so slow startup cannot
+  // skip the initial waiting state.
+  await patch({
+    sample: { ...sample, at: new Date() },
+    shelf: { until: new Date(Date.now() + 60000) },
+  })
+  const stop = new AbortController()
+  const reports = []
+  await run(db, stop.signal, async (r) => {
+    reports.push(r)
+    if (reports.length === 1) {
+      assert.equal((await controls.findOne({ _id: id })).waiting, 'held')
+      await patch({ 'shelf.until': new Date(Date.now() + 500) })
+    } else stop.abort()
+  })
+  assert.equal(reports[1].changed, 1)
+  assert.equal((await rows.findOne({ _id: pending._id })).active, true)
+  assert.equal(once().changed, 0)
+  assert.equal(
+    await audit.countDocuments({
+      definition: id,
+      'events.action': 'presented',
+    }),
+    1
+  )
+  assert.equal((await owners.findOne({ _id: 41 })).sequence, 4)
+  assert.deepEqual(await snapshot(), before)
+})
+
+// L9. Only disposable members, never an externally supplied database URI.
+test(
+  'upgrade, primary loss, clean recovery and legacy rollback',
+  {
+    skip: !legacyServer && 'Set ALARM_LEGACY_ROOT to the reference tree',
+    timeout: 180000,
+  },
+  async (t) => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'alarm-upgrade-'))
+    t.after(() => rmSync(dir, { recursive: true, force: true }))
+    const docker = (...args) =>
+      execFileSync('docker', args, {
+        timeout: 30000,
+        encoding: 'utf8',
+      })
+    const release = process.env.ALARM_L9_ARCHIVE
+    let candidate = __dirname
+    const evidence = {
+      reference: '74e6e5dc',
+      candidate: 'checkout',
+      stages: [],
+    }
+    const passed = (phase) => {
+      evidence.stages.push(phase)
+      recordStep({ qualification: 'L9', phase, passed: true })
+    }
+    if (release) {
+      const pinned = require('../../isa18-2_plan/phase-l8-rc4.json')
+      const archive = readFileSync(release)
+      const digest = require('node:crypto')
+        .createHash('sha256')
+        .update(archive)
+        .digest('hex')
+      assert.equal(digest, pinned.sha256)
+      execFileSync('tar', ['-xzf', '-', '-C', dir], { input: archive })
+      const root = path.join(dir, pinned.candidate)
+      execFileSync('sha256sum', ['--check', '--quiet', 'SHA256SUMS'], {
+        cwd: root,
+      })
+      // Match the empty extension directory used by the reference install.
+      require('node:fs').mkdirSync(path.join(root, 'src/custom-developments'), {
+        recursive: true,
+      })
+      candidate = path.join(root, 'src/server_realtime_auth')
+      assert.deepEqual(
+        readFileSync(path.join(candidate, 'package-lock.json')),
+        readFileSync(path.join(__dirname, 'package-lock.json'))
+      )
+      evidence.candidate = pinned.candidate
+      evidence.sha256 = digest
+      passed('verified archive')
+    }
+    const setName = 'upgradeTest'
+    const members = []
+    for (let i = 0; i < 3; i++) members.push(await mongoMember(t, setName))
+    const uri =
+      'mongodb://' +
+      members.map((m) => m.address).join(',') +
+      '/alarm_test?replicaSet=' +
+      setName
+    const wait = async (fn, label) => {
+      for (let i = 0; i < 150; i++) {
+        if (await fn()) return
+        await delay(200)
+      }
+      assert.fail(label)
+    }
+    await members[0].admin.command({
+      replSetInitiate: {
+        _id: setName,
+        members: members.map((m, _id) => ({ _id, host: m.address })),
+      },
+    })
+    const client = await MongoClient.connect(uri, {
+      serverSelectionTimeoutMS: 30000,
+    })
+    t.after(() => client.close())
+    const db = client.db()
+    const healthy = async () => {
+      const status = await db.admin().command({ replSetGetStatus: 1 })
+      return (
+        status.members.filter((m) => m.stateStr === 'SECONDARY').length === 2
+      )
+    }
+    await wait(healthy, 'initial replication')
+    const primary = async () => {
+      const hello = await db.admin().command({ hello: 1 })
+      assert(hello.isWritablePrimary)
+      return members.find((m) => m.address === hello.me)
+    }
+    const old = await primary()
+    const seedFile = path.join(dir, 'legacy.js')
+    writeFileSync(
+      seedFile,
+      execFileSync(
+        'git',
+        ['show', evidence.reference + ':mongo_seed/b_create-db.js'],
+        { cwd: __dirname }
+      )
+    )
+    docker('cp', seedFile, old.id + ':/tmp/legacy.js')
+    docker(
+      'exec',
+      old.id,
+      'mongosh',
+      '--quiet',
+      '--port',
+      String(old.port),
+      'alarm_test',
+      '/tmp/legacy.js'
+    )
+    await seed(db)
+    await seedComparison(db)
+    const roles = db.collection('roles')
+    const originalRole = await roles.findOne({ name: 'north' })
+    const points = db.collection('realtimeData')
+    await points.updateOne(
+      { _id: -1 },
+      {
+        $set: {
+          tag: 'BEEP',
+          value: 1,
+          beepType: 2,
+          beepGroup1List: ['N01', 'S02'],
+        },
+      },
+      { upsert: true }
+    )
+    const env = {
+      JS_JWT_SECRET: randomUUID(),
+      NODE_PATH: path.join(__dirname, 'node_modules'),
+    }
+    const boot = async (
+      cwd,
+      issues = false,
+      readOnly = false,
+      connection = uri
+    ) => {
+      const lifecycle = {}
+      const base = await start(
+        t,
+        connection,
+        issues,
+        readOnly,
+        cwd,
+        false,
+        '',
+        env,
+        lifecycle
+      )
+      const user = await login(base, 'north')
+      return { base, user, stop: lifecycle.stop }
+    }
+    const browser =
+      process.env.ISSUE_UI === '1' ?
+        await require('playwright-core').chromium.launch({
+          executablePath: process.env.CHROMIUM || '/usr/bin/chromium',
+        })
+      : null
+    if (browser) t.after(() => browser.close())
+    const viewer = async ({ base, user }, cwd) => {
+      const list = (await user.list()).alarms
+      assert(list.length && list.every((r) => r.group1 === 'N01'))
+      if (browser) {
+        const context = await browser.newContext()
+        try {
+          await context.request.post(base + '/Invoke/auth/signin', {
+            data: { username: 'north', password },
+          })
+          await serveAdmin(context, base, path.resolve(cwd, '../AdminUI/dist'))
+          const page = await context.newPage()
+          await page.goto(base + '/#/alarms-viewer')
+          await page
+            .locator('.alarms-grid tbody .qualif')
+            .first()
+            .waitFor({ timeout: 15000 })
+          assert.match(
+            await page.locator('.alarms-grid tbody').innerText(),
+            /N01/
+          )
+          assert.doesNotMatch(
+            await page.locator('.alarms-grid tbody').innerText(),
+            /S02/
+          )
+          assert.equal(await page.locator('.report-issue').count(), 0)
+        } finally {
+          await context.close()
+        }
+      }
+      return list.map((r) => [r._id, r.active, r.ack])
+    }
+    const legacy = await boot(legacyServer)
+    const original = await viewer(legacy, legacyServer)
+    await legacy.stop()
+    passed('legacy baseline')
+    const schema = (action, expected = 0, connection = uri) => {
+      const result = require('node:child_process').spawnSync(
+        process.execPath,
+        ['alarm-schema.js', action, 'alarm_test'],
+        {
+          cwd: candidate,
+          env: { NODE_PATH: env.NODE_PATH, JS_ALARM_SCHEMA_URI: connection },
+          encoding: 'utf8',
+          timeout: 30000,
+        }
+      )
+      assert.equal(result.status, expected, result.stderr)
+      return JSON.parse(result.stdout)
+    }
+    assert.equal(schema('--dry-run').version, 0)
+    const applied = schema('--apply')
+    assert.equal(applied.ready, true)
+    assert.deepEqual(schema('--apply'), applied)
+    assert.equal(schema('--check-managed', 2).managedAllowed, false)
+    const disabled = await boot(candidate)
+    assert.deepEqual(await viewer(disabled, candidate), original)
+    await disabled.user.issue('list', {}, 'DISABLED')
+    await disabled.stop()
+    passed('idempotent upgrade with optional features off')
+    await roles.updateOne(
+      { _id: originalRole._id },
+      { $set: { reportAlarmIssues: true } }
+    )
+    const active = await boot(candidate, true)
+    const request = {
+      submissionKey: 'failover',
+      begin: '2024-12-31T00:00:00Z',
+      end: '2025-01-01T00:00:00Z',
+      occurrenceId: reference70821.toString(),
+      category: 'repeat',
+      note: 'failover rehearsal',
+    }
+    const receipt = await active.user.issue('report', request)
+    assert.equal(receipt.ref, 'AM-1')
+    assert.equal((await primary()).address, old.address)
+    const began = performance.now()
+    docker('kill', old.id)
+    // The driver's pool can still contain the killed primary's socket.
+    // Retry only discovery. The application requests below run exactly once.
+    await wait(async () => {
+      try {
+        const leader = await primary()
+        return leader && leader !== old
+      } catch (err) {
+        if (err.name === 'MongoNetworkError') return false
+        throw err
+      }
+    }, 'new primary not elected')
+    evidence.electionMs = Math.round(performance.now() - began)
+    assert.deepEqual(await active.user.issue('report', request), receipt)
+    evidence.receiptMs = Math.round(performance.now() - began)
+    assert.equal(await db.collection('alarmIssueHistory').countDocuments(), 1)
+    const during = { ...request, submissionKey: 'degraded' }
+    const second = await active.user.issue('report', during)
+    assert.equal(second.ref, 'AM-2')
+    assert.equal(await active.user.ack(reference70821), StatusCode.GoodNoData)
+    const alarms = db.collection('alarmsData')
+    assert.equal(await alarms.countDocuments({ pointKey: 1, ack: 0 }), 1)
+    assert.equal(await alarms.countDocuments({ pointKey: 2, ack: 0 }), 1)
+    passed('primary crash and same-session receipt replay')
+    docker('start', old.id)
+    await wait(healthy, 'former primary did not rejoin')
+    await wait(
+      async () =>
+        (
+          await old.db
+            .collection('alarmsData')
+            .findOne(
+              { _id: reference70821 },
+              { readPreference: 'secondaryPreferred' }
+            )
+        )?.ack === 1,
+      'acknowledgement missing on former primary'
+    )
+    const replicated = await old.db
+      .collection('alarmIssueReports')
+      .findOne(
+        { submissionKey: during.submissionKey },
+        { readPreference: 'secondaryPreferred' }
+      )
+    assert.equal(replicated?.receipt.ref, second.ref)
+    assert.equal(await db.collection('alarmIssueHistory').countDocuments(), 2)
+    await active.stop()
+    const frozen = await boot(candidate, true, true)
+    assert.deepEqual(
+      await frozen.user.issue('receipt', {
+        submissionKey: request.submissionKey,
+      }),
+      receipt
+    )
+    await frozen.user.issue(
+      'report',
+      { ...request, submissionKey: 'blocked' },
+      'READ_ONLY'
+    )
+    await frozen.stop()
+    assert.equal(await db.collection('alarmIssueReports').countDocuments(), 2)
+    passed('rejoin and write freeze')
+    const target = await replica(t, false)
+    const current = await primary()
+    const archive = '/tmp/recovery.archive'
+    docker(
+      'exec',
+      current.id,
+      'mongodump',
+      '--quiet',
+      '--port',
+      String(current.port),
+      '--db=alarm_test',
+      '--archive=' + archive
+    )
+    const file = path.join(dir, 'recovery.archive')
+    docker('cp', current.id + ':' + archive, file)
+    assert.equal((await target.db.listCollections().toArray()).length, 0)
+    target.copyIn(file, archive)
+    target.container(
+      'mongorestore',
+      '--quiet',
+      '--stopOnError',
+      '--archive=' + archive
+    )
+    for (const name of ['alarmsData', 'realtimeData', 'roles']) {
+      assert.deepEqual(
+        await archiveRows(target.db, name),
+        await archiveRows(db, name),
+        name
+      )
+    }
+    const retained = [
+      'alarmIssueNotifications',
+      'alarmSchemaVersions',
+      'alarmIssueCounters',
+      'alarmIssues',
+      'alarmIssueHistory',
+      'alarmIssueReports',
+      'alarmIssueEvidence',
+    ]
+    const durable = async (store) =>
+      Promise.all(retained.map((name) => archiveRows(store, name)))
+    const before = await durable(db)
+    assert.deepEqual(await durable(target.db), before)
+    assert.equal(schema('--dry-run', 0, target.uri).ready, true)
+    const restored = await boot(candidate, true, false, target.uri)
+    assert.deepEqual(await restored.user.issue('report', request), receipt)
+    assert.deepEqual(await restored.user.issue('report', during), second)
+    assert.equal(
+      (
+        await restored.user.issue('report', {
+          ...request,
+          submissionKey: 'after',
+        })
+      ).ref,
+      'AM-3'
+    )
+    await restored.stop()
+    passed('clean restore and sequential issue recovery')
+    await roles.replaceOne({ _id: originalRole._id }, originalRole)
+    const rollback = await boot(legacyServer)
+    await viewer(rollback, legacyServer)
+    assert.equal(
+      await rollback.user.ack(
+        null,
+        Acknowledge.AckOneAlarm | Acknowledge.SilenceBeep
+      ),
+      StatusCode.GoodNoData
+    )
+    assert.equal(await alarms.countDocuments({ pointKey: 1, ack: 0 }), 0)
+    assert.equal(await alarms.countDocuments({ pointKey: 2, ack: 0 }), 1)
+    assert.deepEqual((await points.findOne({ _id: -1 })).beepGroup1List, [
+      'S02',
+    ])
+    await rollback.stop()
+    assert.deepEqual(await durable(db), before)
+    assert.equal(schema('--dry-run').ready, true)
+    passed('legacy rollback preserves station scope, schema and receipts')
+    evidence.viewer = !!browser
+    evidence.mongo = (await db.admin().command({ buildInfo: 1 })).version
+    evidence.node = process.version
+    evidence.issues = {
+      before: receipt.ref,
+      degraded: second.ref,
+      restored: 'AM-3',
+    }
+    t.diagnostic(JSON.stringify(evidence))
+  }
+)

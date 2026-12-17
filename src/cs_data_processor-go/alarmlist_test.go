@@ -114,11 +114,11 @@ func TestAlarmDocumentDigitalInactive(t *testing.T) {
 
 func TestAlarmOpModels(t *testing.T) {
 	key := doubleRawValue(5)
-	if m := (alarmOp{pointKey: key, now: alarmT0}).models(); len(m) != 0 {
+	if m := alarmModels([]alarmOp{{pointKey: key, now: alarmT0}}); len(m) != 0 {
 		t.Errorf("no change: %d models", len(m))
 	}
 	doc := bson.D{{Key: "tag", Value: "x"}}
-	m := (alarmOp{pointKey: key, deactivate: true, doc: doc, now: alarmT0}).models()
+	m := alarmModels([]alarmOp{{pointKey: key, deactivate: true, doc: doc, now: alarmT0}})
 	if len(m) != 2 {
 		t.Fatalf("models = %d, want 2", len(m))
 	}
@@ -135,11 +135,11 @@ func TestAlarmOpModels(t *testing.T) {
 	if !reflect.DeepEqual(exclude, bson.D{{Key: "$ne", Value: id}}) {
 		t.Fatalf("own alarm not protected: %v", exclude)
 	}
-	m = (alarmOp{pointKey: key, doc: doc, now: alarmT0}).models()
+	m = alarmModels([]alarmOp{{pointKey: key, doc: doc, now: alarmT0}})
 	if _, ok := m[0].(*mongo.UpdateOneModel); !ok || len(m) != 1 {
 		t.Errorf("insert only: %v", m)
 	}
-	m = (alarmOp{pointKey: key, deactivate: true, now: alarmT0}).models()
+	m = alarmModels([]alarmOp{{pointKey: key, deactivate: true, now: alarmT0}})
 	if len(m) != 1 || len(m[0].(*mongo.UpdateManyModel).Filter.(bson.D)) != 2 {
 		t.Errorf("deactivation only: %v", m)
 	}
@@ -194,15 +194,70 @@ func TestAlarmWriterRetry(t *testing.T) {
 		switch len(calls) {
 		case 1:
 			return errors.New("lost reply")
-		case 3:
+		case 2:
 			cancel()
 		}
 		return nil
 	})
-	if len(calls[0]) != 4 || !reflect.DeepEqual(calls[0], calls[1]) || len(calls[2]) != 2 {
-		t.Fatalf("expected retry of same batch before next occurrence: %v", calls)
+	if len(calls) != 2 || len(calls[0]) != 6 || !reflect.DeepEqual(calls[0], calls[1]) {
+		t.Fatalf("expected retry of same batch: %v", calls)
 	}
-	if reflect.DeepEqual(calls[0][1], calls[2][1]) {
-		t.Fatal("new occurrence reused the old identity")
+	m := calls[0]
+	id := func(i int) any { v, _ := setField(m[i].(*mongo.UpdateOneModel).Filter.(bson.D), "_id"); return v }
+	first, last := id(1).(bson.ObjectID), id(5).(bson.ObjectID)
+	exclude, _ := setField(m[0].(*mongo.UpdateManyModel).Filter.(bson.D), "_id")
+	if first == last || id(4) != first || !reflect.DeepEqual(exclude, bson.D{{Key: "$nin", Value: []bson.ObjectID{first, last}}}) {
+		t.Fatal("replay could deactivate a later occurrence")
+	}
+}
+
+func TestAlarmBatchBoundaries(t *testing.T) {
+	key := doubleRawValue(1)
+	doc := bson.D{{Key: "pointKey", Value: 1}}
+	clear := alarmOp{pointKey: key, deactivate: true, now: alarmT0}
+	insert := alarmOp{pointKey: key, doc: doc}
+	later := clear
+	later.now = alarmT0.Add(time.Second)
+	last := later
+	last.doc = doc
+	m := alarmModels([]alarmOp{insert, clear, insert, insert, later, clear, last})
+	if len(m) != 7 {
+		t.Fatalf("unexpected operations: %d", len(m))
+	}
+	id := func(i int) bson.ObjectID {
+		v, _ := setField(m[i].(*mongo.UpdateOneModel).Filter.(bson.D), "_id")
+		return v.(bson.ObjectID)
+	}
+	exclude, _ := setField(m[1].(*mongo.UpdateManyModel).Filter.(bson.D), "_id")
+	if !reflect.DeepEqual(exclude, bson.D{{Key: "$nin", Value: []bson.ObjectID{id(2), id(3), id(6)}}}) {
+		t.Fatal("first clear must include earlier inserts and exclude all later ones")
+	}
+	for _, i := range []int{4, 5} {
+		u := m[i].(*mongo.UpdateOneModel)
+		if !reflect.DeepEqual(u.Filter, bson.D{{Key: "_id", Value: id(i - 2)}, {Key: "active", Value: true}}) ||
+			!reflect.DeepEqual(u.Update, bson.D{{Key: "$set", Value: bson.D{{Key: "active", Value: false}, {Key: "timeTagNormal", Value: later.now}}}}) {
+			t.Fatal("incorrect return target or timestamp")
+		}
+	}
+}
+
+func TestAlarmBurstLimit(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	p := NewProcessor(Config{WriteQueueSize: 130})
+	for range 130 {
+		p.emitAlarm(alarmOp{pointKey: doubleRawValue(1), deactivate: true,
+			doc: bson.D{{Key: "active", Value: true}}, now: alarmT0})
+	}
+	var sizes []int
+	p.writeAlarms(ctx, func(m []mongo.WriteModel) error {
+		sizes = append(sizes, len(m))
+		if len(p.alarmCh) == 0 {
+			cancel()
+		}
+		return nil
+	})
+	if !reflect.DeepEqual(sizes, []int{128, 128, 4}) {
+		t.Fatalf("burst operations: %v", sizes)
 	}
 }

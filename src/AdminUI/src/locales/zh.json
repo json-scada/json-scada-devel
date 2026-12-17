@@ -26,6 +26,8 @@
     "browser": "浏览器",
     "speaker": "扬声器",
     "tone": "音调",
+    "monitor": "监听声音",
+    "stopMonitor": "停止监听",
     "audioUnavailable": "音频不可用。请检查播放权限并刷新。",
     "title": "受管报警 · 测试",
     "notice": "手动刷新。测试操作不会更改实时报警。",

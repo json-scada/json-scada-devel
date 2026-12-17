@@ -51,6 +51,24 @@ operator, run it on the workstation rather than alongside the database.
 
 ## Position audio laboratory
 
-The test harness calls `positionSpeaker(route, device)` from `position-speaker.js` with a specific route ID. The returned function accepts one position from the authenticated laboratory overview. It ignores muted, browser-routed, misaddressed and overlapping playback requests. A valid request plays the matching critical or noncritical AdminUI WAV once. A player error rejects the call.
+Run `node position-speaker.js desk.json` on an isolated workstation with the managed test API enabled. Supply the current session's raw token through `JS_POSITION_TOKEN`. Keep it out of the file, command line and logs. Use HTTPS except for loopback testing. The installed global poller stays independent. Use one monitor per physical output.
 
-Linux defaults to the ALSA `null` device. A bench operator can select an isolated ALSA device explicitly. Windows requires the explicit device name `sounder` and the installed sounder executable. The automated Linux check exercises the player without broadcasting an alarm. The adapter has no scheduler or database client. The installed service continues to use point −1 unchanged.
+```json
+{
+  "origin": "http://127.0.0.1:8080",
+  "route": "backup",
+  "group1": "N01",
+  "position": "Backup",
+  "device": "null"
+}
+```
+
+The manifest persists the exact speaker route across restarts. Relaunch with a valid session to recover from a workstation restart. The player fetches a fresh authorized projection about once a second. It repeats ordinary audio every three seconds and critical audio every second. A new generation can play immediately on the next read. Silence applies only to reviewed keys. The player has no database connection, acknowledgement or silence function.
+
+The monitor emits a JSON status line on change and at least every ten seconds during normal polling. Watch for missing heartbeats. `QUIET` means no current demand. `PLAYED` means the player process succeeded. `SOURCE_UNAVAILABLE`, `ROUTE_UNAVAILABLE` or `PLAYER_FAILED` requires alternate monitoring while the process retries with fresh data. HTTP 401, 403 or 404 produces `ACCESS_DENIED` and exits. Check the session and endpoint before restarting. Playback times out after three seconds. No failure redirects sound to a different position.
+
+### Workstation checks
+
+- Linux automated tests select ALSA `null`. For an isolated audible test, use `aplay -l` to identify the intended output and set an explicit device such as `plughw:CARD=PCH,DEV=0`. On Windows select `sounder` and verify the installed sounder executable and default output.
+- With alternate monitoring established, verify ordinary and critical tones at the intended seat. Check repeat intervals, local silence, a fresh arrival at the same priority, an independent second desk, device loss, recovery and restart. Record the device and observed results. A successful subprocess cannot establish acoustic delivery, volume or correct cabling.
+- Keep this laboratory separate from production. The managed API still requires the disposable database and explicit legacy generation evidence. There is no automatic hardware failover or service installation.

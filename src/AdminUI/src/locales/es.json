@@ -26,6 +26,8 @@
     "browser": "Navegador",
     "speaker": "Altavoz",
     "tone": "Tono",
+    "monitor": "Monitorizar audio",
+    "stopMonitor": "Detener monitorización",
     "audioUnavailable": "Audio no disponible. Compruebe los permisos de reproducción y actualice.",
     "title": "Alarmas gestionadas · Prueba",
     "notice": "Actualización manual. Las acciones de prueba no afectan a las alarmas reales.",

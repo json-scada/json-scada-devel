@@ -54,6 +54,7 @@ async function operate(db, token, op, input, session) {
   check(actor, 'FORBIDDEN', 403)
   const groups = actor.rights.group1List
   const scope = groups.length ? { group1: { $in: groups } } : {}
+  if (op === 'audio') return audio.overview(db, scope, opts, check)
   const rows = db.collection('managedAlarmOccurrences')
   const owners = db.collection('managedAlarmOwners')
   const snapshots = db.collection('managedAlarmSnapshots')
@@ -294,6 +295,7 @@ async function operate(db, token, op, input, session) {
 }
 
 let inFlight = 0
+let audioReads = 0
 const initialized = new WeakMap()
 async function execute(db, token, op, input) {
   check(enabled && db?.databaseName === 'alarm_test', 'DISABLED', 404)
@@ -311,10 +313,12 @@ async function execute(db, token, op, input) {
         op === 'silence' ? ['route', 'generation'].includes(key) : key === field
       )
   )
-  check(inFlight < 4, 'BUSY', 503)
+  // Reserve half the existing capacity for operator requests.
+  check(inFlight < 4 && (op !== 'audio' || audioReads < 2), 'BUSY', 503)
   inFlight++
+  if (op === 'audio') audioReads++
   try {
-    if (!initialized.has(db)) {
+    if (op !== 'audio' && !initialized.has(db)) {
       initialized.set(
         db,
         db
@@ -326,7 +330,7 @@ async function execute(db, token, op, input) {
           })
       )
     }
-    await initialized.get(db)
+    if (op !== 'audio') await initialized.get(db)
     return await db.client.withSession((session) =>
       session.withTransaction(() => operate(db, token, op, input, session), {
         readConcern: { level: 'snapshot' },
@@ -340,6 +344,7 @@ async function execute(db, token, op, input) {
     if (e.message === 'INVALID_PRINCIPAL') throw new Refusal('FORBIDDEN', 403)
     throw new Refusal('UNAVAILABLE', 503)
   } finally {
+    if (op === 'audio') audioReads--
     inFlight--
   }
 }

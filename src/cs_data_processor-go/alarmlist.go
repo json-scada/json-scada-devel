@@ -28,6 +28,9 @@ import (
 // alarmMaxBatch is the most alarm changes written in one ordered bulk write.
 const alarmMaxBatch = 500
 
+// Limit consecutive work on a hot point so telemetry gets frequent turns.
+const alarmPointBatch = 64
+
 // alarmOp is the alarm list change of one processed point update.
 type alarmOp struct {
 	pointKey   bson.RawValue // the point _id
@@ -106,34 +109,65 @@ func alarmDocument(fd rawDoc, a alarmFields) bson.D {
 	return d
 }
 
-// Build once per change, before retrying. If MongoDB applied the writes
-// but lost the reply, exclude our own occurrence from deactivation and
-// leave its acknowledgement and other fields untouched on replay.
-func (op alarmOp) models() []mongo.WriteModel {
-	var m []mongo.WriteModel
-	var id bson.ObjectID
-	if op.doc != nil {
-		id = bson.NewObjectID()
-	}
-	if op.deactivate {
-		filter := bson.D{{Key: "pointKey", Value: op.pointKey}, {Key: "active", Value: true}}
-		if op.doc != nil {
-			filter = append(filter, bson.E{Key: "_id", Value: bson.D{{Key: "$ne", Value: id}}})
-		}
-		m = append(m, mongo.NewUpdateManyModel().
-			SetFilter(filter).
-			SetUpdate(bson.D{{Key: "$set", Value: bson.D{
+// The first clear for each point ends all pre-existing active alarms.
+// Protect every ID inserted after it, even on replay of a committed prefix.
+// Later clears target only the IDs produced since the previous clear.
+type alarmBatchPoint struct {
+	first   *mongo.UpdateManyModel
+	ids     []bson.ObjectID
+	cleared int
+}
+
+func alarmModels(changes []alarmOp) []mongo.WriteModel {
+	models := make([]mongo.WriteModel, 0, 2*len(changes))
+	points := make(map[string]*alarmBatchPoint)
+	for _, op := range changes {
+		key := idKey(op.pointKey)
+		point := points[key]
+		if op.deactivate {
+			update := bson.D{{Key: "$set", Value: bson.D{
 				{Key: "active", Value: false},
 				{Key: "timeTagNormal", Value: op.now},
-			}}}))
+			}}}
+			if point == nil {
+				// Insert-only changes before this clear belong to its targets.
+				point = &alarmBatchPoint{}
+				points[key] = point
+				point.first = mongo.NewUpdateManyModel().SetFilter(bson.D{
+					{Key: "pointKey", Value: op.pointKey}, {Key: "active", Value: true},
+				}).SetUpdate(update)
+				models = append(models, point.first)
+			} else {
+				for _, id := range point.ids[point.cleared:] {
+					models = append(models, mongo.NewUpdateOneModel().SetFilter(bson.D{
+						{Key: "_id", Value: id}, {Key: "active", Value: true},
+					}).SetUpdate(update))
+				}
+				point.cleared = len(point.ids)
+			}
+		}
+		if op.doc != nil {
+			id := bson.NewObjectID()
+			if point != nil {
+				point.ids = append(point.ids, id)
+			}
+			models = append(models, mongo.NewUpdateOneModel().
+				SetFilter(bson.D{{Key: "_id", Value: id}}).
+				SetUpdate(bson.D{{Key: "$setOnInsert", Value: op.doc}}).
+				SetUpsert(true))
+		}
 	}
-	if op.doc != nil {
-		m = append(m, mongo.NewUpdateOneModel().
-			SetFilter(bson.D{{Key: "_id", Value: id}}).
-			SetUpdate(bson.D{{Key: "$setOnInsert", Value: op.doc}}).
-			SetUpsert(true))
+	for _, point := range points {
+		if len(point.ids) == 0 {
+			continue
+		}
+		exclude := bson.D{{Key: "$nin", Value: point.ids}}
+		if len(point.ids) == 1 {
+			exclude = bson.D{{Key: "$ne", Value: point.ids[0]}}
+		}
+		point.first.Filter = append(point.first.Filter.(bson.D), bson.E{Key: "_id", Value: exclude})
 	}
-	return m
+	return models
 }
 
 func (p *Processor) emitAlarm(op alarmOp) {
@@ -165,45 +199,38 @@ func (p *Processor) alarmWriter(ctx context.Context) {
 	})
 }
 
-// Each retryable batch contains at most one change per point. Otherwise
-// replaying an earlier change could deactivate a later occurrence.
+// Drain only changes already queued. Never wait to fill a batch.
 func (p *Processor) writeAlarms(ctx context.Context, write func([]mongo.WriteModel) error) {
-	var next *alarmOp
 	for ctx.Err() == nil {
 		var first alarmOp
-		if next != nil {
-			first, next = *next, nil
-		} else {
-			select {
-			case <-ctx.Done():
-				return
-			case first = <-p.alarmCh:
-			}
+		select {
+		case <-ctx.Done():
+			return
+		case first = <-p.alarmCh:
 		}
-		batch := first.models()
-		seen := map[string]bool{idKey(first.pointKey): true}
-	drain:
-		for len(seen) < alarmMaxBatch {
-			select {
-			case op := <-p.alarmCh:
+		n := min(alarmMaxBatch, 1+len(p.alarmCh))
+		changes := make([]alarmOp, 1, n)
+		changes[0] = first
+		if n > 1 {
+			counts := map[string]int{idKey(first.pointKey): 1}
+			for len(changes) < n {
+				op := <-p.alarmCh
+				changes = append(changes, op)
 				key := idKey(op.pointKey)
-				if seen[key] {
-					next = &op
-					break drain
+				counts[key]++
+				if counts[key] == alarmPointBatch {
+					break
 				}
-				seen[key] = true
-				batch = append(batch, op.models()...)
-			default:
-				break drain
 			}
 		}
+		batch := alarmModels(changes)
 		for delay := 100 * time.Millisecond; ctx.Err() == nil; delay = min(2*delay, 5*time.Second) {
 			err := write(batch)
 			if err == nil || ctx.Err() != nil {
 				break
 			}
 			M.Inc(CntErrors, 1)
-			Log(LogLevelMin, "Alarm list - retrying %d changes in %v: %v", len(seen), delay, err)
+			Log(LogLevelMin, "Alarm list - retrying %d changes in %v: %v", len(changes), delay, err)
 			sleepCtx(ctx, delay)
 		}
 	}

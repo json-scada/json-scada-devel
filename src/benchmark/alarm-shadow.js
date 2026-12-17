@@ -680,6 +680,11 @@ async function test(
   assert.equal((await checkpoint()).inputs, expected)
 }
 async function main(managed) {
+  if (!integrationOnly && !ledger && !faults)
+    assert(
+      Number.isInteger(pairs) && pairs >= 15 && pairs <= 100,
+      'require 15–100 pairs',
+    )
   const bursts = managed ? 160 : 80
   console.log(work)
   for (const [bin, src] of [
@@ -764,79 +769,11 @@ async function main(managed) {
     console.log('Shadow recovery passed for both processors')
     return
   }
-  // Paired comparison per pair of adjacent windows. The estimate is the
-  // Hodges-Lehmann median of the Walsh averages of on/off log ratios. The
-  // bound is the one-sided exact Wilcoxon confidence bound on the favourable
-  // side, Bonferroni-corrected over the eight gated metrics. A metric fails
-  // only when the estimate is beyond its budget and the bound excludes no
-  // change: material and statistically detectable.
-  const gated = { rate: -2, p50: 20, p99: 20, receiveP99: 20 }
-  const alpha = 0.05 / (Object.keys(gated).length * 2)
-  const critical = (() => {
-    let dist = [1]
-    for (let k = 1; k <= pairs; k++) {
-      const next = Array(dist.length + k).fill(0)
-      dist.forEach((v, i) => {
-        next[i] += v
-        next[i + k] += v
-      })
-      dist = next
-    }
-    let acc = 0,
-      c = 0
-    for (const v of dist) {
-      acc += v
-      if (acc / 2 ** pairs > alpha) break
-      c++
-    }
-    return c
-  })()
-  const percent = (x) => +(100 * (Math.exp(x) - 1)).toFixed(2)
-  const summary = []
-  for (const lang of ['go', 'node']) {
-    const leg = (on) =>
-      results
-        .filter((r) => r.lang === lang && r.on === on)
-        .sort((a, b) => a.pair - b.pair)
-    const median = (rows, key) =>
-      rows.map((r) => r[key]).sort((a, b) => a - b)[Math.floor(rows.length / 2)]
-    for (const key of ['offered', 'rate', 'p50', 'p99', 'receiveP99']) {
-      const off = leg(false),
-        on = leg(true)
-      const ratios = off.map((r, i) => Math.log(on[i][key] / r[key]))
-      const walsh = []
-      for (let i = 0; i < ratios.length; i++)
-        for (let j = i; j < ratios.length; j++)
-          walsh.push((ratios[i] + ratios[j]) / 2)
-      walsh.sort((a, b) => a - b)
-      const mid = walsh.length / 2
-      const estimate =
-        walsh.length % 2
-          ? walsh[Math.floor(mid)]
-          : (walsh[mid - 1] + walsh[mid]) / 2
-      const row = {
-        lang,
-        key,
-        off: median(off, key),
-        on: median(on, key),
-        estimate: percent(estimate),
-      }
-      if (key in gated) {
-        const rate = key === 'rate'
-        // critical 0 means too few pairs for any bound at this level.
-        row.bound = critical
-          ? percent(rate ? walsh[walsh.length - critical] : walsh[critical - 1])
-          : null
-        row.regression =
-          row.bound != null &&
-          (rate
-            ? row.estimate < gated[key] && row.bound < 0
-            : row.estimate > gated[key] && row.bound > 0)
-      }
-      summary.push(row)
-    }
-  }
-  console.table(summary)
+  const qualification = require('./alarm-qualification').qualify({
+    results, rejected, pairs, points: count, bursts,
+  })
+  console.table(qualification.summary)
+  console.log(qualification.status, qualification.misses)
   fs.writeFileSync(
     path.join(work, 'results.json'),
     JSON.stringify(
@@ -861,31 +798,16 @@ async function main(managed) {
         enrolled: 1,
         bursts,
         pairs,
-        alpha,
+        ...qualification,
         results,
         rejected,
-        summary,
         comparisons,
       },
       null,
       2,
     ) + '\n',
   )
-  // Every window must offer the full load and drain it losslessly (checked
-  // above). Sustained throughput is judged on each leg's median window: a
-  // single host stall can pull one window below 1,960/s without shadow load.
-  assert.ok(
-    results.every((r) => r.offered >= 1980 && r.p99 > 0),
-    'offered rate too low',
-  )
-  assert.ok(
-    summary.every((m) => m.key !== 'rate' || Math.min(m.off, m.on) >= 1960),
-    'median sustained rate too low',
-  )
-  assert.ok(
-    summary.every((m) => !m.regression),
-    'investigate latency or throughput regression',
-  )
+  assert.equal(qualification.status, 'pass', 'processor qualification ' + qualification.status)
 }
 async function run(managed) {
   try {

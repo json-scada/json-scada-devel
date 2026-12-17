@@ -26,6 +26,8 @@
     "browser": "Navegador",
     "speaker": "Alto-falante",
     "tone": "Tom",
+    "monitor": "Monitorar áudio",
+    "stopMonitor": "Parar monitoramento",
     "audioUnavailable": "Áudio indisponível. Verifique as permissões de reprodução e atualize.",
     "title": "Alarmes gerenciados · Teste",
     "notice": "Atualização manual. As ações de teste não alteram os alarmes reais.",

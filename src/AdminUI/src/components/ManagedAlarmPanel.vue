@@ -21,12 +21,17 @@
       <v-alert v-if="receipt" type="success" density="compact" role="status">
         {{ t('managed.ack') }} ✓ · {{ receipt.count }} · {{ date(receipt.at) }}
       </v-alert>
+      <v-alert v-if="data?.audioUnavailable || blocked" type="warning" density="compact">
+        {{ t('managed.audioUnavailable') }}
+      </v-alert>
+      <div v-if="armed" class="d-flex flex-wrap align-center ga-2 px-3 mb-2" role="status">
+        <b>{{ armed.group1 }} · {{ armed.position }}</b>
+        <span>{{ t('managed.tone') }} {{ liveTone ?? '—' }}</span>
+        <v-btn size="small" @click="disarm">{{ t('managed.stopMonitor') }}</v-btn>
+      </div>
       <v-card-text v-if="data" class="pa-3">
         <v-alert v-if="data.limited" type="warning" density="compact" class="mb-2">
           {{ t('managed.limited') }}
-        </v-alert>
-        <v-alert v-if="data.audioUnavailable || blocked" type="warning" density="compact">
-          {{ t('managed.audioUnavailable') }}
         </v-alert>
         <template v-if="!preview">
           <div v-for="desk in data.audio" :key="desk.route" class="d-flex flex-wrap align-center ga-2 mb-2">
@@ -34,7 +39,11 @@
             <b>{{ desk.group1 }} · {{ desk.position }}</b>
             <span>{{ t('managed.' + desk.output) }} · {{ t('managed.tone') }} {{ desk.point.beepType }}</span>
             <v-spacer />
-            <v-btn v-if="desk.output === 'browser' && desk.point.value" size="small"
+            <v-btn v-if="desk.output === 'browser' && !armed" size="small" variant="tonal"
+              :disabled="busy" @click="arm(desk)">
+              {{ t('managed.monitor') }} {{ preferred === binding(desk) ? '★' : '' }}
+            </v-btn>
+            <v-btn v-if="desk.output === 'browser' && desk.point.value && !armed" size="small"
               :disabled="busy" variant="tonal" @click="play(desk)">{{ t('managed.play') }}</v-btn>
             <v-btn v-if="canAck && desk.point.value" size="small" variant="outlined"
               :disabled="busy" @click="silence(desk)">{{ t('tabularViewer.silenceBeep') }}</v-btn>
@@ -93,6 +102,7 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref, shallowRef } from 'vue'
 import { useI18n } from 'vue-i18n'
+import { getUserSetting, setUserSetting } from '../lib/viewerHelpers'
 import ManagedControls from './ManagedControls.vue'
 
 defineProps({ canAck: Boolean })
@@ -108,6 +118,65 @@ const error = ref('')
 const busy = ref(false)
 const lifetime = new AbortController()
 const blocked = ref(false)
+const binding = d => JSON.stringify([d.route, d.group1, d.position, d.output])
+const preferred = ref(getUserSetting('managedAudioDesk'))
+const armed = shallowRef(null)
+const liveTone = ref(null)
+let monitor
+function disarm() {
+  monitor?.abort()
+  monitor = null
+  armed.value = null
+  liveTone.value = null
+}
+function arm(desk) {
+  stopSound()
+  disarm()
+  blocked.value = false
+  const controller = new AbortController()
+  monitor = controller
+  const key = binding(desk)
+  preferred.value = key
+  setUserSetting('managedAudioDesk', key)
+  armed.value = desk
+  let timer, player, generation, next = 0
+  controller.signal.addEventListener('abort', () => {
+    clearTimeout(timer)
+    player?.pause()
+  })
+  function failed() {
+    if (controller.signal.aborted) return
+    disarm()
+    blocked.value = true
+  }
+  async function poll() {
+    try {
+      const result = await request('audio', {}, controller.signal)
+      if (controller.signal.aborted) return
+      const state = result.audio?.find(d => binding(d) === key)
+      if (!state || result.audioUnavailable) return failed()
+      const tone = state.point.beepType
+      liveTone.value = tone
+      if (!tone || generation !== state.generation) {
+        player?.pause()
+        player = null
+        next = 0
+        generation = state.generation
+      }
+      if (tone && performance.now() >= next && (!player || player.ended)) {
+        player = new Audio(tone === 2 ? '/sounds/critical.wav' : '/sounds/noncritical.wav')
+        const current = player
+        current.onerror = () => { if (player === current) failed() }
+        next = performance.now() + (tone === 2 ? 1000 : 3000)
+        await Promise.race([current.play(), new Promise((_, reject) =>
+          AbortSignal.timeout(3000).addEventListener('abort', reject, { once: true }))])
+      }
+      if (player && !player.ended && performance.now() > next + 3000) return failed()
+      if (!controller.signal.aborted) timer = setTimeout(poll, 500)
+    } catch { failed() }
+  }
+  poll()
+}
 let sound
 function stopSound() {
   sound?.pause()
@@ -151,11 +220,11 @@ function resetPreview() {
   error.value = ''
 }
 
-async function request(op, body = {}) {
+async function request(op, body = {}, signal = lifetime.signal) {
   const response = await fetch('/Invoke/auth/managedAlarms/' + op, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
-    signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(10000)]),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(op === 'audio' ? 3000 : 10000)]),
   })
   const result = await response.json()
   if (result.ok === false && !result.code) throw new Error('FORBIDDEN')
@@ -217,7 +286,7 @@ function confirm() {
   })
 }
 onMounted(refresh)
-onUnmounted(() => { stopSound(); lifetime.abort() })
+onUnmounted(() => { disarm(); stopSound(); lifetime.abort() })
 </script>
 
 <style scoped>

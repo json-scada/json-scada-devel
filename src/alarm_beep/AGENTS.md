@@ -15,7 +15,7 @@ Node.js service that reads the state of the reserved `realtimeData` point `_id =
 - **Pattern:** standard Node.js app (`app-defs.js`, `load-config.js`, `simple-logger.js`)
 - **Config:** `conf/json-scada.json` (`JS_CONFIG_FILE`); `JS_ALARM_BEEP_INSTANCE` / `JS_ALARM_BEEP_LOGLEVEL`
 
-- `position-speaker.js` owns the isolated one-shot Phase H3 speaker adapter. Keep it outside the installed poller. Bind it to one route and use the ALSA null device in automated checks.
+- `position-speaker.js` owns the isolated speaker adapter and opt-in workstation monitor. Require the configured route, station, position and speaker output on every read. Report failures, retry from fresh evidence and never play a cached demand on outage. Keep it outside the installed poller. Bind it to one route and use the ALSA null device in automated checks.
 
 ## Work Guidance
 

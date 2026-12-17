@@ -7,7 +7,7 @@ const assert = require('node:assert/strict')
 const { execFileSync, spawnSync } = require('node:child_process')
 const { createHash } = require('node:crypto')
 const root = path.resolve(__dirname, '../..')
-const version = 'isa18-2-3.0.0-rc.3'
+const version = 'isa18-2-3.0.0-rc.4'
 const [out, controlExit, shadowExit, viewerExit] = process.argv.slice(2)
 assert.equal(path.dirname(out), path.join(__dirname, 'work'))
 assert.match(path.basename(out), /^release-\w+$/)
@@ -21,53 +21,18 @@ const comparison = JSON.parse(read('comparison.json'))
 const control = JSON.parse(read('control.json'))
 const shadow = JSON.parse(read('shadow.json'))
 assert.equal(Object.keys(comparison.results).length, 13)
-const failures = [...comparison.failures]
-// rc.1 stays blocked on its five-pair median screen (phase-k5-initial.json)
-// and rc.2 on a median of per-round API p99 (phase-k5-rc2-comparison.json).
-// rc.3 uses the paired gate computed by alarm-shadow.js, pooled API
-// percentiles and an A/A control: when the host alone trips the gate the run is inconclusive
-// and the candidate stays blocked.
-function screen(report, label, comparison) {
-  assert.equal(report.comparison, comparison)
-  assert(report.pairs >= 15, label + ' pairs')
-  assert.equal(report.results.length, 4 * report.pairs)
-  assert.equal(report.summary.length, 10)
-  // Repeated pairs replace windows whose generator fell behind (at most
-  // three per processor); the rejected rows travel with the evidence.
-  assert(report.rejected.length <= 12, label + ' rejected windows')
-  for (const lang of ['go', 'node']) {
-    const rows = report.results.filter((r) => r.lang === lang)
-    for (const on of [true, false]) {
-      const leg = rows.filter((r) => r.on === on)
-      assert.equal(new Set(leg.map((r) => r.pair)).size, report.pairs)
-      for (const r of leg) {
-        assert.equal(r.sent, 8000)
-        assert.equal(r.processed, r.sent)
-        if (!(r.offered >= 1980 && r.p99 > 0))
-          failures.push(
-            [label, lang, r.pair, on ? 'on' : 'off', 'offered'].join(' '),
-          )
-      }
-    }
-    for (const key of ['rate', 'p50', 'p99', 'receiveP99']) {
-      const row = report.summary.find((r) => r.lang === lang && r.key === key)
-      assert(Number.isFinite(row?.estimate) && Number.isFinite(row?.bound))
-      if (key === 'rate' && Math.min(row.off, row.on) < 1960)
-        failures.push([label, lang, 'median rate'].join(' '))
-      if (row.regression) failures.push([label, lang, key].join(' '))
-    }
-  }
-}
-let before = failures.length
-screen(control, 'control', 'A/A control without shadow')
-if (controlExit !== '0' && before === failures.length)
-  throw Error('Unexpected control benchmark failure')
-before = failures.length
-screen(shadow, 'shadow', 'shadow off vs on')
-if (shadowExit !== '0' && before === failures.length)
-  throw Error('Unexpected shadow benchmark failure')
-if (viewerExit !== '0' && !comparison.failures.length)
-  throw Error('Incomplete API or viewer comparison')
+const qualification = require('./alarm-qualification').decision(
+  control,
+  shadow,
+  comparison,
+)
+const { failures } = qualification
+for (const [exit, passed] of [
+  [controlExit, control.status === 'pass'],
+  [shadowExit, shadow.status === 'pass'],
+  [viewerExit, !comparison.failures.length],
+])
+  assert.equal(exit, passed ? '0' : '1', 'unexpected benchmark exit')
 fs.mkdirSync(stage)
 function target(name) {
   const dest = path.join(stage, name)
@@ -107,9 +72,23 @@ for (const job of ['fast', 'replica']) {
         /^ok \d+ - older clients share mixed ownership/.test(r.test),
       ),
     )
-    assert.equal(
-      trace.filter((r) => r.phase?.startsWith('fault ') && r.passed).length,
-      14,
+    const cases = [
+      'inconsistent-restore',
+      'capture',
+      'commit',
+      'journal',
+      'publish',
+      'handover-commit',
+      'handover-publish',
+      'timer',
+    ]
+    const faults = trace.filter((r) => r.phase?.startsWith('fault '))
+    assert(faults.every((r) => r.passed === true))
+    assert.deepEqual(
+      faults.map((r) => r.processor + ' ' + r.phase).sort(),
+      ['go', 'node']
+        .flatMap((lang) => cases.map((name) => lang + ' fault ' + name))
+        .sort(),
     )
   }
   const text = trace.map((r) => JSON.stringify(r)).join('\n')
@@ -120,6 +99,13 @@ for (const job of ['fast', 'replica']) {
 }
 for (const name of ['comparison', 'control', 'shadow'])
   copy(name + '.json', 'evidence/' + name + '.json', out)
+require('./alarm-evidence').stageSamples(out, path.join(stage, 'evidence'))
+copy('src/AdminUI/tools/compare-alarms.mjs', 'evidence/compare-alarms.mjs')
+copy('src/benchmark/alarm-qualification.js', 'evidence/alarm-qualification.js')
+fs.writeFileSync(
+  target('evidence/qualification.json'),
+  JSON.stringify(qualification, null, 2) + '\n',
+)
 for (const name of [
   'alarm-benchmark',
   'phase-k2-results',
@@ -130,6 +116,9 @@ for (const name of [
   'phase-k5-paired',
   'phase-k5-shared',
   'phase-k5-rc2-comparison',
+  'phase-k5-rc3',
+  'phase-l5-results',
+  'phase-l8-replay',
 ])
   copy('isa18-2_plan/' + name + '.json', 'evidence/' + name + '.json')
 for (const name of [
@@ -164,9 +153,11 @@ for (const name of [
     !fs.existsSync(path.join(root, 'src/AdminUI', name)),
     'Local UI environment file: ' + name,
   )
-for (const name of run('git', ['ls-files', server, 'src/backup-mongo']).split(
-  '\n',
-)) {
+for (const name of new Set([
+  ...run('git', ['ls-files', server, 'src/backup-mongo']).split('\n'),
+  server + '/alarm-deadlines.js',
+  server + '/app/services/ownership-preflight.js',
+])) {
   if (
     /\/(README\.md|package(-lock)?\.json)$|\.js$/.test(name) &&
     !/(\.test|alarm-regression)\.js$/.test(name)
@@ -210,6 +201,8 @@ for (const name of assets) {
 for (const command of [
   'index',
   'alarm-schema',
+  'alarm-deadlines',
+  'alarm-export',
   'alarm-report',
   'alarm-transfer',
   'verify-alarm-audit',
@@ -263,12 +256,35 @@ for (const platform of ['linux-amd64', 'linux-arm64', 'windows-amd64']) {
 // Save the local implementation delta for exact replay from the base commit.
 // Never collect arbitrary untracked files, private configuration or build output.
 const replayFiles = [
+  ...run('git', ['ls-files', 'src/AdminUI/src/locales/*.json']).split('\n'),
+  'src/AdminUI/src/components/ManagedAlarmPanel.vue',
+  'src/alarm_beep/position-speaker.js',
+  'src/cs_data_processor-go/alarmlist.go',
+  'src/cs_data_processor-go/alarmlist_test.go',
+  'src/cs_data_processor/alarmlist.js',
+  'src/cs_data_processor/alarmlist.test.js',
+  'src/server_realtime_auth/alarm-schema.js',
+  'src/server_realtime_auth/alarm-transfer.js',
+  'src/server_realtime_auth/app/controllers/auth.controller.js',
+  'src/server_realtime_auth/app/services/alarm-writers.js',
+  'src/server_realtime_auth/app/services/managed-alarms.js',
+  'src/server_realtime_auth/app/services/managed-controls.js',
+  'src/server_realtime_auth/app/services/transfer-review.js',
+  'src/server_realtime_auth/graphql-server.js',
+  'src/server_realtime_auth/index.js',
   'src/server_realtime_auth/alarm-regression.js',
   'src/alarm-management-go/main.go',
   'src/alarm-management-go/store.go',
   'src/alarm-management-go/fault.go',
   'src/alarm-management-go/nofault.go',
   'src/benchmark/alarm-checks.js',
+  'src/benchmark/alarm-qualification.js',
+  'src/benchmark/alarm-qualification.test.js',
+  'src/benchmark/alarm-evidence.js',
+  'src/server_realtime_auth/alarm-deadlines.js',
+  'src/server_realtime_auth/app/services/ownership-preflight.js',
+  'isa18-2_plan/phase-l5-results.json',
+  'isa18-2_plan/phase-l8-replay.json',
   'src/benchmark/alarm-shadow.js',
   'src/benchmark/alarm-faults.js',
   'src/benchmark/package.json',
@@ -317,6 +333,7 @@ const metadata = {
   liveOwner: 'legacy',
   managedActivation: false,
   shadowAutostart: false,
+  performanceStatus: qualification.status,
   performanceFailures: failures,
   status: failures.length ? 'blocked' : 'local candidate for assessment',
 }
@@ -342,6 +359,8 @@ run(
 // Use only local locked dependencies and no credentials. Neither entry point
 // may try to use an installed database or an implicit site configuration.
 const extracted = path.join(verify, version)
+run(process.execPath, ['evidence/compare-alarms.mjs', '--replay'], extracted)
+run(process.execPath, ['evidence/alarm-qualification.js'], extracted)
 function expectUsage(command, args, pattern) {
   const result = spawnSync(command, args, {
     cwd: extracted,

@@ -26,6 +26,8 @@
     "browser": "Browser",
     "speaker": "Altoparlante",
     "tone": "Tono",
+    "monitor": "Monitora audio",
+    "stopMonitor": "Interrompi monitoraggio",
     "audioUnavailable": "Audio non disponibile. Controlla i permessi di riproduzione e aggiorna.",
     "title": "Allarmi gestiti · Test",
     "notice": "Aggiornamento manuale. Le azioni di prova non modificano gli allarmi reali.",

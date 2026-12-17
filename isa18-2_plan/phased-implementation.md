@@ -221,7 +221,7 @@ Run `npm run build` in `src/AdminUI`, then `MANAGED_UI=1 node --test --test-name
 
 An authorized overview combines test point −1 with unacknowledged managed occurrences, including returned occurrences. The desk receives a point-shaped projection and a generation identifying the exact demand set. Silence rechecks station scope and acknowledgement permission. Its transaction stores the reviewed keys and a receipt against one route. A concurrent arrival remains audible even when it arrives just before commit. The other desk keeps its own state.
 
-The legacy point alone cannot distinguish successive arrivals of the same tone. The fixture supplies a generation and tone per active station. If those inputs are missing, the panel warns and the server refuses silence. No live writer or automatic audio service is enabled. The physical adapter and manual browser playback consume mutually exclusive routes. Hardware audibility, continuous delivery, coordinator health, fallback and live legacy generation capture still need qualification before mixed operation.
+The legacy point alone cannot distinguish successive arrivals of the same tone. The fixture supplies a generation and tone per active station. If those inputs are missing, the panel warns and the server refuses silence. No live writer or automatic audio service is enabled. The workstation and browser monitors consume mutually exclusive routes. L4 adds continuous laboratory playback. Hardware audibility, fallback and live legacy generation capture still need qualification before mixed operation.
 
 Run the H2 production build, then `MANAGED_UI=1 node --test --test-name-pattern='position audio|managed viewer' alarm-regression.js` with Playwright Core available. Exercise workstation speakers on an isolated bench before enabling any hardware. Linux automation uses the ALSA null device. Verify legacy and managed priority, silence, repeats, stale snapshots, blocked playback and scope changes. Stop on hidden demand or a cross-position effect.
 
@@ -240,7 +240,7 @@ The run passed the median screening thresholds. The worst Node.js receive window
 
 The test viewer shows independent restrictions per definition. The server charges the full requested shelf duration against the binding budget even after early removal. Approved mode rules require a fresh, stable, good-quality match. Missing, stale, conflicting or oscillating signals withdraw automatic suppression and display a warning. Overdue work remains open. A maintainer records the work reference, risk, coordination, alternative monitoring and test evidence. A different authorized operator restores service after a passing test. The outgoing operator records a handover and another operator accepts it.
 
-The trusted fixture supplies the approved binding, mode evidence and one pending qualification per binding. On refresh or action the server checks deadlines, including after restart. The countdown is local. An active qualification requires fresh evidence and release of every restriction before presentation. An inactive qualification clears without presentation. The owner sequence, version, event history and publication commit together. Replay preserves earlier acknowledgements. Existing visible and returned demands retain their acknowledgement requirements.
+The trusted fixture supplies the approved binding, mode evidence and one pending qualification per binding. The server checks deadlines on refresh or action. The L7 laboratory worker also checks them without a viewer, including after restart. The countdown is local. An active qualification requires fresh evidence and release of every restriction before presentation. An inactive qualification clears without presentation. The owner sequence, version, event history and publication commit together. Replay preserves earlier acknowledgements. Existing visible and returned demands retain their acknowledgement requirements.
 
 After building AdminUI, run `MANAGED_UI=1 node --test --test-name-pattern='managed impairment|managed viewer' alarm-regression.js` in `src/server_realtime_auth` with Playwright Core available. Verify concurrent release, shelf expiry across downtime, failed testing, changed authority, shift acceptance and unchanged live collections. Production still needs a qualified input feed, independent deadline processing, escalation delivery and H5–H6 protection.
 
@@ -482,7 +482,7 @@ An intervening trial stopped at 8,177 processed changes against 8,000 offered in
 
 **Performance investigation.** An A/A control without the shadow reader failed the same screen, so the misses came from the method and host noise rather than the shadow. Separate evidence storage did not change the outcome. rc.2 counts rate after pipeline fill and runs 15 pairs. It gates the paired Hodges-Lehmann estimate against the unchanged budgets, with a Bonferroni-corrected Wilcoxon bound, an A/A control and repeat of pairs whose generator fell behind. See the [paired gate](../src/benchmark/README.md#phase-g-processor-isolation-check). Under this gate the control and both shadow runs (`phase-k5-control.json`, `phase-k5-paired.json`, `phase-k5-shared.json`) showed no regression. The largest estimate was Node.js receive p99 +9.67% with evidence on the shared disk. `release-3.md` records the details and the remaining false-alarm risk. rc.2 then passed the processor gate but stayed blocked on acknowledgement p99 +62.47%. That figure was a median of five per-round p99 values, each the second slowest of 100 requests. From rc.3 the API comparison pools 1,000 requests per side (`phase-k5-rc2-comparison.json`).
 
-**3.0.0-rc.3 is a local candidate for assessment.** With seed 185 the fast and replica jobs, A/A control, processor gate and all 13 API, query, viewer and heap comparisons passed. No pair needed a repeat. The largest shadow estimate was Go receive p99 +10.87%, and no metric regressed. In the control, Node.js receive p99 reached +23.65% with a bound of −1.20%, so the host alone sits near that budget. Acknowledgement p99 rose 7.66% over pooled requests. See `phase-k5-rc3.json`. Treat this as shared-host screening evidence, not site qualification. The K2 alarm-insert delay of 11–18 seconds in a 1,024-transition single-point burst also occurs without the shadow reader. It is existing processor behavior outside this backlog.
+**3.0.0-rc.3 passed its historical screen.** With seed 185 the fast and replica jobs, A/A control, processor gate and all 13 API, query, viewer and heap comparisons passed. No pair needed a repeat. The largest shadow estimate was Go receive p99 +10.87%, and no metric regressed. In the control, Node.js receive p99 reached +23.65% with a bound of −1.20%, so the host alone sits near that budget. Acknowledgement p99 rose 7.66% over pooled requests. See `phase-k5-rc3.json`. Treat this as shared-host screening evidence, not site qualification. The K2 alarm-insert delay of 11–18 seconds in a 1,024-transition single-point burst also occurs without the shadow reader. It is existing processor behavior outside this backlog.
 
 The 13 API, query, viewer and heap comparisons passed the A4 limits against `74e6e5dc`. Median read p95 rose 14.89% within the 20% allowance. Read p99 decreased 3.16% and acknowledgement p99 decreased 16.23%. See `phase-k5-comparison.json`, `phase-k5-initial.json` and `phase-k5-repeat.json` for rc.1. The archive passed extraction, hash, replay patch and missing-configuration checks. K5 assembly is complete. The separate Release 3 check remains open.
 
@@ -512,6 +512,67 @@ Run `npm run alarm-faults` from `src/benchmark` with both processors. Verify tha
 - [x] **L3** Supply the committed reporting journal from live alarm changes. See [live reporting exporter](../src/server_realtime_auth/README.md#live-reporting-exporter).
 
 Run the standalone exporter against a dedicated non-voting secondary and a separate reporting replica. Test legacy and managed evidence, real change stream resumption, writer contention, conflicting journal writes and recovery through the I1 worker. Keep legacy routes explicit and leave delivery and staffing unknown without independent evidence. Scheduling calculations and enabling managed production writers remain separate.
+
+- [ ] **L4** Continuous browser and workstation annunciation is implemented in the H3 laboratory. Physical commissioning remains open.
+
+Build AdminUI and run `MANAGED_UI=1 node --test --test-name-pattern="position audio|managed viewer" alarm-regression.js` with Playwright Core available in `src/server_realtime_auth`. Verify scope, repeated playback, blocked audio, changed desk, player failure, restart and silence followed by a new generation. Follow the [workstation checks](../src/alarm_beep/README.md#workstation-checks) on an isolated bench. Record actual audible delivery before closing H3. The laboratory does not supply live legacy generation tracking or automatic output failover.
+
+- [ ] **L5** Both ordered alarm writers now batch repeated changes to the same point. The persistence backlog improved in the K2 burst. Sustained realtime performance qualification remains open.
+
+### L5 alarm persistence verification
+
+The first clear for a point excludes all its subsequent insert IDs within the batch. Later clears address only intervening occurrences that are still active. Insert-only upserts and fixed IDs protect acknowledgements and return times if a committed prefix runs again. The writers drain immediately and stop at 500 changes or when any one point reaches 64 changes. Queue backpressure and acknowledgement requirements remain in force. This assumes the existing single ordered alarm writer for each point.
+
+Run `go vet ./... && go test ./...` in `src/cs_data_processor-go`, `npm test` in `src/cs_data_processor` and `npm run alarm-ledger` in `src/benchmark`. Retain the separate K2 reference. The L5 run also replayed every prefix of a 14-operation Node.js bulk against disposable MongoDB, acknowledged all visible rows before retry and replayed the whole batch twice. All 15 cuts preserved the expected final states, return times and acknowledgements.
+
+`phase-l5-results.json` contains five six-case summaries. The shared-storage runs used the original writers at `25b0cb5e` (`baseline`), an intermediate implementation with only a 500-change limit (`initial`) and the final per-point limit (`bounded`). The intermediate Go stream run offered only 756 updates/s and reached 371 ms point p99. The following shared-storage comparison uses the final limit. Each cell shows baseline → bounded.
+
+| Processor | Input | Alarm insertion p99, ms | Peak queued alarms | Realtime point p99, ms | Offered updates/s |
+|---|---|---:|---:|---:|---:|
+| Go | Stream | 19,189 → 121 | 1,000 → 64 | 74.2 → 71.2 | 1,274 → 1,280 |
+| Go | Batch lookup | 18,035 → 436 | 991 → 491 | 70.1 → 90.6 | 1,281 → 1,281 |
+| Go | TTL queue | 18,435 → 225 | 994 → 139 | 60.2 → 55.0 | 1,280 → 1,280 |
+| Node.js | Stream | 10,876 → 111 | 978 → 53 | 96.8 → 87.6 | 1,280 → 1,244 |
+| Node.js | Batch lookup | 11,568 → 164 | 982 → 153 | 80.4 → 85.5 | 1,279 → 1,266 |
+| Node.js | TTL queue | 12,293 → 414 | 977 → 256 | 67.1 → 89.6 | 1,281 → 1,183 |
+
+With `ALARM_SHADOW_EVIDENCE_DIR=/dev/shm`, `separateBounded` ran first and `separateBaseline` used an archived reference with `GOWORK=off`. The Go stream offered 964 and 981 updates/s respectively against a 1,280/s target. Alarm insertion p99 was 111–877 ms with the bounded writer and 10,756–27,988 ms with the reference. All runs matched the transition oracle and final values with zero errors or drops. Each case used one contact and 1,024 inputs. Queue samples exclude in-flight writes. These sequential shared-host runs show faster persistence. They cannot establish unchanged realtime latency or sustained throughput. Require repeated matched-load comparisons before release qualification.
+
+### L6 production managed ownership and writer compatibility
+
+- [ ] **L6** Production previews now check active and standby artifacts, point identity, configuration, the approved transfer boundary and outstanding obligations. Legacy server writes exclude ownership-marked records. Live transfer remains disabled.
+
+Run `node --test --test-name-pattern='production ownership|ownership tool|managed transfer|managed configuration' alarm-regression.js` from `src/server_realtime_auth` on disposable replicas. Verify that forged capability flags, stale standby evidence, changed builds, stale epochs, input gaps and outstanding alarms prevent acceptance. Exercise both acknowledgement APIs, configuration edits and broad maintenance jobs with marked and legacy records together.
+
+Before enabling live ownership, supply trusted deployment evidence, qualify each writer artifact, fence every write across failover and implement a coordinated capture and transfer adapter. Rehearse interruption, rollback and reconciliation with real writers. Repeat both processor latency and throughput comparisons before release. H6 fixture receipts cannot qualify a deployment.
+
+### L7 shelving, suppression, impairment and deadlines
+
+- [ ] **L7** Read-only point inspection and ownership previews now report expired shelves, overdue service, mode changes and pending releases. Independent deadline processing runs in the isolated laboratory. Production control writes remain disabled.
+
+Use the [deadline inspection and worker checks](../src/server_realtime_auth/README.md#deadline-inspection-and-independent-reconciliation). Race two workers, interrupt execution and resume without a viewer. Verify that blocked bindings cannot hold up other stations, shelf expiry preserves other restrictions, stale mode evidence withdraws suppression, overdue service remains open and a fresh pending qualification publishes at most once. Reconcile again after the ownership barrier clears.
+
+Live operation still requires L6 writer qualification and coordinated ownership, a continuous trusted input feed, production authorization and escalation delivery. Verify maximum deadline delay under load, failover and both processor performance gates before enabling it.
+
+### L8 performance qualification and reproducible release evidence
+
+- [x] **L8** The qualification and evidence checks are implemented. **rc.4 remains blocked** with an inconclusive processor result.
+
+The fresh run used seed 185. The fast job, 16 fault cases, all 39 replica tests and 13 API and viewer comparisons passed. The isolated control missed the 1,960/s floor once on Go at 1,946/s. During the paired comparison Go sustained 1,959/s in one off window and 1,821/s in one on window. The Go rate, p99 and receive p99 intervals crossed their limits. Node.js passed all four shadow comparisons. Control latency intervals crossed the limits on both processors. These measurements leave the cost of shadow activity unresolved. Keep L5 performance qualification open.
+
+`phase-l8-rc4.json` preserves the archive digest, raw processor windows, numeric API and viewer samples, comparisons and decision. The archive checksum, extracted file checksums and both independent replays passed. The release command returned nonzero as required for a blocked candidate.
+
+The rc.4 gate requires every accepted throughput window and the adverse confidence bound for each processor metric to satisfy the existing limits. Crossing a limit is inconclusive. Keep candidates blocked on failures or uncertainty. Recompute the measurements from the extracted archive using the [release replay procedure](release-3.md#evidence-and-replay).
+
+Run `node --test alarm-qualification.test.js` in `src/benchmark`. It checks missing pairs, invalid samples, selective rejection, boundary decisions, control failure and pooled request replay. The rc.3 recovery in `phase-l8-replay.json` supplements the original K5 report. Node.js sustained 1,934 and 1,952 updates/s in two shadow-on windows and 1,941/s in one control window. This evidence cannot establish compliance or isolate the cause.
+
+### L9 upgrade, failover, recovery and rollback
+
+- [x] **L9** Exercise the authenticated server and viewer upgrade on three voting MongoDB members, lose the primary, recover retained records on a separate replica and roll back the application with its previous role assignments.
+
+Run the [upgrade and primary loss rehearsal](../src/server_realtime_auth/README.md#upgrade-and-primary-loss-rehearsal) with the reference tree and Chromium. The replica job tests the checkout. Run the pinned rc.4 archive separately. Check that AM-1 retries exactly once in history, AM-2 commits while one voter is down, the returning voter replicates the new receipt and acknowledgement, and an empty restore retains both IDs before assigning AM-3. Verify scoped legacy acknowledgement and silence after rollback.
+
+Keep `phase-l9-results.json` alongside the L8 evidence. L9 covers the application and database lifecycle on one Linux host. Independent host loss, native installer upgrades, site-specific recovery objectives, live managed ownership and physical delivery require separate qualification. The rc.4 performance block remains in force.
 
 ## Suggested first pull requests
 

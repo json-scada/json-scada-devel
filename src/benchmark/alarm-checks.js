@@ -156,7 +156,7 @@ async function main() {
     const flags = { NODE_OPTIONS: testOptions }
     await run(
       'src/benchmark',
-      ['node', '--test', 'alarm-ledger.test.js'],
+      ['node', '--test', 'alarm-ledger.test.js', 'alarm-qualification.test.js'],
       flags,
     )
     await run('src/cs_data_processor', ['npm', 'test'], flags)

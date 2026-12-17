@@ -3,7 +3,7 @@
 // Explicit offline upgrade only. Never invoked by the service or processors.
 const { MongoClient } = require('mongodb')
 const indexes = require('./app/services/alarm-indexes')
-const { inventory } = require('./app/services/alarm-writers')
+const { readInventory } = require('./app/services/alarm-writers')
 const targetVersion = 1
 const metadata = 'alarmSchemaVersions'
 const read = { readPreference: 'primary', maxTimeMS: 10000 }
@@ -128,36 +128,7 @@ async function discover(db) {
     )
       conflicts.push('INVALID_ISSUE_COUNTER')
     if (!existing) counter = highest
-    const processes = await db
-      .collection('processInstances')
-      .find(
-        {
-          processName: {
-            $in: [
-              'CS_DATA_PROCESSOR',
-              'SERVER_REALTIME',
-              'ALARM_PROCESSOR',
-              'ALARM_BEEP',
-              'CS_CUSTOM_PROCESSOR',
-              'MONGOWR',
-            ],
-          },
-        },
-        {
-          ...read,
-          projection: {
-            processName: 1,
-            processInstanceNumber: 1,
-            enabled: 1,
-            nodeNames: 1,
-            activeNodeName: 1,
-            softwareVersion: 1,
-          },
-        }
-      )
-      .sort({ processName: 1, processInstanceNumber: 1 })
-      .toArray()
-    compatibility = inventory(processes)
+    compatibility = await readInventory(db, read)
   }
   if (domain === 'shadow') {
     const cp = await db

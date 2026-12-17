@@ -6,10 +6,26 @@ import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 
 const read = (file) => JSON.parse(readFileSync(file, 'utf8'))
+// The extracted archive can replay numeric evidence with Node alone.
+const replay = process.argv[2] === '--replay'
+const adjacent = (name) => new URL('./' + name + '.json', import.meta.url)
+const saved = replay ? read(adjacent('comparison')) : null
 const { comparison, reference } = read(
-  new URL('../../../isa18-2_plan/alarm-benchmark.json', import.meta.url)
+  replay ?
+    adjacent('alarm-benchmark')
+  : new URL('../../../isa18-2_plan/alarm-benchmark.json', import.meta.url)
 )
-const [api, timing, heap, interaction] = process.argv.slice(2).map(read)
+const [api, timing, heap, interaction] = (
+  replay ?
+    ['api', 'viewer', 'heap', 'interaction'].map(adjacent)
+  : process.argv.slice(2)).map(read)
+if (replay) {
+  assert.equal(api.legacy.length, 10)
+  assert.equal(api.candidate.length, 10)
+  assert.equal(timing[0].length, 7)
+  assert.equal(heap[0].length, 3)
+  assert.equal(interaction[0].length, 1)
+}
 const first = api.legacy[0]
 const results = {}
 const failures = []
@@ -68,7 +84,21 @@ function pooled(name, q, limitKey) {
     const all = rows.flatMap((row) => {
       assert(Array.isArray(row[limitKey].samples), 'regenerate ' + limitKey)
       assert.equal(row[limitKey].samples.length, row[limitKey].requests)
-      return row[limitKey].samples
+      const samples = row[limitKey].samples
+      assert(
+        samples.every((n) => Number.isFinite(n) && n > 0),
+        limitKey
+      )
+      const ordered = [...samples].sort((a, b) => a - b)
+      for (const p of [95, 99])
+        assert(
+          Math.abs(
+            ordered[Math.ceil((ordered.length * p) / 100) - 1] -
+              row[limitKey]['p' + p]
+          ) <= 0.000501,
+          limitKey
+        )
+      return samples
     })
     all.sort((a, b) => a - b)
     return all[Math.ceil(all.length * q) - 1]
@@ -110,36 +140,44 @@ for (const run of interaction[0]) {
   assert.equal(run.writes, reference.viewer.interactionRun.writes)
   assert(run.issueRequests <= comparison.maxExtraLegacyIssueRequests)
 }
-const { node, mongo, cpu, cores, memoryGiB, documents, winningPlan, lookup } =
-  first
-console.log(
-  JSON.stringify(
-    {
-      reference: reference.baseCommit,
-      environment: {
-        node,
-        mongo,
-        cpu,
-        cores,
-        memoryGiB: round(memoryGiB),
-        documents,
-        chromium: execFileSync(
-          process.env.CHROMIUM || '/usr/bin/chromium',
-          ['--version'],
-          { encoding: 'utf8' }
-        ).trim(),
-        playwright: createRequire(import.meta.url)(
-          'playwright-core/package.json'
-        ).version,
+if (replay) {
+  assert.equal(saved.reference, reference.baseCommit)
+  assert.deepEqual(saved.results, results)
+  assert.deepEqual(saved.failures, failures)
+  assert.deepEqual(saved.interaction, interaction[0])
+  console.log('Verified API and viewer comparison')
+} else {
+  const { node, mongo, cpu, cores, memoryGiB, documents, winningPlan, lookup } =
+    first
+  console.log(
+    JSON.stringify(
+      {
+        reference: reference.baseCommit,
+        environment: {
+          node,
+          mongo,
+          cpu,
+          cores,
+          memoryGiB: round(memoryGiB),
+          documents,
+          chromium: execFileSync(
+            process.env.CHROMIUM || '/usr/bin/chromium',
+            ['--version'],
+            { encoding: 'utf8' }
+          ).trim(),
+          playwright: createRequire(import.meta.url)(
+            'playwright-core/package.json'
+          ).version,
+        },
+        plan: winningPlan,
+        lookup,
+        interaction: interaction[0],
+        results,
+        failures,
       },
-      plan: winningPlan,
-      lookup,
-      interaction: interaction[0],
-      results,
-      failures,
-    },
-    null,
-    2
+      null,
+      2
+    )
   )
-)
-if (failures.length) process.exitCode = 1
+  if (failures.length) process.exitCode = 1
+}

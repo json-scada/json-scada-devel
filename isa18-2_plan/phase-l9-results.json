@@ -1,0 +1,60 @@
+{
+  "phase": "L9",
+  "date": "2026-12-17",
+  "scope": "Disposable Linux host, three MongoDB voters and a separate empty restore replica",
+  "base": "25b0cb5ea1445d2d7a36a681995a04294c3976ec",
+  "dirty": true,
+  "testFileSha256": "9b5d802aaa0def61fd8e03e7369d222adac7847a7c69f21f269a0b4ab921abd9",
+  "elapsedFrom": "Before killing the primary container",
+  "releaseStatus": "blocked",
+  "runs": [
+    {
+      "reference": "74e6e5dc",
+      "candidate": "isa18-2-3.0.0-rc.4",
+      "stages": [
+        "verified archive",
+        "legacy baseline",
+        "idempotent upgrade with optional features off",
+        "primary crash and same-session receipt replay",
+        "rejoin and write freeze",
+        "clean restore and sequential issue recovery",
+        "legacy rollback preserves station scope, schema and receipts"
+      ],
+      "sha256": "c643d66d4715cd8696efa3b2c20b7e305134caff086330344db1c13540f2d56b",
+      "electionMs": 10348,
+      "receiptMs": 10397,
+      "viewer": true,
+      "mongo": "8.0.40",
+      "node": "v26.15.0",
+      "issues": {
+        "before": "AM-1",
+        "degraded": "AM-2",
+        "restored": "AM-3"
+      },
+      "outcome": "passed"
+    },
+    {
+      "reference": "74e6e5dc",
+      "candidate": "checkout",
+      "stages": [
+        "legacy baseline",
+        "idempotent upgrade with optional features off",
+        "primary crash and same-session receipt replay",
+        "rejoin and write freeze",
+        "clean restore and sequential issue recovery",
+        "legacy rollback preserves station scope, schema and receipts"
+      ],
+      "electionMs": 10866,
+      "receiptMs": 10910,
+      "viewer": true,
+      "mongo": "8.0.40",
+      "node": "v26.15.0",
+      "issues": {
+        "before": "AM-1",
+        "degraded": "AM-2",
+        "restored": "AM-3"
+      },
+      "outcome": "passed"
+    }
+  ]
+}

@@ -41,9 +41,16 @@ const SystemSettings = require('../services/system-settings')
 const User = db.user
 const Role = db.role
 const Tag = db.tag
+const { legacyOnly } = require('../services/alarm-writers')
 const managedConfig = require('../services/managed-configuration')
 async function rejectManagedEdit(res, id) {
-  if (!(await managedConfig.locked(db.mongoose.connection.db, id))) return false
+  const mdb = db.mongoose.connection.db
+  const scope = id === undefined ? {} : { _id: Number(id) }
+  if (!(await managedConfig.locked(mdb, id)) &&
+      !(await mdb.collection('realtimeData').findOne(
+        { ...scope, alarmOwnership: { $exists: true } },
+        { projection: { _id: 1 }, readPreference: 'primary', maxTimeMS: 3000 }
+      ))) return false
   res.status(409).send({ code: 'MANAGED_CONFIGURATION', error: 'Managed alarm configuration is protected' })
   return true
 }
@@ -300,7 +307,7 @@ exports.createTag = async (req, res) => {
     }
     if (req.body?._id && req.body?._id != 0) {
       req.body._id = Math.trunc(parseFloat(req.body._id))
-      if (managedConfig.enabled && await rejectManagedEdit(res, req.body._id)) return
+      if (await rejectManagedEdit(res, req.body._id)) return
       const existingTag = await Tag.findOne({ _id: req.body._id })
       if (existingTag) {
         res.status(200).send({ error: 'Tag already exists' })
@@ -329,7 +336,7 @@ exports.createTag = async (req, res) => {
       biggestTagId = Math.trunc(parseFloat(resBiggest[0]._id))
     if (biggestTagId < 0) biggestTagId = 0
     req.body._id = Math.trunc(parseFloat(biggestTagId + 1))
-    if (managedConfig.enabled && await rejectManagedEdit(res, req.body._id)) return
+    if (await rejectManagedEdit(res, req.body._id)) return
     if (!req.body.tag || req.body.tag.trim() == '')
       req.body.tag = 'new_tag_' + req.body._id
     req.body.tag = req.body.tag.trim()
@@ -364,7 +371,7 @@ function changesAlarmCheck(stored, body) {
 // changed by an operator); merged on the server so a driver write is kept
 function requestRangeCheck(_id) {
   Tag.collection
-    .updateOne({ _id: _id }, [
+    .updateOne({ _id, ...legacyOnly }, [
       {
         $set: {
           sourceDataUpdate: {
@@ -387,7 +394,7 @@ exports.updateTag = async (req, res) => {
     if ('_id' in req.body && scalarId(req.body._id) !== null) {
       let _id = req.body._id
       delete req.body._id
-      if (managedConfig.enabled && await rejectManagedEdit(res, _id)) return
+      if (await rejectManagedEdit(res, _id)) return
       const csTag = await findCommStatusTag(_id)
       if (
         csTag
@@ -419,7 +426,7 @@ exports.updateTag = async (req, res) => {
       if (IsNumberVal(req.body.protocolSourceASDU))
         req.body.protocolSourceASDU = parseFloat(req.body.protocolSourceASDU)
 
-      const before = await Tag.findOneAndUpdate({ _id: _id }, req.body).lean()
+      const before = await Tag.findOneAndUpdate({ _id, ...legacyOnly }, req.body).lean()
       res.status(200).send({ error: false })
       if (before?.type === 'analog' && changesAlarmCheck(before, req.body))
         requestRangeCheck(before._id)
@@ -437,13 +444,13 @@ exports.deleteTag = async (req, res) => {
       res.status(200).send({ error: 'No valid _id in delete request.' })
       return
     }
-    if (managedConfig.enabled && await rejectManagedEdit(res, id)) return
+    if (await rejectManagedEdit(res, id)) return
     registerUserAction(req, 'deleteTag')
     if (await findCommStatusTag(id)) {
       res.status(200).send({ error: commStatusTagError })
       return
     }
-    await Tag.findOneAndDelete({ _id: id })
+    await Tag.findOneAndDelete({ _id: id, ...legacyOnly })
     res.status(200).send({ error: false })
   } catch (err) {
     Log.log(err)
@@ -1484,7 +1491,7 @@ exports.deleteProtocolConnection = async (req, res) => {
     const id = scalarId(req.body?._id)
     if (id === null)
       return res.status(200).send({ error: 'Invalid connection id!' })
-    if (managedConfig.enabled && await rejectManagedEdit(res)) return
+    if (await rejectManagedEdit(res)) return
     registerUserAction(req, 'deleteProtocolConnection')
 
     // the connection first: its tags are those of the number stored in it
@@ -1499,7 +1506,7 @@ exports.deleteProtocolConnection = async (req, res) => {
       const number = Number(conn.protocolConnectionNumber)
       if (Number.isFinite(number)) {
         try {
-          await Tag.deleteMany({ protocolSourceConnectionNumber: number })
+          await Tag.deleteMany({ protocolSourceConnectionNumber: number, ...legacyOnly })
         } catch (err) {
           // the connection is gone: say so, the tags can be deleted again
           Log.log(err)
@@ -2775,7 +2782,7 @@ exports.importProject = async (req, res) => {
   let started = false
   let release = () => {}
   try {
-    if (managedConfig.enabled && await rejectManagedEdit(res)) return
+    if (await rejectManagedEdit(res)) return
     if (!req.files || !req.files.projectFileData)
       throw new Error('No project file uploaded!')
 
@@ -2989,7 +2996,7 @@ exports.pruneConfiguration = async (req, res) => {
   try {
     const b = req.body || {}
     const execute = b.confirm === true
-    if (execute && managedConfig.enabled && await rejectManagedEdit(res)) return
+    if (execute && await rejectManagedEdit(res)) return
     const want = (k) => b[k] !== false
     const svgDir = path.resolve(__dirname, '..', '..', '..', '..', 'svg')
     const out = { error: false, dryRun: !execute, warnings: [] }
@@ -3040,7 +3047,7 @@ exports.pruneConfiguration = async (req, res) => {
     registerUserAction(req, 'pruneConfiguration')
 
     if (out.tags)
-      out.tags.deleted = (await Tag.deleteMany(PRUNE_TAG_FILTER)).deletedCount
+      out.tags.deleted = (await Tag.deleteMany({ ...PRUNE_TAG_FILTER, ...legacyOnly })).deletedCount
     if (out.connections) {
       out.connections.deleted = (
         await ProtocolConnection.deleteMany({
@@ -3051,6 +3058,7 @@ exports.pruneConfiguration = async (req, res) => {
       if (!out.tags)
         out.connections.tagsDeleted = (
           await Tag.deleteMany({
+            ...legacyOnly,
             protocolSourceConnectionNumber: {
               $in: conns.map((c) => c.protocolConnectionNumber),
             },

@@ -23,6 +23,12 @@
 
 ## Verification
 
+- For L9, preserve separate checkout and pinned archive results in `phase-l9-results.json`. Keep single-host election observations separate from site recovery objectives and the L8 release decision.
+- For L8, keep the original rc.3 decision and its stricter reassessment separate. Keep the recovered numeric samples in `phase-l8-replay.json` separate from the fresh blocked run in `phase-l8-rc4.json`. Verify both replay commands in each new archive.
+- For L5, preserve the baseline and candidate burst measurements separately from K2. Check the full transition order, retry safety, alarm persistence, point latency and achieved input rate for both processors.
+- For L6, distinguish read-only production ownership inspection from H6 execution. Require fresh per-node evidence, release qualification and writer fencing before enabling live transfer. Keep discovery out of both processor event paths.
+- For L7, keep deadline inspection independent of a cutover plan. Separate read-only production findings from transactional laboratory reconciliation. Verify progress without a viewer, worker restart, overlap and ownership fences.
+- For L4, keep workstation and browser monitoring opt-in. Separate automated null-device and browser checks from witnessed physical audibility and fallback tests.
 - For L3, distinguish committed presentations from delivery evidence. Test the standalone exporter against a dedicated source secondary and a separate reporting replica, including restart and failed writes.
 - For L2, exercise inconsistent restores on the isolated evidence replica for both processors. Preserve the historical K3 report separately.
 - For L1, keep action authorization uncached and separate from viewer polling. Test immediate refusal on the current server, reference-server cache behavior and unavailable primary lookups.

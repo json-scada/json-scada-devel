@@ -184,6 +184,109 @@ function state(c, actor, now) {
   }
 }
 
+// The offline ownership review and the worker use the same clock rules.
+// This evaluation never changes a binding or publishes an occurrence.
+function evaluate(c, now) {
+  const { _id, group1, epoch, version, point, generation, revision } = c
+  if (!(
+    typeof _id === 'string' &&
+    /^[a-f0-9]{24}$/.test(_id) &&
+    typeof group1 === 'string' &&
+    group1.trim() &&
+    typeof c.position === 'string' &&
+    c.position.trim() &&
+    positive(generation) &&
+    positive(point) &&
+    positive(epoch) &&
+    positive(version) &&
+    positive(revision) &&
+    c.policy?.approved === true &&
+    c.policy.revision === revision &&
+    positive(c.policy.sampleAgeMs)
+  ))
+    return { error: 'STALE' }
+  for (const item of [c.shelf, c.service]) {
+    if (
+      item != null &&
+      (!(item.until instanceof Date) || !Number.isFinite(+item.until))
+    )
+      return { error: 'INVALID_DEADLINE' }
+  }
+  if (c.pending) {
+    const row = c.pending
+    const raised = row.raised
+    if (!(
+      raised?.rule?.id === _id &&
+      raised.rule.revision === revision &&
+      raised.point === point &&
+      raised.generation === generation &&
+      row.group1 === group1 &&
+      row.epoch === epoch &&
+      row.position === c.position &&
+      row._id === raised.occurrence &&
+      positive(raised.qualifier) &&
+      row._id === [_id, generation, raised.qualifier].join('/') &&
+      row.acknowledged === false
+    ))
+      return { error: 'STALE' }
+  }
+  return {
+    expire: !!c.shelf && c.shelf.until <= now,
+    overdue: !!c.service && !c.service.overdue && c.service.until <= now,
+    mode: evaluateMode(c, now),
+    valid: !!c.pending && validSample(c, now),
+  }
+}
+
+function readiness(bindings, now) {
+  const counts = {
+    invalid: 0,
+    shelved: 0,
+    outOfService: 0,
+    suppressed: 0,
+    expired: 0,
+    overdue: 0,
+    modeChanges: 0,
+    uncertain: 0,
+    held: 0,
+    pendingRelease: 0,
+  }
+  for (const c of bindings) {
+    const due = evaluate(c, now)
+    if (due.error) {
+      counts.invalid++
+      continue
+    }
+    if (c.shelf) counts.shelved++
+    if (c.service) counts.outOfService++
+    if (c.mode === 'suppressed') counts.suppressed++
+    if (due.expire) counts.expired++
+    if (c.service && c.service.until <= now) counts.overdue++
+    if (due.mode !== c.mode) counts.modeChanges++
+    if (due.mode === 'uncertain' || (c.pending && !due.valid))
+      counts.uncertain++
+    if (due.valid) {
+      if (
+        c.sample.active &&
+        ((c.shelf && !due.expire) || c.service || due.mode === 'suppressed')
+      )
+        counts.held++
+      else counts.pendingRelease++
+    }
+  }
+  return counts
+}
+
+function controlBlockers(controls) {
+  const blockers = []
+  if (controls.invalid) blockers.push('INVALID_CONTROL')
+  if (controls.expired || controls.modeChanges || controls.pendingRelease)
+    blockers.push('CONTROL_RECONCILIATION_DUE')
+  if (controls.overdue) blockers.push('SERVICE_OVERDUE')
+  if (controls.uncertain) blockers.push('CONTROL_UNCERTAIN')
+  return blockers
+}
+
 // Reconcile at the server clock before a projection or operator change.
 // Deadlines survive restarts. No timer, listener or write touches live data.
 async function reconcile(db, scope, opts, actor, check, input) {
@@ -206,28 +309,16 @@ async function reconcile(db, scope, opts, actor, check, input) {
   const result = []
   for (const c of bindings) {
     const { _id, group1, epoch, version, point, generation, revision } = c
-    check(
-      typeof _id === 'string' &&
-        /^[a-f0-9]{24}$/.test(_id) &&
-        positive(generation) &&
-        positive(point) &&
-        positive(epoch) &&
-        positive(version) &&
-        positive(revision) &&
-        c.policy?.approved === true &&
-        c.policy.revision === revision &&
-        positive(c.policy.sampleAgeMs),
-      'STALE',
-      409
-    )
+    const due = evaluate(c, now)
+    check(!due.error, due.error, 409)
     if (input)
       check(input.version === version && input.epoch === epoch, 'STALE', 409)
     const events = []
-    if (c.shelf && c.shelf.until <= now) {
+    if (due.expire) {
       events.push({ action: 'expired', shelf: c.shelf })
       c.shelf = null
     }
-    const mode = evaluateMode(c, now)
+    const mode = due.mode
     if (mode !== c.mode) {
       events.push({
         action: 'mode',
@@ -238,7 +329,7 @@ async function reconcile(db, scope, opts, actor, check, input) {
       })
       c.mode = mode
     }
-    if (c.service && !c.service.overdue && c.service.until <= now) {
+    if (due.overdue) {
       c.service.overdue = true
       events.push({ action: 'overdue', workRef: c.service.workRef })
     }
@@ -252,22 +343,7 @@ async function reconcile(db, scope, opts, actor, check, input) {
     if (c.pending) {
       const row = c.pending
       const raised = row.raised
-      check(
-        raised.rule.id === _id &&
-          raised.rule.revision === revision &&
-          raised.point === point &&
-          raised.generation === generation &&
-          row.group1 === group1 &&
-          row.epoch === epoch &&
-          row.position === c.position &&
-          row._id === raised.occurrence &&
-          positive(raised.qualifier) &&
-          row._id === [_id, generation, raised.qualifier].join('/') &&
-          row.acknowledged === false,
-        'STALE',
-        409
-      )
-      const valid = validSample(c, now)
+      const valid = due.valid
       const blocked = !!(c.shelf || c.service || c.mode === 'suppressed')
       if (!valid || (blocked && c.sample.active)) {
         const waiting = valid ? 'held' : 'uncertain'
@@ -296,6 +372,9 @@ async function reconcile(db, scope, opts, actor, check, input) {
                 epoch,
                 position: c.position,
                 'raised.point': point,
+                'raised.generation': generation,
+                'raised.occurrence': row._id,
+                'raised.rule.id': _id,
                 'raised.rule.revision': revision,
               },
               { $setOnInsert: { ...row, active: true, presentedAt: now } },
@@ -314,7 +393,15 @@ async function reconcile(db, scope, opts, actor, check, input) {
       const owner = await db
         .collection('managedAlarmOwners')
         .findOneAndUpdate(
-          { _id: point, group1, epoch, generation, mode: 'managed' },
+          {
+            _id: point,
+            group1,
+            epoch,
+            generation,
+            mode: 'managed',
+            transfer: null,
+            'drift.0': { $exists: false },
+          },
           { $inc: { sequence: 1 } },
           { ...opts, returnDocument: 'after' }
         )
@@ -342,8 +429,8 @@ async function reconcile(db, scope, opts, actor, check, input) {
         opts
       )
     }
-    result.push(state(c, actor, now))
+    result.push(actor ? state(c, actor, now) : events.length > 0)
   }
   return result
 }
-module.exports = { reconcile }
+module.exports = { reconcile, readiness, controlBlockers }

@@ -10,6 +10,7 @@ const {
   digitalAlarmText,
   alarmDocument,
   alarmOps,
+  alarmBatch,
   AlarmWriter,
 } = require('./alarmlist')
 
@@ -120,13 +121,40 @@ test('full alarm queue waits, retries the same operations and keeps point order'
   await writer.flushing
   assert.strictEqual(writer.pending, 0)
   assert.strictEqual(writer.space, null)
-  assert.strictEqual(calls.length, 4)
+  assert.strictEqual(calls.length, 3)
   assert.strictEqual(calls[0].batch, calls[1].batch)
   assert.deepStrictEqual(calls[0].options, { ordered: true, writeConcern: { w: 1 } })
   const batches = calls.map(c => c.batch)
-  assert.deepStrictEqual(batches.map(b => b.length), [2, 2, 3, 1])
+  assert.deepStrictEqual(batches.map(b => b.length), [2, 2, 4])
   assert.strictEqual(batches[1][1].updateOne.update.$setOnInsert.tag, 'first')
   assert.strictEqual(batches[2][1].updateOne.update.$setOnInsert.tag, 'second')
   assert.strictEqual(batches[2][2].updateMany.filter.pointKey, 2)
-  assert.strictEqual(batches[3][0].updateMany.filter.pointKey, 1)
+  assert.deepStrictEqual(batches[2][3].updateOne.filter, { _id: batches[2][1].updateOne.filter._id, active: true })
+})
+
+test('first clear protects later inserts and subsequent clears keep return times', () => {
+  const insert = { pointKey: 1, doc: { pointKey: 1 } }
+  const clear = { pointKey: 1, deactivate: true, now: t0 }
+  const later = { ...clear, now: new Date(+t0 + 1000) }
+  const batch = alarmBatch([insert, clear, insert, insert, later, clear, { ...insert, ...later }])
+  assert.strictEqual(batch.length, 7)
+  const id = i => batch[i].updateOne.filter._id
+  assert.deepStrictEqual(batch[1].updateMany.filter._id, { $nin: [id(2), id(3), id(6)] })
+  for (const i of [4, 5]) {
+    assert.deepStrictEqual(batch[i].updateOne, {
+      filter: { _id: id(i - 2), active: true },
+      update: { $set: { active: false, timeTagNormal: later.now } },
+    })
+  }
+})
+
+test('hot point batches yield after 64 changes and drain every occurrence', async () => {
+  const sizes = []
+  const writer = new AlarmWriter(() => ({
+    async bulkWrite(batch) { sizes.push(batch.length) },
+  }))
+  // The first write starts immediately, leaving 130 changes queued.
+  for (let i = 0; i < 131; i++) writer.write(1, true, { active: true }, t0)
+  await writer.flushing
+  assert.deepStrictEqual(sizes, [2, 128, 128, 4])
 })

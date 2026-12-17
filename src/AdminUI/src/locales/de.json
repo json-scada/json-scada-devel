@@ -26,6 +26,8 @@
     "browser": "Browser",
     "speaker": "Lautsprecher",
     "tone": "Ton",
+    "monitor": "Ton überwachen",
+    "stopMonitor": "Überwachung beenden",
     "audioUnavailable": "Audio nicht verfügbar. Wiedergaberechte prüfen und aktualisieren.",
     "title": "Verwaltete Alarme · Test",
     "notice": "Manuelle Aktualisierung. Testaktionen verändern keine Live-Alarme.",
