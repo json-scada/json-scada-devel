@@ -122,6 +122,7 @@ for (const name of [
   'phase-l5-results',
   'phase-l8-replay',
   'phase-l11-results',
+  'phase-l12-results',
 ])
   copy('isa18-2_plan/' + name + '.json', 'evidence/' + name + '.json')
 for (const name of [
@@ -290,6 +291,7 @@ const replayFiles = [
   'isa18-2_plan/phase-l5-results.json',
   'isa18-2_plan/phase-l8-replay.json',
   'isa18-2_plan/phase-l11-results.json',
+  'isa18-2_plan/phase-l12-results.json',
   'src/benchmark/alarm-shadow.js',
   'src/benchmark/alarm-faults.js',
   'src/benchmark/package.json',

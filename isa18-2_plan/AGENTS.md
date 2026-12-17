@@ -23,6 +23,7 @@
 
 ## Verification
 
+- For L12, keep `phase-l12-results.json` diagnostic. Never change the throughput floor or window length without a recorded decision made before new release measurements.
 - For L11, preserve the paired timing records separately from rc.4. Report absolute floor misses, ambiguous timing and paired uncertainty independently. Keep the same workload and thresholds for both processors. Keep both runs in `phase-l11-results.json`. Never rerun on the same host to select a passing result.
 - For L10, verify the L8 performance and L9 recovery records together. Distinguish matching recorded digests from checking the actual archive. Preserve the original candidate status.
 - For L9, preserve separate checkout and pinned archive results in `phase-l9-results.json`. Keep single-host election observations separate from site recovery objectives and the L8 release decision.

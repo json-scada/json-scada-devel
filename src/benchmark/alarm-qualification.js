@@ -174,6 +174,11 @@ function decision(control, shadow, comparison) {
       label === 'control' ? 'A/A control without shadow' : 'shadow off vs on',
     )
     assert.equal(report.bursts, 80)
+    assert.notEqual(
+      report.storage?.telemetry,
+      'memory',
+      'memory-backed telemetry is diagnostic only',
+    )
     const computed = qualify(report)
     for (const key of Object.keys(computed))
       assert.deepEqual(report[key], computed[key], label + ' ' + key)
@@ -198,6 +203,7 @@ function decision(control, shadow, comparison) {
   }
   for (const key of ['node', 'mongo', 'pairs', 'enrolled', 'timingVersion'])
     assert.equal(control[key], shadow[key], key)
+  assert.deepEqual(control.storage, shadow.storage, 'storage placement')
   const status = comparison.failures.length
     ? 'fail'
     : control.status !== 'pass'

@@ -593,11 +593,34 @@ Earlier reports rounded each rate before checking the 1,960/s floor and discarde
 | Control, reader stopped | Node.js | Pair 5, placebo on | 1,935.8 | 1,937.3 | 196 | 317 |
 | Comparison | Go | Pair 5, off | 1,891.0 | 1,892.5 | 327 | 602 |
 
-Both runs fail the floor. No miss occurred while the shadow reader was running, which covers 30 of the 120 accepted windows. Four misses are too few to prove the reader harmless. All four rank among the 16 windows with the most host I/O stall time, at a median of 370 ms against 170 ms elsewhere, while processor CPU time stayed level. High receive p99 places the delay before the processor receives the change. The association points at shared storage and does not prove it. The update batches also make the floor coarse: backlog growth of 121 updates between the probes, little more than one batch of 100, already misses it.
+Both runs fail the floor. No miss occurred while the shadow reader was running, which covers 30 of the 120 accepted windows. Four misses are too few to prove the reader harmless. All four rank among the 16 windows with the most host I/O stall time, at a median of 370 ms against 170 ms elsewhere, while processor CPU time stayed level. High receive p99 places the delay before the processor receives the change. The association points at shared storage and does not prove it. L12 tests it and finds that storage explains the long stalls but not every floor miss. The update batches also make the floor coarse: backlog growth of 121 updates between the probes, little more than one batch of 100, already misses it.
 
 In the comparison both processors met the −2% rate limit. End-to-end and receive p99 intervals crossed +20% on both. Two Node.js pairs were repeated after the generator fell behind, once in each leg, and stay in the record. Thresholds and workload are unchanged.
 
-`phase-l11-results.json` keeps both runs. `node --test alarm-qualification.test.js` in `src/benchmark` replays them. Qualify the floor next on a host with storage reserved for the telemetry replica set. Repeating the run here until it passes would be selective evidence.
+`phase-l11-results.json` keeps both runs. `node --test alarm-qualification.test.js` in `src/benchmark` replays them. Repeating the run here until it passes would be selective evidence.
+
+### L12 storage diagnosis
+
+- [x] **L12** Compare the processors with the telemetry replica set on the shared disk and in memory, record the storage used in every result and refuse memory-backed runs as release evidence. **The processor qualification remains open.**
+
+Four A/A control runs kept the shadow reader stopped and ran in the order disk, memory, memory, disk. Each storage type has 60 windows per processor. Receive p99 and host I/O stall time were chosen as the main measures before the runs.
+
+| Measure | Disk | Memory |
+|---|---:|---:|
+| Go receive p99, median window (ms) | 97 | 72 |
+| Node.js receive p99, median window (ms) | 129 | 107 |
+| Highest receive p99 in any window (ms) | 1,020 | 194 |
+| Windows with receive p99 above 200 ms | 14 of 120 | 0 of 120 |
+| Host I/O stall time, median window (ms) | 172 | 1 |
+| Windows below 1,960 updates/s | 4 of 120 | 2 of 120 |
+
+**Shared storage causes the long receive stalls on this host.** They disappear in memory. Two runs per storage type on one host do not give a general figure for the improvement.
+
+**Storage does not explain the floor misses.** Go still measured 1,892 updates/s and Node.js 1,947 in memory, with almost no I/O stall and normal p99 latency of 114 and 129 ms. The floor compares the processed counter at two instants three seconds apart. Updates in flight at the second instant count as missing throughput. At 2,000 offered updates/s the 40/s margin allows the processing lag to grow by only 60 ms between the probes, while end-to-end p99 is normally 120–160 ms. In five of the six confirmed L12 misses the lag at the second probe was within the window's own p99 latency. In the sixth it was 140 ms against a receive p99 of 134 ms. Every window went on to process all 8,000 updates. The floor therefore measures when the second probe lands within ordinary latency variation. At this window length it cannot tell reduced capacity from a brief delay, and better storage alone will not make it pass reliably.
+
+The floor, budgets and workload are unchanged, and earlier blocked decisions stand. Changing the method needs an explicit decision before the next candidate. The proposal is to keep 1,960 updates/s and lengthen the steady part of each window from 3 to 12 seconds, which lets the same limit absorb 240 ms of lag variation while a real 2% capacity loss still accumulates. Choose it before collecting new release measurements, and confirm it on an A/A control.
+
+`phase-l12-results.json` keeps the four runs and `node --test alarm-qualification.test.js` in `src/benchmark` replays them.
 
 ## Suggested first pull requests
 

@@ -24,11 +24,27 @@ const containers = [],
   clients = [],
   children = new Set()
 const uri = (p) => 'mongodb://127.0.0.1:' + p + '/?directConnection=true'
-const evidenceRoot = process.env.ALARM_SHADOW_EVIDENCE_DIR
-const evidenceDirs = []
-function evidenceVolume() {
-  const dir = fs.mkdtempSync(path.join(evidenceRoot, 'json-scada-evidence-'))
-  evidenceDirs.push(dir)
+const storageRoots = {
+  telemetry: process.env.ALARM_SHADOW_TELEMETRY_DIR,
+  evidence: process.env.ALARM_SHADOW_EVIDENCE_DIR,
+}
+// Recorded with the results. The release gate refuses memory-backed telemetry.
+const storage = Object.fromEntries(
+  Object.entries(storageRoots).map(([set, root]) => [
+    set,
+    !root
+      ? 'docker'
+      : [0x01021994, 0x858458f6].includes(fs.statfsSync(root).type)
+        ? 'memory'
+        : 'directory',
+  ]),
+)
+const dataDirs = []
+function dataVolume(set) {
+  const dir = fs.mkdtempSync(
+    path.join(storageRoots[set], 'json-scada-' + set + '-'),
+  )
+  dataDirs.push(dir)
   // Run as this user so the harness can remove the files afterwards.
   return [
     '--user',
@@ -46,8 +62,8 @@ async function server(set) {
     '--network',
     'host',
     // Deployments keep evidence commits off the telemetry journal device.
-    // ALARM_SHADOW_EVIDENCE_DIR places the evidence data files on another one.
-    ...(set === 'evidence' && evidenceRoot ? evidenceVolume() : []),
+    // The storage options place either replica set's data files elsewhere.
+    ...(storageRoots[set] ? dataVolume(set) : []),
     'mongo:8.0',
     'mongod',
     '--bind_ip',
@@ -809,6 +825,7 @@ async function main(managed) {
         bursts,
         pairs,
         timingVersion,
+        storage,
         ...qualification,
         results,
         rejected,
@@ -831,8 +848,7 @@ async function run(managed) {
     await Promise.allSettled([...children].map((c) => c.stop()))
     await Promise.allSettled(clients.map((c) => c.close()))
     for (const id of containers) docker('rm', '-f', id)
-    for (const dir of evidenceDirs)
-      fs.rmSync(dir, { recursive: true, force: true })
+    for (const dir of dataDirs) fs.rmSync(dir, { recursive: true, force: true })
   }
 }
 if (require.main === module)

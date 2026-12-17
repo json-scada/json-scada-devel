@@ -40,6 +40,7 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 
 ## Verification
 
+- Results record `storage` for both replica sets. The release decision refuses memory-backed telemetry and differing control and shadow placement. Use `ALARM_SHADOW_TELEMETRY_DIR` on tmpfs only for diagnosis.
 - L11 retains request and response timestamps and processed counters at burst 20 and the last boundary, including rejected pairs. Replay raw rates before qualification. Preserve historical reports without timing fields, but require timing version 1 for new packages.
 - Keep `alarm-review.js` offline. Replay L8 measurements and validate both L9 runs against the same reference and archive digest. Recovery success cannot override a performance block. Use only repository code for replay.
 - Run `node --test alarm-qualification.test.js` for interval boundaries, evidence validation and rc.3 replay.

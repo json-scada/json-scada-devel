@@ -269,3 +269,45 @@ test('L11 replays the recorded timing runs and places every floor miss outside r
   // The control never starts the reader, so its "on" label is a placebo.
   assert.deepEqual(readerOff, [true, true, true, true])
 })
+
+test('L12 memory-backed telemetry never qualifies a release', () => {
+  const run = (comparison, storage) => {
+    const report = { ...fixture(), comparison, bursts: 80, storage }
+    return Object.assign(report, qualify(report))
+  }
+  const decide = (a, b) =>
+    decision(run('A/A control without shadow', a), run('shadow off vs on', b), {
+      failures: [],
+    })
+  const disk = { telemetry: 'directory', evidence: 'docker' }
+  const memory = { telemetry: 'memory', evidence: 'docker' }
+  assert.equal(decide(disk, disk).status, 'pass')
+  assert.throws(() => decide(memory, memory), /diagnostic only/)
+  assert.throws(
+    () => decide(disk, { telemetry: 'docker', evidence: 'docker' }),
+    /storage placement/,
+  )
+})
+
+test('L12 floor misses match window tail latency and lose no updates', () => {
+  const { runs, order } = require('../../isa18-2_plan/phase-l12-results.json')
+  assert.deepEqual(
+    runs.map((r) => r.storage.telemetry),
+    order,
+  )
+  let misses = 0
+  for (const run of runs) {
+    const computed = qualify(run)
+    for (const key of Object.keys(computed))
+      assert.deepEqual(run[key], computed[key], key)
+    for (const row of run.results.filter((r) => r.rateHigh < 1960)) {
+      misses++
+      // Outstanding updates at 2,000/s, expressed as milliseconds of lag.
+      const lag = (row.sent - row.timing.end.processed) / 2
+      // The largest excess is 140 ms against a 134 ms receive p99.
+      assert(lag < Math.max(row.p99, row.receiveP99) * 1.05)
+      assert.equal(row.processed, row.sent)
+    }
+  }
+  assert.equal(misses, 6)
+})
