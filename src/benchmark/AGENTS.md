@@ -8,7 +8,7 @@ replica set in Docker, for several database sizes. IEC 104 supports change strea
 
 ## Ownership
 
-- `alarm-release.sh` runs sequential candidate checks. `alarm-package.js` stages the versioned component bundle under `work/release-*`. Include the replay delta, sanitized traces and both failed and passing comparisons. Use `alarm-evidence.js` to allowlist numeric API and viewer samples. Replay both comparisons from the extracted archive. Keep site configuration, fault binaries and automatic activation out.
+- `alarm-release.sh` runs sequential candidate checks. `alarm-package.js` stages the versioned component bundle under `work/release-*`. Extract the candidate README from the marked section of `docs/isa18-2/implementation.md` and source saved measurements from `docs/isa18-2/evidence/`. Include the replay delta, sanitized traces and both failed and passing comparisons. Use `alarm-evidence.js` to allowlist numeric API and viewer samples. Replay both comparisons from the extracted archive. Keep site configuration, fault binaries and automatic activation out.
 - `alarm-checks.js` runs the fast and replica suites locally and in the alarm management workflow. The replica suite extracts the pre-alarm-management reference revision into its `work/check-*` directory and fails when its lockfiles differ from this checkout. Keep the fast suite Docker-free and the replica suite on generated loopback instances. Use Node 26.15 or later for seeded test order.
 - Preserve the build revision, seed, ordered operations and failed source locations in `work/check-*/trace.jsonl`. Upload only this trace. Exclude configs, credentials, request bodies, browser storage, raw assertions and database dumps.
 

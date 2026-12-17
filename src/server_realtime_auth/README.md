@@ -307,7 +307,7 @@ Include `issueId`, current integer `version` and a nonempty `reason` for every c
 
 #### Release checks
 
-The Phase D procedure in `isa18-2_plan/release-1.md` covers migration, rollback, mixed-version tests, a seeded alarm burst and browser measurements. The release candidate pairs this server with the AdminUI production build. Existing live alarm collection indexes and data processors remain in service.
+The Phase D procedure in [the Release 1 section](../../docs/isa18-2/implementation.md#release-1) covers migration, rollback, mixed-version tests, a seeded alarm burst and browser measurements. The release candidate pairs this server with the AdminUI production build. Existing live alarm collection indexes and data processors remain in service.
 
 #### Issue backup and restore
 
@@ -876,7 +876,7 @@ The [replica suite](../benchmark/README.md#alarm-regression-checks) runs the che
 
 To repeat only this rehearsal from this directory, set `ALARM_LEGACY_ROOT` to the absolute path of the reference tree prepared by the replica job. Keep its matching server dependencies and both built viewers available. Set `NODE_PATH` to the absolute path of the benchmark's `node_modules` for Playwright Core. Run `ISSUE_UI=1 node --test --test-name-pattern='upgrade, primary loss' alarm-regression.js`. Without the reference the test skips. Without `ISSUE_UI=1` the server checks run without Chromium.
 
-For the archived variant, also set `ALARM_L9_ARCHIVE` to the absolute path of the original rc.4 tarball. The test compares its SHA-256 with `isa18-2_plan/phase-l8-rc4.json` before extraction, checks every packaged checksum and compares server lockfiles before using the locally installed dependencies. It runs the extracted server, schema CLI and static viewer. This flag is only for direct test execution. The standard replica job clears external alarm settings.
+For the archived variant, also set `ALARM_L9_ARCHIVE` to the absolute path of the original rc.4 tarball. The test compares its SHA-256 with `docs/isa18-2/evidence/phase-l8-rc4.json` before extraction, checks every packaged checksum and compares server lockfiles before using the locally installed dependencies. It runs the extracted server, schema CLI and static viewer. This flag is only for direct test execution. The standard replica job clears external alarm settings.
 
 1. Start the reference server on the legacy schema. Verify a station-scoped alarm list. Stop it, preview the upgrade, apply twice and confirm managed activation is refused. Compare the upgraded viewer and API with optional features off.
 2. Enable issue reporting and create AM-1. Kill the actual primary container. After election, replay the submission through the same authenticated session. Require the same receipt and one history entry. Create AM-2 and acknowledge one legacy occurrence with two voters available.

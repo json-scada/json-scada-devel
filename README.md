@@ -38,6 +38,7 @@ For full port mappings (`2404`, `20000`, `4840`, `6001`, `9000`), Podman, and th
 - **Mainstream IT stack, no vendor lock-in** - Built on MongoDB, PostgreSQL/TimescaleDB (historian), and Grafana/Metabase. Unlimited tags, connections, servers, and users.
 - **Scales from edge to control center** - Modular distributed architecture. Run lightweight TLS acquisition nodes on ARM64/Raspberry Pi up to sharded MongoDB clusters, three-node Swarm HA, or 1-way air-gapped replication (data diode/tap).
 - **Complete station & grid HMI** - Live SVG synoptics, Alarms & Events viewers, Tabular & Log viewers, RBAC with JWT and LDAP/AD, plus Inkscape and web-based SVG display editors.
+- **Alarm management** - [ISA-18.2 workflows](#alarm-management) help teams investigate recurring alarms, review changes and verify corrective work across shifts.
 - **Built-in control & power-grid EMS** - Embedded [IEC 61131-3 soft-PLC](https://github.com/riclolsen/json-scada/blob/master/src/iec61131-go/README.md) (`ST`, `LD`, `FBD`, `SFC`) and [CIM/CGMES EMS](https://github.com/riclolsen/json-scada/blob/master/src/cim-ems/README.md) (load flow, state estimation, contingency analysis).
 - **Security auditing out of the box** - Field drivers report malformed frames, unexpected peers, TLS issues, and unauthorized commands to the [Security Events](https://github.com/riclolsen/json-scada/blob/master/docs/schema.md#secevents-collection) log.
 - **AI/automation-ready** - Includes an [MCP server](https://github.com/riclolsen/json-scada/blob/master/src/mcp-json-scada-db/README.md), Skills, Apollo GraphQL API, bidirectional [Node-RED](https://github.com/riclolsen/json-scada/blob/master/docs/nodered-integration.md) and [n8n](https://github.com/riclolsen/json-scada/blob/master/docs/n8n-integration.md) drivers, and [custom app templates](https://github.com/riclolsen/json-scada/blob/master/src/custom-developments/README.md).
@@ -65,6 +66,16 @@ For full port mappings (`2404`, `20000`, `4840`, `6001`, `9000`), Podman, and th
 - [YouTube demo walkthrough](https://www.youtube.com/watch?v=_fX66yUCrEM)
 
 </details>
+
+## Alarm management
+
+In **Operation → Alarms Viewer**, operators can flag a recurring alarm and attach the occurrence to a new or existing case. Reporting leaves the live alarm unchanged. Acknowledging the alarm or returning to normal leaves the case open.
+
+- **Alarm Management** lets engineering teams link duplicates, assign an owner and an independent reviewer, record corrective work and compare before-and-after evidence before closing a case.
+- **Alarm register** lets teams compare proposed definitions, document the expected operator response and stage approved revisions without changing live settings.
+- **Alarm performance** helps reviewers investigate alarm floods and response delays, check for gaps in coverage and export reports and audit evidence.
+
+These features are opt-in. The [field guide](docs/isa18-2/README.md) covers setup, station permissions and shift handover. The [managed alarm controls](src/AdminUI/README.md#managed-alarms-laboratory) are for laboratory testing. The optional [shadow engine](src/alarm-management-go/README.md) compares results in isolation while the existing processors handle live alarms.
 
 ## Protocols
 
@@ -137,7 +148,6 @@ Field drivers ingest telemetry and execute commands via **MongoDB**, which holds
 ## Roadmap
 
 - [ ] OPC-UA Alarms & Conditions
-- [ ] ISA 18-2 Alarms Management
 - [ ] Open ADR 3
 - [ ] IEC 61850 GOOSE/SV Client
 - [ ] InfluxDB Integration

@@ -13,7 +13,7 @@ const saved = replay ? read(adjacent('comparison')) : null
 const { comparison, reference } = read(
   replay ?
     adjacent('alarm-benchmark')
-  : new URL('../../../isa18-2_plan/alarm-benchmark.json', import.meta.url)
+  : new URL('../../../docs/isa18-2/evidence/alarm-benchmark.json', import.meta.url)
 )
 const [api, timing, heap, interaction] = (
   replay ?

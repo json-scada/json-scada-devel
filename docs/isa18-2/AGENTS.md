@@ -1,13 +1,14 @@
-# ISA-18.2 planning materials
+# ISA-18.2 alarm management
 
 ## Purpose
 
-- Maintain the working user guide alongside the implementation proposal and UI mockups.
+- Guide teams through current alarm workflows and keep design and qualification records separate from operating instructions.
 
 ## Ownership
 
 - Keep implemented controls and permissions in the opening sections of `README.md` and the offline `alarm-management-walkthrough.html`. Label proposed screens separately. Use the disposable browser fixture for screenshots (AM-1) and AM-142 for the design example. Runtime contracts remain with their source components.
-- `phased-implementation.md` is for software developers. Organize phases around repository components, dependencies, interfaces, tests and merge criteria. Map them to section 10 of the main plan, which owns the broader site rollout.
+- Keep site planning, proposed screens, engineering phases, capture decisions and release procedures in [one implementation plan](implementation.md). Map engineering dependencies and tests to the site backlog in section 10. Keep editable designs and rendered images in `mockups/`.
+- Preserve individual JSON inputs in `evidence/` for automated replay. Update the measurement index when adding records. Keep the candidate README markers and heading levels in sync with the benchmark packager.
 
 ## Local Contracts
 
@@ -36,7 +37,7 @@
 - For L3, distinguish committed presentations from delivery evidence. Test the standalone exporter against a dedicated source secondary and a separate reporting replica, including restart and failed writes.
 - For L2, exercise inconsistent restores on the isolated evidence replica for both processors. Preserve the historical K3 report separately.
 - For L1, keep action authorization uncached and separate from viewer polling. Test immediate refusal on the current server, reference-server cache behavior and unavailable primary lookups.
-- For K5, keep `release-3.md` aligned with the packaged compatibility matrix, schema upgrade, rollback and active blockers. Retain the rc.1 processor comparisons, the rc.2 API comparison and the `phase-k5-control`, `-paired` and `-shared` investigation results alongside later evidence. A new candidate number, never a re-run, supersedes a blocked candidate. Assembly never authorizes deployment.
+- For K5, keep the component candidate section aligned with the packaged compatibility matrix, schema upgrade, rollback and active blockers. Retain the rc.1 processor comparisons, the rc.2 API comparison and the `phase-k5-control`, `-paired` and `-shared` investigation results alongside later evidence. A new candidate number, never a re-run, supersedes a blocked candidate. Assembly never authorizes deployment.
 - For K4, run the reference server unmodified. Separate its documented legacy answers from defects. State cache and revocation bounds measured for session changes.
 - For K3, retain `faults.json` from `npm run alarm-faults` in `src/benchmark` as `phase-k3-results.json`. Keep shadow pipeline faults separate from managed acknowledgement coverage. State the shortened transaction lifetime of the test store.
 - For K2, retain the six-case `summary.json` from `npm run alarm-ledger` in `src/benchmark` as `phase-k2-results.json`. Distinguish point latency from alarm persistence and burst correctness from deployment qualification.
@@ -55,13 +56,13 @@
 - Phase H evidence must distinguish private test acknowledgements from live ownership. Measure both unchanged processors with identical shadow capture in each leg. Keep any latency or throughput regressions visible and leave live activation disabled.
 - `alarm-benchmark.json` records the Phase A reference environment, measurements and proposed comparison tolerances. Reproduce the fixtures and comparison method in phase A before evaluating another build.
 
-- Run `node docs/check-links.mjs` from the root after Markdown changes. Check local plan references separately because the checker covers tracked Markdown only.
+- Run `node docs/check-links.mjs` from the root after Markdown changes. Verify the offline walkthrough and run the benchmark qualification tests after moving evidence.
 
 - Phase C uses the authenticated browser regression in `src/server_realtime_auth/alarm-regression.js` for the AM-142 walkthrough. Keep its source counts and independent review checks aligned with the visual examples.
 
-- Keep `release-1.md` and `phase-d-results.json` together. Use `tools/compare-alarms.mjs` in AdminUI with fresh paired measurements. Keep the Phase A reference separate from candidate results.
+- Keep the Release 1 section and `phase-d-results.json` together. Use `tools/compare-alarms.mjs` in AdminUI with fresh paired measurements. Keep the Phase A reference separate from candidate results.
 
-- Keep the Phase F decision in `capture-study.md` aligned with `phase-f-results.json` from `npm run alarm-capture` in `src/benchmark`. Separate fixture recovery from production qualification.
+- Keep the Phase F decision in the implementation plan aligned with `phase-f-results.json` from `npm run alarm-capture` in `src/benchmark`. Separate fixture recovery from production qualification.
 
 - Keep Phase G measurements tied to the tested enrollment and offered load. Report both processor implementations, shadow-off and shadow-on latency and throughput, and any regressions. Never infer zero production impact from a local comparison.
 

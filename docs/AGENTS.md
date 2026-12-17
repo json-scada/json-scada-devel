@@ -49,3 +49,7 @@ Project documentation: installation guides, architecture descriptions, schema do
 
 - `node docs/sync-index.mjs --check` — root `index.md` matches `README.md`; their links and heading anchors resolve
 - `node docs/check-links.mjs` — every relative link/anchor in tracked Markdown resolves to a committed file (exit 1 otherwise)
+
+## Child DOX Index
+
+- [isa18-2/](isa18-2/AGENTS.md) owns the alarm management field guide, offline walkthrough, consolidated implementation plan, mockups and replay evidence. Component READMEs own runtime configuration and APIs.

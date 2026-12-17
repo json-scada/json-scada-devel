@@ -142,7 +142,7 @@ for (const name of [
   'phase-l13-control',
   'phase-l13-control-ssd',
 ])
-  copy('isa18-2_plan/' + name + '.json', 'evidence/' + name + '.json')
+  copy('docs/isa18-2/evidence/' + name + '.json', 'evidence/' + name + '.json')
 for (const name of [
   'LICENSE',
   'docs/schema.md',
@@ -153,7 +153,13 @@ for (const name of [
   'platform-windows/service-templates/alarm-shadow/JSON_SCADA_alarm_shadow.xml',
 ])
   copy(name)
-copy('isa18-2_plan/release-3.md', 'README.md')
+// The plan nests the standalone candidate guide two heading levels deeper.
+const plan = fs.readFileSync(path.join(root, 'docs/isa18-2/implementation.md'), 'utf8')
+const sections = plan.split(/<!-- candidate-readme:(?:start|end) -->\r?\n/)
+assert.equal(sections.length, 3, 'expected one candidate README in the plan')
+const candidateReadme = sections[1].replace(/^##(?=#)/gm, '')
+assert(candidateReadme.startsWith('# ISA-18.2 component candidate '))
+fs.writeFileSync(target('README.md'), candidateReadme)
 const server = 'src/server_realtime_auth'
 // Only the repository defaults may appear in the staged service or UI.
 run('git', [
@@ -307,12 +313,12 @@ const replayFiles = [
   'src/benchmark/alarm-evidence.js',
   'src/server_realtime_auth/alarm-deadlines.js',
   'src/server_realtime_auth/app/services/ownership-preflight.js',
-  'isa18-2_plan/phase-l5-results.json',
-  'isa18-2_plan/phase-l8-replay.json',
-  'isa18-2_plan/phase-l11-results.json',
-  'isa18-2_plan/phase-l12-results.json',
-  'isa18-2_plan/phase-l13-control.json',
-  'isa18-2_plan/phase-l13-control-ssd.json',
+  'docs/isa18-2/evidence/phase-l5-results.json',
+  'docs/isa18-2/evidence/phase-l8-replay.json',
+  'docs/isa18-2/evidence/phase-l11-results.json',
+  'docs/isa18-2/evidence/phase-l12-results.json',
+  'docs/isa18-2/evidence/phase-l13-control.json',
+  'docs/isa18-2/evidence/phase-l13-control-ssd.json',
   'src/benchmark/alarm-shadow.js',
   'src/benchmark/alarm-faults.js',
   'src/benchmark/package.json',
@@ -321,15 +327,15 @@ const replayFiles = [
   'src/server_realtime_auth/README.md',
   'src/benchmark/alarm-package.js',
   'src/benchmark/alarm-release.sh',
-  'isa18-2_plan/phase-k3-results.json',
-  'isa18-2_plan/phase-k5-initial.json',
-  'isa18-2_plan/phase-k5-repeat.json',
-  'isa18-2_plan/phase-k5-control.json',
-  'isa18-2_plan/phase-k5-paired.json',
-  'isa18-2_plan/phase-k5-shared.json',
-  'isa18-2_plan/phase-k5-rc2-comparison.json',
+  'docs/isa18-2/evidence/phase-k3-results.json',
+  'docs/isa18-2/evidence/phase-k5-initial.json',
+  'docs/isa18-2/evidence/phase-k5-repeat.json',
+  'docs/isa18-2/evidence/phase-k5-control.json',
+  'docs/isa18-2/evidence/phase-k5-paired.json',
+  'docs/isa18-2/evidence/phase-k5-shared.json',
+  'docs/isa18-2/evidence/phase-k5-rc2-comparison.json',
   'src/AdminUI/tools/compare-alarms.mjs',
-  'isa18-2_plan/release-3.md',
+  'docs/isa18-2/implementation.md',
 ]
 const env = { ...process.env, GIT_INDEX_FILE: path.join(out, 'replay.index') }
 const git = (...args) =>

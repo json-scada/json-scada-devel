@@ -61,7 +61,7 @@ for (const key of Object.keys(env)) {
   )
     delete env[key]
 }
-// Last release before alarm management. See isa18-2_plan/release-1.md.
+// Last release before alarm management. See docs/isa18-2/implementation.md#release-1.
 const referenceRevision = '74e6e5dc'
 const testOptions =
   '--test-randomize --test-random-seed=' + seed + ' --test-reporter=tap'

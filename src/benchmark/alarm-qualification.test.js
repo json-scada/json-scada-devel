@@ -97,8 +97,8 @@ test('reject incomplete, invalid and selectively discarded pairs', () => {
 test('replay rc.3 with the L8 gate and reproduce pooled timings from numeric evidence', (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), 'alarm-evidence-'))
   t.after(() => rmSync(dir, { recursive: true, force: true }))
-  const old = require('../../isa18-2_plan/phase-k5-rc3.json')
-  const replay = require('../../isa18-2_plan/phase-l8-replay.json')
+  const old = require('../../docs/isa18-2/evidence/phase-k5-rc3.json')
+  const replay = require('../../docs/isa18-2/evidence/phase-l8-replay.json')
   const write = (name, value) =>
     writeFileSync(path.join(dir, name + '.json'), JSON.stringify(value))
   for (const key of ['shadow', 'control']) {
@@ -109,7 +109,7 @@ test('replay rc.3 with the L8 gate and reproduce pooled timings from numeric evi
   assert.equal(replay.shadow.misses.length, 2)
   write('qualification', replay.qualification)
   write('comparison', old.comparison)
-  write('alarm-benchmark', require('../../isa18-2_plan/alarm-benchmark.json'))
+  write('alarm-benchmark', require('../../docs/isa18-2/evidence/alarm-benchmark.json'))
   for (const [key, value] of Object.entries(replay.samples)) write(key, value)
   const api = structuredClone(replay.samples.api)
   api.legacy[0].sensitive = 'must not be copied'
@@ -147,10 +147,10 @@ test('L10 recovery cannot clear an inconclusive performance decision', () => {
   assert.equal(result.performance, 'inconclusive')
   assert.equal(result.status, 'blocked')
   const report = structuredClone(
-    require('../../isa18-2_plan/phase-l8-rc4.json'),
+    require('../../docs/isa18-2/evidence/phase-l8-rc4.json'),
   )
   const rehearsal = structuredClone(
-    require('../../isa18-2_plan/phase-l9-results.json'),
+    require('../../docs/isa18-2/evidence/phase-l9-results.json'),
   )
   report.status = rehearsal.releaseStatus = 'local candidate for assessment'
   assert.throws(() => review(report, rehearsal), /performance gate/)
@@ -161,7 +161,7 @@ test('L10 recovery cannot clear an inconclusive performance decision', () => {
 
 test('L10 rejects incomplete or mismatched recovery evidence', () => {
   const { verifyRecovery } = require('./alarm-review')
-  const report = require('../../isa18-2_plan/phase-l8-rc4.json')
+  const report = require('../../docs/isa18-2/evidence/phase-l8-rc4.json')
   for (const alter of [
     (r) => r.runs.pop(),
     (r) => (r.runs[0].sha256 = '0'.repeat(64)),
@@ -173,7 +173,7 @@ test('L10 rejects incomplete or mismatched recovery evidence', () => {
     (r) => (r.base = 'other'),
   ]) {
     const rehearsal = structuredClone(
-      require('../../isa18-2_plan/phase-l9-results.json'),
+      require('../../docs/isa18-2/evidence/phase-l9-results.json'),
     )
     alter(rehearsal)
     assert.throws(() => verifyRecovery(report, rehearsal))
@@ -255,7 +255,7 @@ test('L11 replays the recorded timing runs and places every floor miss outside r
   const {
     control,
     shadow,
-  } = require('../../isa18-2_plan/phase-l11-results.json')
+  } = require('../../docs/isa18-2/evidence/phase-l11-results.json')
   const readerOff = []
   for (const report of [control, shadow]) {
     const computed = qualify(report)
@@ -290,7 +290,7 @@ test('L12 memory-backed telemetry never qualifies a release', () => {
 })
 
 test('L12 floor misses match window tail latency and lose no updates', () => {
-  const { runs, order } = require('../../isa18-2_plan/phase-l12-results.json')
+  const { runs, order } = require('../../docs/isa18-2/evidence/phase-l12-results.json')
   assert.deepEqual(
     runs.map((r) => r.storage.telemetry),
     order,
@@ -352,7 +352,7 @@ test('L13 control replays as unconfirmed, with both misses beyond 240 ms of lag'
   const {
     run,
     confirmed,
-  } = require('../../isa18-2_plan/phase-l13-control.json')
+  } = require('../../docs/isa18-2/evidence/phase-l13-control.json')
   const computed = qualify(run)
   for (const key of Object.keys(computed))
     assert.deepEqual(run[key], computed[key], key)
@@ -371,7 +371,7 @@ test('L13 control on a separate SSD fails with six multi-second stalls', () => {
   const {
     run,
     confirmed,
-  } = require('../../isa18-2_plan/phase-l13-control-ssd.json')
+  } = require('../../docs/isa18-2/evidence/phase-l13-control-ssd.json')
   const computed = qualify(run)
   for (const key of Object.keys(computed))
     assert.deepEqual(run[key], computed[key], key)
@@ -392,8 +392,8 @@ test('L13 preflight rejects both historical controls and binds confirmation to t
   const { prepare } = require('./alarm-host')
   const { confirmHost, windowRates } = require('./alarm-qualification')
   const fingerprint = 'a'.repeat(64)
-  const original = require('../../isa18-2_plan/phase-l13-control.json').run
-  const ssd = require('../../isa18-2_plan/phase-l13-control-ssd.json').run
+  const original = require('../../docs/isa18-2/evidence/phase-l13-control.json').run
+  const ssd = require('../../docs/isa18-2/evidence/phase-l13-control-ssd.json').run
   for (const failed of [original, ssd])
     assert.throws(() => prepare(failed, fingerprint), /missed throughput floor/)
 

@@ -6319,7 +6319,7 @@ test(
       recordStep({ qualification: 'L9', phase, passed: true })
     }
     if (release) {
-      const pinned = require('../../isa18-2_plan/phase-l8-rc4.json')
+      const pinned = require('../../docs/isa18-2/evidence/phase-l8-rc4.json')
       const archive = readFileSync(release)
       const digest = require('node:crypto')
         .createHash('sha256')

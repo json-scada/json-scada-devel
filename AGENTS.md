@@ -132,7 +132,7 @@ All protocol drivers, web UI, data processors, and tools. Contains its own child
 
 ### Documentation — [docs/](docs/AGENTS.md)
 
-Installation guides, architecture docs, schemas, developer guides.
+Installation guides, architecture docs, schemas, developer guides and the [ISA-18.2 alarm management field guide](docs/isa18-2/README.md).
 
 ### Database Scripts
 
@@ -149,7 +149,6 @@ Docker Compose setup for full JSON-SCADA demo stack.
 
 ### Others
 
-- `isa18-2_plan/` — ISA-18.2 design documents and visual walkthrough. Its `AGENTS.md` owns the separation between realtime operation in Alarms Viewer and asynchronous issue resolution in Alarm Management.
 - `compile-docker/` — Docker Compose build of the demo binaries (Go drivers, PLC4J) and Node.js modules into `demo-docker/bin` and `src/`; keep its service set in step with the root `Dockerfile` build stages and `demo-docker/docker-compose.yaml` (see [compile-docker/README.md](compile-docker/README.md))
 - `README.md` — authoritative project front page; `index.md` is generated from it by `node docs/sync-index.mjs` (never edit `index.md` by hand). After changing either file or any heading they link to, run `node docs/sync-index.mjs --check` (fails on a stale `index.md` or a broken link/anchor)
 - Keep the shadow comparison binary opt-in across Docker, Compose, Linux and Windows. The `alarm-shadow` Compose profile and manual service templates stay outside the default deployment. Never co-locate the reader with a live processor.

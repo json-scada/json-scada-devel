@@ -9,9 +9,9 @@ const { tmpdir } = require('node:os')
 const { createHash } = require('node:crypto')
 const { execFileSync } = require('node:child_process')
 const { decision } = require('./alarm-qualification')
-const baseline = require('../../isa18-2_plan/alarm-benchmark.json')
-const release = require('../../isa18-2_plan/phase-l8-rc4.json')
-const recovery = require('../../isa18-2_plan/phase-l9-results.json')
+const baseline = require('../../docs/isa18-2/evidence/alarm-benchmark.json')
+const release = require('../../docs/isa18-2/evidence/phase-l8-rc4.json')
+const recovery = require('../../docs/isa18-2/evidence/phase-l9-results.json')
 
 const stages = [
   'legacy baseline',

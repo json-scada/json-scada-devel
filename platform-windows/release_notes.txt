@@ -138,6 +138,16 @@ Inkscape+SAGE:
 
 -------------------------------------------------------------------
 
+Notes for version 0.77:
+
+* New optional ISA-18.2 Alarm Management module for investigating recurring alarms and tracking corrective work.
+* Both Node.js and Go data processors now pause intake when alarm queues fill and retry failed batches without duplicating alarms or overwriting acknowledgements. The queue_alarms metric shows pending writes.
+* Digital point qualifier changes now reach the HMI even when the value and validity stay the same. After communication recovers, an OFF indication restores event point validity while preserving any unacknowledged trip and its source time.
+* Fixed IEC 60870-5-101/104 Go clients so processors distinguish double-point OFF and ON, flag intermediate and indeterminate states and display bitstrings in binary.
+* Updated the OPC UA client to gopcua 0.9.5 and the server to node-opcua 2.196.0.
+
+-------------------------------------------------------------------
+
 Notes for version 0.76:
 
 * LDAP and Active Directory sign-in can now be configured in the AdminUI (Admin > System > LDAP / AD), with group to role mapping and a connection test that saves nothing. Saved settings override the environment variables and configuration file, and apply at the next directory sign-in without a restart. A bind password entered there is stored in MongoDB in recoverable form: restrict access to the database and its backups.
