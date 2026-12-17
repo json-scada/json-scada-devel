@@ -59,6 +59,7 @@ Vue.js single-page application (SPA) for the JSON-SCADA web administration inter
 
 - Keep the five independent alarm issue grants in the role editor, rights defaults and every locale. Live acknowledgement rights do not imply issue access.
 
+- Keep the 15 operator report categories in `reportCategories` in `lib/alarmIssues.js`. Use the same codes for selection, drafts, evidence and case display across all locales. Preserve existing codes and reserve `performance` for calculation handoff.
 - The Alarms Viewer report flag pins one occurrence. Keep the report panel lazy, stop click propagation and keep polling independent. Scope drafts to the authorized tab session. Gate `/alarm-issues` and its detail route on the current management capability and explicit case rights. Keep all case operations in `lib/alarmIssues.js` separate from live writes.
 
 - Show every authorized test restriction independently. Keep the shelf countdown local, refresh the snapshot after each action and use only server-provided permissions and versions. Never change an acknowledgement as part of impairment work.

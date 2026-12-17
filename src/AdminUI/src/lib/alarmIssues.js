@@ -1,6 +1,24 @@
 import { computed, inject, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
+export const reportCategories = [
+  'repeat',
+  'chattering',
+  'fleeting',
+  'standing',
+  'flood',
+  'falseAlarm',
+  'missingAlarm',
+  'delivery',
+  'incorrectPriority',
+  'incorrectSetpoint',
+  'incorrectDescription',
+  'operatorResponse',
+  'suppressionShelving',
+  'instrumentationFault',
+  'other',
+]
+
 // Each mounted panel owns its requests. No shared cancellation with live polling.
 /** @typedef {{issueId:string,version:number,reason:string}} IssueChange */
 /** @typedef {{submissionKey:string,occurrenceId:string,category:string,note:string,begin:string,end:string}} IssueReport */
@@ -59,7 +77,7 @@ export function useIssues(service = 'alarmIssues') {
   }
   const category = (value) =>
     value === 'performance' ? t('performance.title')
-    : ['repeat', 'delivery', 'other'].includes(value) ? label(value)
+    : reportCategories.includes(value) ? label(value)
     : value
   return {
     api,

@@ -50,7 +50,7 @@
             v-model="draft.category"
             :disabled="locked"
             :items="
-              ['repeat', 'delivery', 'other'].map((value) => ({
+              reportCategories.map((value) => ({
                 value,
                 title: label(value),
               }))
@@ -95,7 +95,7 @@
 </template>
 <script setup>
   import { computed, inject, ref, watch } from 'vue'
-  import { useIssues } from '../lib/alarmIssues'
+  import { reportCategories, useIssues } from '../lib/alarmIssues'
   const props = defineProps({ selection: { type: Object, required: true } })
   const emit = defineEmits(['close'])
   const access = inject('issueAccess')

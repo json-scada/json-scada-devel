@@ -65,9 +65,29 @@ Triage, investigation, review and audit each allow scoped case reading. Give the
 1. Follow the approved site response procedure first. Check mode, filters, station, tag, value and event time. **Shift-click or Alt-click** a row for point information. In Historical mode a row click opens information.
 2. Know the scope of realtime controls before using them. For an authorized operator, clicking an unacknowledged row in **Normal** requests acknowledgement of that occurrence and silence. In **Aggregated** it targets the point. **F8** requests acknowledgement of all realtime alarms and silence, regardless of the visible filter. **F9** requests silence alone. Use the dedicated **flag** for a report.
 3. In **Aggregated**, choose **Select occurrence** by time, value and ID. Read the highlighted station, tag and occurrence again. The report window covers the preceding 24 hours ending at that occurrence.
-4. Choose **Category** and add a factual **Note**, for example “OIL repeated during stable load. Check instrument history.” If a matching open case is offered, check that it concerns the same symptom before selecting it. Leave the target empty for a distinct problem.
+4. Choose the most specific **Category** from the table below and add a factual **Note**, for example “OIL repeated during stable load. Check instrument history.” If a matching open case is offered, check that it concerns the same symptom before selecting it. Leave the target empty for a distinct problem.
 5. Choose **Report issue** once. Record the reference and receipt time. **Close** returns to the viewer. With case access, **Alarm Management** opens the case in another tab. A receipt confirms recording only.
 6. If confirmation is lost, reopen the pending report from the toolbar in the same authorized tab and choose **Refresh**. Keep the original submission intact. Session storage may be unavailable or cleared. If recovery fails, have triage check the queue before creating another report.
+
+| Category | When to use it |
+|---|---|
+| Repeated alarm | The same demand recurs frequently. |
+| Chattering alarm | The alarm rapidly switches between active and normal. |
+| Fleeting alarm | The alarm clears almost immediately. |
+| Standing alarm | The alarm remains active for an unusually long time. |
+| Alarm flood | Many alarms arrive faster than the operator can respond. |
+| False alarm | An alarm occurs without the indicated abnormal condition. |
+| Missing alarm | An expected demand is absent. Identify the expected tag, time and supporting evidence in the note. |
+| Alarm delivery | A recorded demand fails to reach the intended display, audible output or desk. |
+| Incorrect priority | The assigned priority appears inconsistent with the required response. |
+| Incorrect setpoint | The threshold, deadband or delay appears unsuitable. |
+| Incorrect description | The message is misleading or unclear. |
+| Operator response | Response guidance is missing or inadequate. |
+| Suppression or shelving | An alarm appears improperly suppressed or shelved. |
+| Instrumentation fault | A sensor, communications link or device appears faulty. |
+| Other | Describe an observation outside these categories. |
+
+The flag always requires a recorded occurrence. For **Missing alarm**, use a related occurrence only when it provides relevant evidence. If none exists, follow the site escalation procedure. Selecting a category records an observation and leaves alarm configuration unchanged.
 
 ## Triage and assign
 
