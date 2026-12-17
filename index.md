@@ -39,7 +39,7 @@ For full port mappings (`2404`, `20000`, `4840`, `6001`, `9000`), Podman, and th
 - **Mainstream IT stack, no vendor lock-in** - Built on MongoDB, PostgreSQL/TimescaleDB (historian), and Grafana/Metabase. Unlimited tags, connections, servers, and users.
 - **Scales from edge to control center** - Modular distributed architecture. Run lightweight TLS acquisition nodes on ARM64/Raspberry Pi up to sharded MongoDB clusters, three-node Swarm HA, or 1-way air-gapped replication (data diode/tap).
 - **Complete station & grid HMI** - Live SVG synoptics, Alarms & Events viewers, Tabular & Log viewers, RBAC with JWT and LDAP/AD, plus Inkscape and web-based SVG display editors.
-- **Alarm management** - [ISA-18.2 workflows](#alarm-management) help teams investigate recurring alarms, review changes and verify corrective work across shifts.
+- **Alarm management** - [ISA-18.2 workflows](docs/isa18-2/README.md) help teams investigate recurring alarms, review changes and verify corrective work across shifts.
 - **Built-in control & power-grid EMS** - Embedded [IEC 61131-3 soft-PLC](src/iec61131-go/README.md) (`ST`, `LD`, `FBD`, `SFC`) and [CIM/CGMES EMS](src/cim-ems/README.md) (load flow, state estimation, contingency analysis).
 - **Security auditing out of the box** - Field drivers report malformed frames, unexpected peers, TLS issues, and unauthorized commands to the [Security Events](docs/schema.md#secevents-collection) log.
 - **AI/automation-ready** - Includes an [MCP server](src/mcp-json-scada-db/README.md), Skills, Apollo GraphQL API, bidirectional [Node-RED](docs/nodered-integration.md) and [n8n](docs/n8n-integration.md) drivers, and [custom app templates](src/custom-developments/README.md).
@@ -68,16 +68,6 @@ For full port mappings (`2404`, `20000`, `4840`, `6001`, `9000`), Podman, and th
 
 </details>
 
-## Alarm management
-
-In **Operation → Alarms Viewer**, operators can flag a recurring alarm and attach the occurrence to a new or existing case. Reporting leaves the live alarm unchanged. Acknowledging the alarm or returning to normal leaves the case open.
-
-- **Alarm Management** lets engineering teams link duplicates, assign an owner and an independent reviewer, record corrective work and compare before-and-after evidence before closing a case.
-- **Alarm register** lets teams compare proposed definitions, document the expected operator response and stage approved revisions without changing live settings.
-- **Alarm performance** helps reviewers investigate alarm floods and response delays, check for gaps in coverage and export reports and audit evidence.
-
-These features are opt-in. The [field guide](docs/isa18-2/README.md) covers setup, station permissions and shift handover. The [managed alarm controls](src/AdminUI/README.md#managed-alarms-laboratory) are for laboratory testing. The optional [shadow engine](src/alarm-management-go/README.md) compares results in isolation while the existing processors handle live alarms.
-
 ## Protocols
 
 All major utility, industrial, and IIoT protocols run as modular, redundancy-aware drivers writing into MongoDB:
@@ -99,6 +89,74 @@ All major utility, industrial, and IIoT protocols run as modular, redundancy-awa
 | **IIoT, Video** | Telegraf / ONVIF | [Telegraf](src/telegraf-listener/README.md) · [ONVIF Camera](src/camera-onvif/README.md) | SNMP/APIs/DBs. PTZ & RTSP video |
 | **Power & Utility** | CIM/CGMES-EMS | [CIM-EMS](src/cim-ems/README.md) | CIM/CGMES-EMS studies |
 
+## Modules
+
+<details>
+<summary><strong>MCP</strong> — Connect AI assistants to SCADA data</summary>
+
+The Model Context Protocol (MCP) server connects AI assistants to {json:scada} over standard input/output or Streamable HTTP. An assistant can follow a question from a display down to the field connection that supplies its data.
+
+- **Explore a display.** Read an SVG diagram, identify the tags bound to its elements and compare live readings with historical values.
+- **Diagnose a stale reading.** Check point quality, driver status and connection health, then search process logs for errors around the last update.
+- **Act on findings.** The server can send commands to control points. Optional administration tools use configured AdminUI credentials to manage tags and connections, restart services and deploy PLC projects.
+
+[MCP server setup and tools](src/mcp-json-scada-db/README.md)
+
+</details>
+
+<details>
+<summary><strong>CIM-EMS</strong> — Analyze power networks</summary>
+
+CIM-EMS combines a CIM/CGMES network model with SCADA measurements and switch states. Engineers can import a model revision, review how equipment maps to tags and run studies on a schedule or on demand. The driver publishes results as tags for use in displays and trends.
+
+- **Load flow** calculates bus voltages and power flows through the network.
+- **State estimation** combines measurements to estimate network conditions and flags readings that disagree with the estimate.
+- **N-1 contingency analysis** simulates individual equipment outages to identify cases that could cause operating limit violations.
+
+The [Svedala demo](src/cim-ems/README.md#svedala-demo) pairs a simulated field network with an overview and single-line diagrams for 58 substations.
+
+[CIM-EMS configuration and examples](src/cim-ems/README.md)
+
+</details>
+
+<details>
+<summary><strong>Soft PLC</strong> — Run IEC 61131-3 control logic</summary>
+
+The built-in IEC 61131-3 runtime executes control programs in cyclic tasks. Each PLC connection runs a project that can combine Structured Text (ST), Ladder Diagram (LD), Function Block Diagram (FBD) and Sequential Function Chart (SFC).
+
+- **Connect logic to the plant.** Read SCADA tags as inputs, publish program variables with units and alarms, accept operator setpoints and issue commands through field drivers.
+- **Manage revisions.** Use **PLC Programs** in AdminUI to check and save a project, deploy a version or roll back to a previous one.
+- **Try a control loop.** In the [level control demo](src/iec61131-go/examples/level_control/README.md), a PID controller adjusts an inlet valve as pump demand changes. The display shows tank level, alarms and trends.
+
+[Soft PLC programming and deployment](src/iec61131-go/README.md)
+
+</details>
+
+<details>
+<summary><strong>Alarm Management</strong> — Investigate recurring alarms across shifts</summary>
+
+The optional ISA-18.2 module helps operators and engineers investigate recurring alarms across shifts. Reporting an occurrence in **Alarms Viewer** leaves its acknowledgement unchanged. When the point returns to normal, the case stays open for follow-up.
+
+- **Track corrective work.** Attach occurrences to a case, link duplicates and assign an owner and an independent reviewer. Compare evidence before and after the work to decide whether to close the case or return it for investigation.
+- **Review alarm definitions.** Document consequences, priority and the expected operator response. Compare revisions and stage approved changes without altering live settings.
+- **Assess performance.** Investigate alarm floods and response delays, check for gaps in coverage and export CSV reports or audit bundles.
+
+[Team field guide](docs/isa18-2/README.md) · [Laboratory controls](src/AdminUI/README.md#managed-alarms-laboratory) · [Shadow evaluation](src/alarm-management-go/README.md)
+
+</details>
+
+<details>
+<summary><strong>Security Events</strong> — Investigate protocol and access problems</summary>
+
+Protocol drivers record unexpected peers, malformed messages, TLS handshake failures and unauthorized commands. Users with the `viewSecEvents` permission can investigate these records in **Security Events** in AdminUI.
+
+- **Narrow the search.** Filter by minimum severity and category. Enable automatic refresh to watch for new events while troubleshooting a connection.
+- **Trace the source.** Use the timestamp, node, driver and connection to locate the affected service. Where available, peer addresses and session IDs help distinguish clients on the same connection.
+- **Interpret repeated events.** Drivers may combine identical events within one second. Check the count when assessing frequency. The `secEventsRetentionDays` setting controls how long records remain available.
+
+[Event fields and retention](docs/schema.md#secevents-collection)
+
+</details>
 
 ## Architecture
 
