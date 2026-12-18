@@ -35,6 +35,15 @@ if [ ${#JS_JWT_SECRET} -lt 32 ]; then
     exit 1
 fi
 
+# Alarm management is enabled by default. Set any of these to "false" in the
+# service or container environment (docker run -e JS_ALARM_REGISTER=false) to
+# disable that feature. JS_ALARM_PERFORMANCE uses the alarm_reporting database
+# on this MongoDB server unless JS_ALARM_PERFORMANCE_URI names a separate one.
+export JS_ALARM_ISSUE_REPORTING="${JS_ALARM_ISSUE_REPORTING:-true}"
+export JS_ALARM_ISSUE_MANAGEMENT="${JS_ALARM_ISSUE_MANAGEMENT:-true}"
+export JS_ALARM_REGISTER="${JS_ALARM_REGISTER:-true}"
+export JS_ALARM_PERFORMANCE="${JS_ALARM_PERFORMANCE:-true}"
+
 cd "$JS_BASE_DIR/src/server_realtime_auth" || exit 1
 NODE_BIN=node
 if [ -x /usr/bin/node ]; then NODE_BIN=/usr/bin/node; fi

@@ -6,7 +6,7 @@ Use **Operation → Alarms Viewer** to respond to a live alarm. Use **Engineerin
 
 | Team | Start here | What to hand over |
 |---|---|---|
-| Administrators | [Assign roles](#roles-and-access) · [Enable reporting and management](#administrator-setup) | Tested station access for each role |
+| Administrators | [Assign roles](#roles-and-access) · [Set up](#administrator-setup) · [Feature switches](#feature-switches) · [Reporting store](#reporting-store) | Tested station access for each role |
 | Operators | [Report an occurrence](#report-from-the-live-viewer) | Case reference, receipt time and observations |
 | Shift leads | [Triage and assign](#triage-and-assign) · [Hand over or recover a case](#shift-handover-and-recovery) | Owner, independent reviewer, due date and next action |
 | Investigators | [Investigate and request approval](#investigate-and-authorize-work) | Baseline, findings and measurable verification criteria |
@@ -57,8 +57,27 @@ Triage, investigation, review and audit each allow scoped case reading. Give the
 ### Administrator setup
 
 1. Check the [authenticated server prerequisites](../../src/server_realtime_auth/README.md#asynchronous-alarm-issues). Writes need a transaction-capable MongoDB replica set and initial index creation privileges.
-2. On each authenticated server enable `JS_ALARM_ISSUE_REPORTING=true` for reports and receipts and `JS_ALARM_ISSUE_MANAGEMENT=true` for the queue. Restart the servers. Both switches default off. `JS_ALARM_ISSUE_READ_ONLY=true` blocks issue and register writes while enabled reads remain available.
+2. Check the [feature switches](#feature-switches). The Docker image and the Linux and Windows installers enable all four. `JS_ALARM_ISSUE_READ_ONLY=true` blocks issue and register writes while enabled reads remain available.
 3. In AdminUI role management grant only the required rights, check station assignments and sign in with each intended role. Confirm that a reporter can see the flag, the coordinator can find the station and two eligible people appear for assignment. Check denied access with an out-of-scope account in a test environment.
+
+### Feature switches
+
+Each authenticated server reads these variables at start. Packaged deployments set them to `true`. A server started directly without them keeps them off.
+
+| Variable | Feature |
+|---|---|
+| `JS_ALARM_ISSUE_REPORTING` | Report flag in the viewer, reports and receipts |
+| `JS_ALARM_ISSUE_MANAGEMENT` | **Alarm Management** queue, cases and audit |
+| `JS_ALARM_REGISTER` | **Alarm register** |
+| `JS_ALARM_PERFORMANCE` | **Alarm performance**, reading the [reporting store](#reporting-store) |
+
+To disable a feature, set its variable to `false` and restart the server:
+
+- **Docker** — `docker run -e JS_ALARM_REGISTER=false ...`, or the same variable in the Compose `.env` file or Swarm service environment.
+- **Linux** — add `environment=JS_ALARM_REGISTER="false"` to `server_realtime_auth.ini` in `/etc/supervisor/conf.d` (Ubuntu) or `/etc/supervisord.d` (RHEL), then run `sudo supervisorctl update`.
+- **Windows** — change the value in `platform-windows\services\JSON_SCADA_server_realtime_auth.xml` and restart the `JSON_SCADA_server_realtime_auth` service. An upgrade adds missing switches as `true` and keeps existing values.
+
+Sign in again after a change so the menu reflects the new capabilities.
 
 ## Report from the live viewer
 
@@ -165,7 +184,7 @@ At turnover, check outstanding live demands separately from the queue. Refresh *
 
 ### Review an alarm definition
 
-Enable `JS_ALARM_REGISTER=true` and open **Engineering → Alarm register**. Assign three different people to author, approve and stage the revision.
+With the register [enabled](#feature-switches), open **Engineering → Alarm register**. Assign three different people to author, approve and stage the revision.
 
 1. **Author** — Enter the exact station, preview differences, resolve binding diagnostics and import a candidate with a reason. Use **Policy and revision** to obtain an independently approved philosophy.
 2. **Author** — In **Edit draft**, record consequences, response, timing, priority, routing, tests and change evidence. Link a case from the same station, save and submit.
@@ -174,11 +193,30 @@ Enable `JS_ALARM_REGISTER=true` and open **Engineering → Alarm register**. Ass
 
 ### Assess alarm performance
 
-**Engineering → Alarm performance** requires audit access and a separate [reporting store](../../src/server_realtime_auth/README.md#alarm-performance-api) configured through `JS_ALARM_PERFORMANCE_URI`.
+**Engineering → Alarm performance** requires audit access and saved calculations in the [reporting store](#reporting-store).
 
 1. Enter a station or position and select **Refresh**. Compare the time window, version and offset before selecting **Open**.
 2. Check coverage gaps before interpreting floods or delays. **Export CSV** uses UTC.
 3. To investigate a presentation, choose **Report issue**. This requires reporting rights with reporting and management enabled. Managed occurrences lack the legacy point baseline for automatic verification.
+
+### Reporting store
+
+Calculations live in the `alarm_reporting` database. Choose where it runs.
+
+| Option | Configuration | Use |
+|---|---|---|
+| Same MongoDB as JSON-SCADA | Default. No URI is needed. Server and jobs use the connection in `conf/json-scada.json`. | Small systems and evaluation |
+| Separate MongoDB replica set | Set `JS_ALARM_PERFORMANCE_URI` on the server, plus `JS_ALARM_EXPORT_URI` and `JS_ALARM_REPORT_URI` for the jobs. | **Recommended** for production. Reporting load stays off the database used by the data processors. |
+
+The data processors never write this database. Nothing fills it until an engineer starts the jobs. From `src/server_realtime_auth`:
+
+1. Prepare the indexes once with `node alarm-schema.js --apply alarm_reporting`.
+2. Approve the station routes and save them as `routes.json`. See the [exporter steps](../../src/server_realtime_auth/README.md#live-reporting-exporter). Only map a station where every new alarm list entry is a committed demand.
+3. Start `node alarm-export.js routes.json` and leave it running. With the shared store it reads the change stream of the JSON-SCADA primary, which adds load to that server.
+4. Run `node alarm-report.js` to process the captured journal. Then run `node alarm-report.js --calculate request.json` for each station, position and time window. Schedule both with the site's own job scheduler.
+5. Open **Alarm performance** and select **Refresh**.
+
+To move to a separate server later, copy `alarm_reporting` with `mongodump` and `mongorestore`, set the URIs and restart the server and jobs.
 
 ### Verify an audit bundle
 

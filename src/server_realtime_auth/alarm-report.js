@@ -337,9 +337,11 @@ async function drain(db, { batch = 32, maxBatches = 100 } = {}) {
 }
 
 async function main() {
-  const uri = process.env.JS_ALARM_REPORT_URI
-  check(uri, 'MISSING_REPORT_URI')
-  const client = new MongoClient(uri, {
+  // Without JS_ALARM_REPORT_URI, use alarm_reporting on the JSON-SCADA server.
+  const { reportingStore } = require('./app/services/alarm-reporting-store')
+  const store = reportingStore(process.env.JS_ALARM_REPORT_URI)
+  const client = new MongoClient(store.uri, {
+    ...store.options,
     maxPoolSize: 2,
     serverSelectionTimeoutMS: 5000,
   })

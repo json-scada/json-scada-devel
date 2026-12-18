@@ -6,8 +6,14 @@ const { MongoClient } = require('mongodb')
 const { createHash } = require('node:crypto')
 const issues = require('./alarm-issue-repository')
 const { check, text } = require('./alarm-issues')
+const { DATABASE, reportingStore } = require('./alarm-reporting-store')
 
+// JS_ALARM_PERFORMANCE_URI selects a separate reporting replica set, the
+// recommended option. Otherwise JS_ALARM_PERFORMANCE=true reads the
+// alarm_reporting database on the JSON-SCADA server. "false" disables both.
 const uri = process.env.JS_ALARM_PERFORMANCE_URI
+const switched = process.env.JS_ALARM_PERFORMANCE
+const enabled = switched !== 'false' && (Boolean(uri) || switched === 'true')
 const read = {
   maxTimeMS: 2000,
   readConcern: { level: 'majority' },
@@ -16,14 +22,16 @@ const read = {
 let client
 function reporting() {
   if (!client) {
-    check(uri, 'DISABLED')
-    const candidate = new MongoClient(uri, {
+    check(enabled, 'DISABLED')
+    const store = reportingStore(uri)
+    const candidate = new MongoClient(store.uri, {
+      ...store.options,
       maxPoolSize: 2,
       serverSelectionTimeoutMS: 2000,
       waitQueueTimeoutMS: 2000,
       socketTimeoutMS: 3000,
     })
-    check(candidate.db().databaseName === 'alarm_reporting', 'UNAVAILABLE')
+    check(candidate.db().databaseName === DATABASE, 'UNAVAILABLE')
     client = candidate
   }
   return client.db()
@@ -212,7 +220,7 @@ async function execute(db, token, op, input, session) {
   )
 }
 module.exports = {
-  enabled: Boolean(uri),
+  enabled,
   operations: ['summary', 'detail', 'export', 'audit', 'handoff'],
   writes: new Set(['handoff']),
   migrate: issues.migrate,

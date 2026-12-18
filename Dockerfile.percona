@@ -392,6 +392,14 @@ ENV PGDATABASE=json_scada
 ENV PGUSER=postgres
 ENV PGHOST=localhost
 ENV PGPORT=5432
+# Alarm management features, enabled by default. Disable one with
+# docker run -e JS_ALARM_REGISTER=false (or the Compose/Swarm environment).
+# JS_ALARM_PERFORMANCE reads the alarm_reporting database on the JSON-SCADA
+# MongoDB unless JS_ALARM_PERFORMANCE_URI names a separate reporting server.
+ENV JS_ALARM_ISSUE_REPORTING=true \
+    JS_ALARM_ISSUE_MANAGEMENT=true \
+    JS_ALARM_REGISTER=true \
+    JS_ALARM_PERFORMANCE=true
 
 COPY ./platform-ubuntu/postgresql.conf /etc/postgresql/18/main/postgresql.conf
 COPY ./platform-ubuntu/pg_hba.conf /etc/postgresql/18/main/pg_hba.conf

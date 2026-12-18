@@ -159,19 +159,24 @@ function translate(change, config) {
   return events
 }
 
-async function inspect(db) {
+// Shared mode reads the JSON-SCADA primary. Otherwise require the dedicated,
+// non-voting, priority-zero secondary.
+async function inspect(db, shared = false) {
   const admin = db.client.db('admin')
-  const read = { readPreference: 'secondary', maxTimeMS: 5000 }
+  const read = {
+    readPreference: shared ? 'primary' : 'secondary',
+    maxTimeMS: 5000,
+  }
   const h = await admin.command({ hello: 1 }, read)
   const { config } = await admin.command({ replSetGetConfig: 1 }, read)
   const member = config.members.find((m) => m.host === h.me)
   check(
-    h.secondary &&
-      member?.votes === 0 &&
-      member.priority === 0 &&
+    (shared ?
+      h.isWritablePrimary
+    : h.secondary && member?.votes === 0 && member.priority === 0) &&
       h.lastWrite?.majorityOpTime?.ts &&
       config.settings?.replicaSetId,
-    'DEDICATED_SECONDARY_REQUIRED'
+    shared ? 'REPLICA_SET_REQUIRED' : 'DEDICATED_SECONDARY_REQUIRED'
   )
   return {
     id: config.settings.replicaSetId,
@@ -188,18 +193,24 @@ const tx = {
   timeoutMS: 15000,
 }
 
-async function capture(source, target, manifest, signal) {
+// Shared mode is chosen only when neither URI is set. Explicit URIs always
+// require a dedicated source member and a separate reporting replica set.
+async function capture(source, target, manifest, signal, shared = false) {
   const config = routes(manifest)
   const { stream } = config
   check(
     target.databaseName === 'alarm_reporting' &&
-      source.client.options.directConnection,
+      (shared ?
+        source.client === target.client
+      : source.client.options.directConnection),
     'INVALID_CONNECTION'
   )
-  const origin = await inspect(source)
+  const origin = await inspect(source, shared)
   const hello = await target.command({ hello: 1 })
   check(
-    hello.isWritablePrimary && hello.setName && hello.setName !== origin.set,
+    hello.isWritablePrimary &&
+      hello.setName &&
+      (shared ? hello.setName === origin.set : hello.setName !== origin.set),
     'SEPARATE_REPORT_REPLICA_REQUIRED'
   )
   const binding = createHash('sha256')
@@ -269,7 +280,7 @@ async function capture(source, target, manifest, signal) {
       ...(head.token ?
         { resumeAfter: head.token }
       : { startAtOperationTime: head.start }),
-      readPreference: 'secondary',
+      readPreference: shared ? 'primary' : 'secondary',
       fullDocument: 'updateLookup',
       batchSize: 32,
       maxAwaitTimeMS: 500,
@@ -281,7 +292,7 @@ async function capture(source, target, manifest, signal) {
   try {
     while (!signal.aborted) {
       if (Date.now() - inspected >= 10000) {
-        const current = await inspect(source)
+        const current = await inspect(source, shared)
         check(
           current.id.equals(origin.id) && current.set === origin.set,
           'SOURCE_CHANGED'
@@ -345,17 +356,32 @@ async function capture(source, target, manifest, signal) {
 async function main() {
   const { JS_ALARM_EXPORT_URI: input, JS_ALARM_REPORT_URI: output } =
     process.env
-  check(input && output && process.argv.length === 3, 'USAGE')
+  // Set both URIs for the recommended separate reporting server, or neither
+  // to use alarm_reporting on the JSON-SCADA server.
+  check(!input === !output && process.argv.length === 3, 'USAGE')
   const manifest = JSON.parse(readFileSync(process.argv[2], 'utf8'))
   const opts = { maxPoolSize: 2, serverSelectionTimeoutMS: 5000 }
+  const stop = new AbortController()
+  for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => stop.abort())
+  if (!input) {
+    const { reportingStore } = require('./app/services/alarm-reporting-store')
+    const store = reportingStore()
+    const client = new MongoClient(store.uri, { ...store.options, ...opts })
+    try {
+      const target = client.db()
+      const source = client.db(store.source)
+      await capture(source, target, manifest, stop.signal, true)
+    } finally {
+      await client.close()
+    }
+    return
+  }
   const source = new MongoClient(input, {
     ...opts,
     directConnection: true,
     readPreference: 'secondary',
   })
   const target = new MongoClient(output, { ...opts, readPreference: 'primary' })
-  const stop = new AbortController()
-  for (const sig of ['SIGINT', 'SIGTERM']) process.once(sig, () => stop.abort())
   try {
     await capture(source.db(), target.db(), manifest, stop.signal)
   } finally {

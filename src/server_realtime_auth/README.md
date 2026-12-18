@@ -261,7 +261,7 @@ To acknowledge one alarm, send the WriteRequest alarm acknowledgement (AckOneAla
 
 ### Asynchronous alarm issues
 
-Set the following environment variables on each authenticated server and restart. All default to false. Inspect `capabilities` and `rights` on `/Invoke/test/user` before showing controls.
+The Docker image, the Linux installers and the Windows installer set `JS_ALARM_ISSUE_REPORTING`, `JS_ALARM_ISSUE_MANAGEMENT`, `JS_ALARM_REGISTER` and `JS_ALARM_PERFORMANCE` to `true`. To disable a feature, set its variable to `false` in the container or service environment and restart. Linux services read it from the launcher environment, Windows from `platform-windows\services\JSON_SCADA_server_realtime_auth.xml`. A server started directly without these variables keeps them off. Inspect `capabilities` and `rights` on `/Invoke/test/user` before showing controls.
 
 - `JS_ALARM_ISSUE_REPORTING=true` enables reporting and receipt lookup.
 - `JS_ALARM_ISSUE_MANAGEMENT=true` enables investigation, inbox and audit operations.
@@ -317,7 +317,7 @@ Restore to a separate empty database with `mongorestore --nsFrom '<db>.*' --nsTo
 
 ### Alarm definition register
 
-Set `JS_ALARM_REGISTER=true` and restart the authenticated server to enable the engineering register. It defaults off, independently of the issue UI. The session capabilities `alarmRegister` and `registerEditing` distinguish access from write availability. `JS_ALARM_ISSUE_READ_ONLY=true` blocks both workflows. Legacy detection remains active in every state. No register operation changes a live tag, alarm, point disable or command.
+Set `JS_ALARM_REGISTER=true` and restart the authenticated server to enable the engineering register. Packaged deployments enable it as described under [asynchronous alarm issues](#asynchronous-alarm-issues). Without the variable it stays off, independently of the issue UI. The session capabilities `alarmRegister` and `registerEditing` distinguish access from write availability. `JS_ALARM_ISSUE_READ_ONLY=true` blocks both workflows. Legacy detection remains active in every state. No register operation changes a live tag, alarm, point disable or command.
 
 Grant `editAlarmRegister` for authors, `approveAlarmRegister` for reviewers and `stageAlarmRegister` for staging. All three default false, including on the seeded admin role. Any of these rights or `auditAlarmIssues` allows scoped reads. An author cannot approve their proposal. Staging requires a third person. The same transaction requirements, session consistency check, four-request concurrency limit and response format as the issue API apply.
 
@@ -666,16 +666,25 @@ In the legacy API, an explicit `_Properties.alarm_id` must be a 24-digit hexadec
 
 ## Alarm reporting worker
 
-Run `node alarm-report.js` as a separate job with `JS_ALARM_REPORT_URI` set to a dedicated MongoDB replica set URI selecting the `alarm_reporting` database. Provision separate compute and storage from telemetry. This job uses a pool of two connections and has no fallback to the server configuration. It starts no listener and the realtime server never starts it. There is no installed scheduler.
+Run `node alarm-report.js` as a separate job. It has two storage options.
+
+| Reporting store | Configuration | Use |
+|---|---|---|
+| `alarm_reporting` database on the JSON-SCADA MongoDB | Leave `JS_ALARM_REPORT_URI` unset. The job uses the connection and TLS settings of `conf/json-scada.json`, or of the file named by `JS_CONFIG_FILE`. | Default. Suitable for small systems and evaluation. |
+| Separate MongoDB replica set | Set `JS_ALARM_REPORT_URI` to its URI selecting `alarm_reporting`. Provision separate compute and storage from telemetry. | Recommended. Keeps reporting reads, writes and calculations off the server used by the data processors. |
+
+This job uses a pool of two connections. It starts no listener and the realtime server never starts it. There is no installed scheduler.
 
 Give the job read access to `reportSource` and `reportEvents`, and read/write access to `reportCheckpoints`, `reportFacts` and `reportBuckets` in this database only. Keep reporting evidence private. Only the separate performance API exposes scoped results to users.
 
 ### Live reporting exporter
 
-Run `node alarm-export.js routes.json` on a separate host. The exporter is opt-in and independent of the operators, the reporting worker and both processors. It follows new commits continuously. Run `node alarm-report.js` separately to drain the resulting journal, then run the calculation for each required window. Installing the server starts none of these jobs.
+Run `node alarm-export.js routes.json`. The exporter is opt-in and independent of the operators, the reporting worker and both processors. It follows new commits continuously. Run `node alarm-report.js` separately to drain the resulting journal, then run the calculation for each required window. Installing the server starts none of these jobs.
 
-1. Set `JS_ALARM_EXPORT_URI` to one dedicated, non-voting, priority-zero secondary and explicitly name the telemetry database. Grant database change stream and find access and the cluster `replSetGetConfig` privilege. Give this account no writes. The direct connection uses secondary reads and verifies membership and the majority boundary before enrollment. Keep this member dedicated throughout capture. The exporter rechecks identity and membership every ten seconds.
-2. Set `JS_ALARM_REPORT_URI` to a separate writable replica set with a different set name and the database `alarm_reporting`. Give the exporter read and insert access to `reportEvents`, read, insert and update access to `reportSource`, and read access to `reportCheckpoints`. Start with an empty journal. Keep both URIs outside the manifest.
+Set both URIs in steps 1 and 2 for the recommended separate deployment, and run the exporter on a separate host. Leave both unset to use the shared store: the exporter then reads the change stream of the JSON-SCADA primary named in `conf/json-scada.json` and writes `alarm_reporting` on the same replica set. Setting only one URI fails with `USAGE`. Shared mode adds a change stream and majority transactions to the server the data processors use. Prefer the separate deployment where processor latency matters.
+
+1. Separate deployment: set `JS_ALARM_EXPORT_URI` to one dedicated, non-voting, priority-zero secondary and explicitly name the telemetry database. Grant database change stream and find access and the cluster `replSetGetConfig` privilege. Give this account no writes. The direct connection uses secondary reads and verifies membership and the majority boundary before enrollment. Keep this member dedicated throughout capture. The exporter rechecks identity and membership every ten seconds.
+2. Separate deployment: set `JS_ALARM_REPORT_URI` to a separate writable replica set with a different set name and the database `alarm_reporting`. Give the exporter read and insert access to `reportEvents`, read, insert and update access to `reportSource`, and read access to `reportCheckpoints`. Start with an empty journal. Keep both URIs outside the manifest.
 3. Approve the station routes and save the following example as `routes.json`. Only map a legacy station when every new alarm list entry constitutes a committed demand at each listed position. Omit stations where this assumption is false.
 
 ```json
@@ -689,13 +698,13 @@ Run `node alarm-export.js routes.json` on a separate host. The exporter is opt-i
 }
 ```
 
-- The first start captures changes strictly after the secondary's initial majority timestamp. There is no historical scan. Record missing carry-in as unknown. Each `alarmsData` insert yields a qualification at `timeTag` and a generation-one presentation per configured route at the database operation wall time. An inactive insert represents a momentary event. Occurrence IDs use `legacy/` plus the ObjectId. Definition IDs use `legacy/pointKey/alarmRange` with zero for a missing range. Change streams require stable point identities and routes. Update lookups supply identity only. The update delta supplies the return and acknowledgement timestamps. Retention deletes create no events.
+- The first start captures changes strictly after the source member's initial majority timestamp. There is no historical scan. Record missing carry-in as unknown. Each `alarmsData` insert yields a qualification at `timeTag` and a generation-one presentation per configured route at the database operation wall time. An inactive insert represents a momentary event. Occurrence IDs use `legacy/` plus the ObjectId. Definition IDs use `legacy/pointKey/alarmRange` with zero for a missing range. Change streams require stable point identities and routes. Update lookups supply identity only. The update delta supplies the return and acknowledgement timestamps. Retention deletes create no events.
 - For managed laboratory capture, add a binding such as `{"group1":"N01","position":"north","definition":"sensor","revision":3,"point":41,"generation":1}` to `managed`. The exporter reads `managedAlarmOccurrences` and immutable `managedAlarmActions` control records. The occurrence insert supplies the presentation at `presentedAt` or the database operation wall time. A control record can repeat the same qualification. The worker deduplicates it. Silence and repeated publication do not create new demands. This does not enable managed writers in production.
 - Enable `evidence` only for an independently trusted, insert-only `alarmReportEvidence` collection in the source database. All positions in that collection are in scope. Supply explicit `coverage`, `gap` and `delivery` records using the committed input contract below, without journal offsets. The exporter never infers staffing or browser success from acknowledgements, audio or polling. Without evidence, coverage and delivery remain unknown.
 - The manifest accepts at most 256 routes. Keep the stream, route array order, source replica identity and database fixed. Use a new reporting store and stream for a changed binding. A batch reads up to 32 changes and refuses more than 1,024 output events. One majority transaction inserts consecutive events and replaces the watermark, resume token and writer fence. A competing writer with an obsolete fence stops. Empty batches periodically persist progress to avoid losing quiet intervals to oplog rollover.
 - Stop with SIGTERM. Restart with the same manifest after a transient failure. A missing update lookup, invalid route revision, collection replacement, lost history, inconsistent journal boundary or transaction failure stops capture. Preserve the last committed token. Investigate and restore a consistent journal and watermark together before resuming. When continuity is irrecoverable, enroll a new stream and document the uncovered interval. Never reset an existing offset or infer zero activity across a gap.
 
-Run `node --test --test-name-pattern='live reporting exporter' alarm-regression.js` with Docker host networking available. It creates a disposable source replica pair and an independent reporting replica.
+Run `node --test --test-name-pattern='live reporting exporter|shared reporting store' alarm-regression.js` with Docker host networking available. The first test creates a disposable source replica pair and an independent reporting replica. The second runs the schema tool, exporter, worker, calculation and API against one replica set without URIs.
 
 ### Committed input
 
@@ -771,7 +780,7 @@ Run `node --test --test-name-pattern='versioned alarm metrics|reporting replays|
 
 ## Alarm performance API
 
-Set `JS_ALARM_PERFORMANCE_URI` on the authenticated server to a separate read-only account on the reporting replica set selecting `alarm_reporting`. Grant reads on `reportCalculations`, `reportCheckpoints`, `reportSource` and `reportFacts`. Leave the variable unset to disable access. The first authorized request opens a dedicated pool of at most two connections. Reads use majority concern and a two-second query limit. No calculation, journal drain or telemetry scan runs on request.
+With `JS_ALARM_PERFORMANCE=true` and no URI, the API reads the `alarm_reporting` database on the JSON-SCADA MongoDB server, using the connection and TLS settings of `conf/json-scada.json`. The configured account then needs reads on that database. For the recommended separate reporting server, set `JS_ALARM_PERFORMANCE_URI` to a read-only account on that replica set selecting `alarm_reporting`. Grant reads on `reportCalculations`, `reportCheckpoints`, `reportSource` and `reportFacts`. `JS_ALARM_PERFORMANCE=false` disables the API even when a URI is set. With neither variable set, access is disabled. The first authorized request opens a dedicated pool of at most two connections. Reads use majority concern and a two-second query limit. No calculation, journal drain or telemetry scan runs on request.
 
 Provision indexes on the reporting store before large imports. For station lists use `group1`, descending `end`, descending `watermark.offset`, then `_id` on `reportCalculations`. For global lists use the same sort without the station prefix. On `reportFacts` index `version`, `fact.group1`, `fact.position`, `fact.kind`, `fact.at`, `offset` in that order. Keep evidence immutable and never reuse a stream name after replacing a journal.
 
@@ -808,7 +817,7 @@ For offline verification, run `node verify-alarm-audit.js FILE.json` from this d
 
 `alarm-schema.js` is an explicit offline tool. The server, report worker and processors never run it. It provisions the alarm management indexes, the `AM` issue counter and a schema marker in one database per run, using the catalog in `app/services/alarm-indexes.js` that the services also use.
 
-Set `JS_ALARM_SCHEMA_URI` to a connection string whose database matches the name you pass, and connect to the writable primary of a replica set. The database `alarm_reporting` is treated as the reporting store, `alarmShadow` as the shadow evidence store, and any other name as the engineering database.
+Set `JS_ALARM_SCHEMA_URI` to a connection string whose database matches the name you pass, and connect to the writable primary of a replica set. Without it, the tool opens the named database on the JSON-SCADA server configured in `conf/json-scada.json`. For example, `node alarm-schema.js --apply alarm_reporting` prepares the shared reporting store. The database `alarm_reporting` is treated as the reporting store, `alarmShadow` as the shadow evidence store, and any other name as the engineering database.
 
 | Command | Effect | Exit code |
 |---|---|---|

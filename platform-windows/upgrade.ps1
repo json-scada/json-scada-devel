@@ -302,7 +302,30 @@ function Invoke-PreInstall {
 function Update-Services {
     Invoke-WinSWServices @('-Action', 'Migrate')
     Invoke-WinSWServices @('-Action', 'Install')
+    Update-AlarmDefaults
     Update-LogViewerConfig
+}
+
+# Alarm management became enabled by default. Add each missing switch to the live
+# server_realtime_auth configuration; a value already present, including "false", is kept.
+function Update-AlarmDefaults {
+    $f = Join-Path $PW 'services\JSON_SCADA_server_realtime_auth.xml'
+    if (-not (Test-Path $f)) { return }
+    try { $x = [xml](Get-Content -Raw $f) } catch { Write-Warn "cannot read ${f}: $($_.Exception.Message)"; return }
+    $have = @($x.service.env | ForEach-Object { $_.name })
+    $added = @()
+    foreach ($n in 'JS_ALARM_ISSUE_REPORTING', 'JS_ALARM_ISSUE_MANAGEMENT', 'JS_ALARM_REGISTER', 'JS_ALARM_PERFORMANCE') {
+        if ($have -contains $n) { continue }
+        $e = $x.CreateElement('env')
+        $e.SetAttribute('name', $n)
+        $e.SetAttribute('value', 'true')
+        [void]$x.DocumentElement.AppendChild($e)
+        $added += $n
+    }
+    if (-not $added.Count) { return }
+    $w = New-Object IO.StreamWriter($f, $false, (New-Object System.Text.UTF8Encoding($false)))
+    try { $x.Save($w) } finally { $w.Close() }
+    Write-Log "Alarm management enabled in ${f}: $($added -join ', ') (set a value to false to disable)"
 }
 
 # NSSM wrote <name>.log, WinSW writes <logname>.out.log and .err.log: repoint the log.io inputs of the

@@ -39,6 +39,12 @@ Or with Podman
     podman run -p 8090:80 -p 9000:9000 -p 4840:4840 -p 2404:2404 -p 20000:20000 -p 6001:6001 -d --name=json_scada docker.io/ricardolo/json-scada:latest
     # open http://127.0.0.1:8090 on a browser
 
+### Alarm management
+
+Alarm issue reporting, Alarm Management, the alarm register and alarm performance are enabled by default. Disable one by passing its variable as `false`, for example `docker run -e JS_ALARM_REGISTER=false ...`. The variables are `JS_ALARM_ISSUE_REPORTING`, `JS_ALARM_ISSUE_MANAGEMENT`, `JS_ALARM_REGISTER` and `JS_ALARM_PERFORMANCE`.
+
+Alarm performance reads the `alarm_reporting` database on the container's MongoDB. A separate MongoDB replica set for reporting is recommended in production: pass its URI as `JS_ALARM_PERFORMANCE_URI`. See the [reporting store options](isa18-2/README.md#reporting-store).
+
 ## Access Instructions
 
 Wait until images are pulled, the databases are seeded and the protocol communication begins.

@@ -13,6 +13,7 @@
 ## Local Contracts
 
 - Alarms Viewer serves realtime operation. Alarm Management has its own UI for asynchronous investigation, corrective work and verification.
+- Document packaged alarm features as enabled by default and disabled per variable. Present the shared `alarm_reporting` database as the default and a separate reporting replica set as the recommended option. Component READMEs own the variables and commands.
 - Reporting or resolving an issue must leave live alarm state unchanged. Acknowledgement and return to normal must leave investigation status unchanged.
 
 - Phase E records policy references and responses per definition revision. Keep the effective pointer untouched during staging. Report assessments as retained occurrence evidence with unknown delivery coverage.

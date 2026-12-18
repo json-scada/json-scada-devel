@@ -5846,6 +5846,126 @@ test('live reporting exporter fences and resumes on an isolated secondary', asyn
   assert.equal((await head()).through, 12)
 })
 
+test('shared reporting store uses alarm_reporting on the JSON-SCADA server', async (t) => {
+  const { db, client, uri } = await replica(t)
+  await seed(db)
+  await db
+    .collection('roles')
+    .updateOne({ name: 'north' }, { $set: { auditAlarmIssues: true } })
+  const report = client.db('alarm_reporting')
+  const head = () =>
+    report.collection('reportSource').findOne({ _id: 'committed' })
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'shared-report-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const config = path.join(dir, 'json-scada.json')
+  writeFileSync(
+    config,
+    JSON.stringify({
+      mongoConnectionString: uri,
+      mongoDatabaseName: 'alarm_test',
+    })
+  )
+  const env = (extra = {}) => ({
+    PATH: process.env.PATH,
+    JS_CONFIG_FILE: config,
+    ...extra,
+  })
+  const run = (...args) => {
+    const r = require('node:child_process').spawnSync(process.execPath, args, {
+      cwd: __dirname,
+      env: env(),
+      encoding: 'utf8',
+      timeout: 60000,
+    })
+    assert.equal(r.status, 0, r.stderr)
+    return JSON.parse(r.stdout)
+  }
+  // Without JS_ALARM_SCHEMA_URI the tool opens the named database there.
+  assert.equal(run('alarm-schema.js', '--apply', 'alarm_reporting').ready, true)
+
+  let log = ''
+  const exporter = (extra = {}) => {
+    const file = path.join(dir, randomUUID())
+    const route = { group1: 'N01', position: 'north' }
+    writeFileSync(file, JSON.stringify({ stream: 'shared', legacy: [route] }))
+    const child = spawn(process.execPath, ['alarm-export.js', file], {
+      cwd: __dirname,
+      env: env(extra),
+    })
+    for (const pipe of [child.stdout, child.stderr])
+      pipe.on('data', (data) => (log += data))
+    t.after(() => child.kill('SIGKILL'))
+    return child
+  }
+  const wait = async (fn) => {
+    for (let i = 0; i < 300; i++) {
+      if (await fn()) return
+      await delay(100)
+    }
+    assert.fail('shared export timeout ' + log)
+  }
+  // One explicit URI is a configuration error, never a silent shared mode.
+  const half = exporter({ JS_ALARM_EXPORT_URI: uri })
+  const [code] = await once(half, 'exit')
+  assert.equal(code, 1)
+  assert.match(log, /USAGE/)
+  assert.equal(await head(), null)
+
+  const live = exporter()
+  await wait(async () => (await head())?.through === 0)
+  const at = new Date()
+  const alarm = {
+    group1: 'N01',
+    pointKey: 41,
+    active: true,
+    ack: 0,
+    timeTag: at,
+  }
+  const alarms = db.collection('alarmsData')
+  await alarms.insertOne({ ...alarm, group1: 'other' })
+  await alarms.insertOne(alarm)
+  await wait(async () => (await head()).through === 2)
+  live.kill('SIGTERM')
+  await once(live, 'exit')
+
+  // The worker and the calculation also default to the shared store.
+  assert.equal(run('alarm-report.js').offset, 2)
+  const begin = new Date(Math.floor(+at / 600000) * 600000)
+  const request = path.join(dir, 'request.json')
+  writeFileSync(
+    request,
+    JSON.stringify({
+      group1: 'N01',
+      position: 'north',
+      begin: begin.toISOString(),
+      end: new Date(+begin + 600000).toISOString(),
+    })
+  )
+  const { id } = run('alarm-report.js', '--calculate', request)
+  assert.equal(
+    await report.collection('reportCalculations').countDocuments({ _id: id }),
+    1
+  )
+
+  const reportingUri = uri.replace('/alarm_test?', '/alarm_reporting?')
+  const shared = await start(t, uri, true, false, __dirname, false, '', {
+    JS_ALARM_PERFORMANCE: 'true',
+  })
+  const user = await login(shared, 'north')
+  const summary = await user.post('/Invoke/auth/alarmPerformance/summary', {})
+  assert.deepEqual(
+    summary.result.items.map((c) => c._id),
+    [id]
+  )
+  // "false" disables the API even when a separate store is configured.
+  const off = await start(t, uri, true, false, __dirname, false, reportingUri, {
+    JS_ALARM_PERFORMANCE: 'false',
+  })
+  await (
+    await login(off, 'north')
+  ).post('/Invoke/auth/alarmPerformance/summary', {}, 'DISABLED')
+})
+
 test('live reporting routes keep demand and delivery distinct', () => {
   const { routes, translate } = require('./alarm-export')
   const { normalize } = require('./alarm-report')

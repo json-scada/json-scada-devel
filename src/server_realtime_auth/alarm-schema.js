@@ -204,14 +204,18 @@ async function main() {
   const [action, name, ...extra] = process.argv.slice(2)
   const uri = process.env.JS_ALARM_SCHEMA_URI
   if (
-    !uri ||
     extra.length ||
     !name ||
     !['--dry-run', '--apply', '--check-managed'].includes(action)
   )
     throw new Error('USAGE')
   domainOf(name)
-  const client = new MongoClient(uri, {
+  // Without JS_ALARM_SCHEMA_URI, open the named database on the JSON-SCADA
+  // server configured in json-scada.json.
+  const { sharedStore } = require('./app/services/alarm-reporting-store')
+  const store = uri ? { uri, options: {} } : sharedStore(name)
+  const client = new MongoClient(store.uri, {
+    ...store.options,
     maxPoolSize: 1,
     serverSelectionTimeoutMS: 5000,
     readPreference: 'primary',

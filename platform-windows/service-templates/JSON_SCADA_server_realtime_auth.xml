@@ -9,6 +9,13 @@
   <arguments>"{root}\src\server_realtime_auth\index.js"</arguments>
   <workingdirectory>{root}\src\server_realtime_auth</workingdirectory>
   <env name="JS_JWT_SECRET" value="{jwtsecret}"/>
+  <!-- Alarm management, enabled by default. Set a value to false and restart the service to disable it. -->
+  <!-- JS_ALARM_PERFORMANCE reads alarm_reporting on the JSON-SCADA MongoDB. For the recommended separate -->
+  <!-- reporting server add <env name="JS_ALARM_PERFORMANCE_URI" value="mongodb://.../alarm_reporting?replicaSet=..."/> -->
+  <env name="JS_ALARM_ISSUE_REPORTING" value="true"/>
+  <env name="JS_ALARM_ISSUE_MANAGEMENT" value="true"/>
+  <env name="JS_ALARM_REGISTER" value="true"/>
+  <env name="JS_ALARM_PERFORMANCE" value="true"/>
   <startmode>Automatic</startmode>
   <logpath>{root}\log</logpath>
   <logname>server_realtime_auth</logname>

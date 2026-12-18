@@ -27,6 +27,7 @@ Automated installation and configuration scripts for deploying JSON-SCADA on RHE
 - **No `grafana_server.ini`, `json_scada_http_open.conf`** — fewer config variants than Ubuntu
 - Nginx configs: `nginx.conf`, `json_scada_http.conf`, `json_scada_https.conf`, `fastcgi.conf`
 - Database configs: `mongod.conf`, `postgresql.conf` (needs `glibc-langpack-en` for `en_US.UTF-8`), `pg_hba.conf`
+- `start_server_realtime_auth.sh` (identical in `platform-ubuntu` and `platform-rhel`, also used by the Docker images) provides the JWT secret and defaults `JS_ALARM_ISSUE_REPORTING`, `JS_ALARM_ISSUE_MANAGEMENT`, `JS_ALARM_REGISTER` and `JS_ALARM_PERFORMANCE` to `true` unless the environment sets them. Keep both copies identical.
 
 ## Work Guidance
 
