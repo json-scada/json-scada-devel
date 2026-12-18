@@ -27,7 +27,7 @@ const writes = new Set([
   'handoff',
   'policy',
 ])
-const operations = ['policies', 'preview', 'get', 'assess', ...writes]
+const operations = ['policies', 'preview', 'get', 'assess', 'activationPreview', ...writes]
 const hash = (value) =>
   createHash('sha256').update(JSON.stringify(value)).digest('hex')
 
@@ -492,6 +492,41 @@ async function execute(db, token, op, input, session) {
         head.effectiveVersion ?
           await findRevision(head.effectiveVersion)
         : null,
+    }
+  }
+  if (op === 'activationPreview') {
+    // Informational only. A preview is never authority to write a live point.
+    const point = await db.collection('realtimeData').findOne(
+      { _id: head.pointKey, group1 },
+      { ...opts, projection }
+    )
+    const diff = difference({ group1, pointKey: head.pointKey, condition: head.condition }, point, head)
+    const approved = head.approvedVersion ? await findRevision(head.approvedVersion) : null
+    const staged = head.stagedVersion ? await findRevision(head.version) : null
+    const policy = await approvedPolicy()
+    const inventory = await require('./alarm-writers').readInventory(db, opts)
+    const blockers = ['PRODUCTION_ACTIVATION_UNAVAILABLE']
+    if (!inventory.compatible) blockers.push('INCOMPATIBLE_WRITERS')
+    if (head.state !== 'staged' || !approved || !staged ||
+        head.stagedVersion !== head.approvedVersion ||
+        approved.state !== 'approved' || staged.state !== 'staged')
+      blockers.push('NOT_STAGED')
+    if (diff.status !== 'unchanged') blockers.push('SOURCE_DRIFT')
+    if (incomplete(head).length) blockers.push('INCOMPLETE_DEFINITION')
+    if (!policy || policy.version !== head.philosophyVersion ||
+        policy.policy !== head.content.philosophy)
+      blockers.push('POLICY_CHANGED')
+    if (!r.stageAlarmRegister || head.authors.includes(id) || head.reviewer === id)
+      blockers.push('INDEPENDENT_STAGER_REQUIRED')
+    return {
+      definitionId: String(definitionId),
+      version: head.version,
+      stagedVersion: head.stagedVersion,
+      sourceStatus: diff.status,
+      writerCompatibility: { compatible: inventory.compatible, blockers: inventory.blockers },
+      missing: incomplete(head),
+      blockers,
+      canActivate: false,
     }
   }
   if (op === 'assess') {

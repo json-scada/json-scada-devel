@@ -1686,6 +1686,18 @@ test('station register imports, reviews and stages without runtime writes', asyn
   await step(review, 'approve', 6)
   await step(review, 'stage', 7, {}, 'ACTION_NOT_ALLOWED')
   await step(release, 'stage', 7)
+  const activationPreview = await release('activationPreview', args)
+  assert.equal(activationPreview.canActivate, false)
+  assert.equal(activationPreview.sourceStatus, 'unchanged')
+  assert(activationPreview.blockers.includes('PRODUCTION_ACTIVATION_UNAVAILABLE'))
+  assert(activationPreview.blockers.includes('INCOMPATIBLE_WRITERS'))
+  assert.equal(activationPreview.writerCompatibility.compatible, false)
+  assert.deepEqual(await live(), before)
+  await points.updateOne({ _id: 1 }, { $set: { priority: 3 } })
+  const stale = await release('activationPreview', args)
+  assert(stale.blockers.includes('SOURCE_DRIFT'))
+  await points.updateOne({ _id: 1 }, { $set: { priority: 2 } })
+  assert((await author('activationPreview', args)).blockers.includes('INDEPENDENT_STAGER_REQUIRED'))
   await step(author, 'save', 8, {
     content: { ...content, response: 'Updated response' },
   })

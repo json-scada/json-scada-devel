@@ -93,7 +93,7 @@ function handler(op, domain) {
       const run = (session) =>
         service.execute(conn.db, req.token, op, req.body, session)
       let result
-      if (op === 'audit')
+      if (op === 'audit' || (isRegister && op === 'activationPreview'))
         result = await conn.getClient().withSession({ snapshot: true }, run)
       else if (!write) result = await run()
       else {
