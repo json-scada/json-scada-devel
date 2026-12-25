@@ -58,10 +58,10 @@
         <div class="d-flex flex-wrap ga-2">
           <v-number-input v-model="settings.budgetPercent" :min="0" :max="100" :precision="null" control-variant="hidden"
             :label="$t('suppression.policies.budgetPercent')" density="compact" variant="outlined" hide-details
-            class="pol-field"></v-number-input>
+            class="pol-budget"></v-number-input>
           <v-number-input v-model="settings.budgetPoints" :min="0" control-variant="hidden"
             :label="$t('suppression.policies.budgetPoints')" density="compact" variant="outlined" hide-details
-            class="pol-field"></v-number-input>
+            class="pol-budget"></v-number-input>
         </div>
       </v-card-text>
       <v-card-actions>
@@ -265,6 +265,9 @@ defineExpose({ load: () => load() })
 .pol-field {
   flex: 0 1 180px;
   min-width: 150px;
+}
+.pol-budget {
+  flex: 0 1 300px;
 }
 .pol-wide {
   flex: 1 1 240px;

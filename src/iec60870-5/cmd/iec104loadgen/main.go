@@ -67,6 +67,7 @@ type gen struct {
 	ca      asdu.CommonAddr
 	analog  int
 	digital int
+	random  int // points 1..random take part in the random changes
 
 	mu     sync.Mutex
 	values []float64 // index ioa-1; analog values as float32, digital 0/1
@@ -190,7 +191,7 @@ func (g *gen) spontaneous() {
 		ioas = ioas[:0]
 		g.mu.Lock()
 		for i := 0; i < n; i++ {
-			ioa := 1 + rand.IntN(g.points())
+			ioa := 1 + rand.IntN(g.random)
 			g.seq++
 			g.chgSeq[ioa-1] = g.seq
 			if g.isDigital(ioa) {
@@ -257,9 +258,14 @@ func main() {
 	analog := flag.Int("analog", 8000, "measured float points (IOA 1..analog)")
 	digital := flag.Int("digital", 2000, "single points (IOA analog+1..)")
 	rate := flag.Int("rate", 0, "initial spontaneous values per second")
+	analogOnly := flag.Bool("rate-analog-only", false, "random changes only of the analog points; the digital ones change by script")
 	flag.Parse()
 
 	g := &gen{ca: asdu.CommonAddr(*ca), analog: *analog, digital: *digital}
+	g.random = g.points()
+	if *analogOnly && g.analog > 0 {
+		g.random = g.analog
+	}
 	g.values = make([]float64, g.points())
 	g.chgSeq = make([]int64, g.points())
 	for i := 0; i < g.analog; i++ {

@@ -133,7 +133,7 @@ const policiesTab = ref(null)
 let timer = null
 
 const headers = computed(() => [
-  { title: t('tabularViewer.columns.id'), key: 'tag' },
+  { title: t('tabularViewer.columns.id'), key: 'tag', minWidth: 180 },
   { title: t('tabularViewer.dlg.value'), key: 'value' },
   { title: t('alarmsViewer.columns.priority'), key: 'priority', width: 80 },
   { title: t('suppression.level'), key: 'level' },
@@ -231,7 +231,12 @@ onUnmounted(() => clearInterval(timer))
   flex: 1 1 auto;
   min-height: 0;
 }
+.sup-grid :deep(th),
+.sup-grid :deep(td) {
+  padding: 0 8px !important;
+}
 .sup-tag {
+  white-space: nowrap;
   color: inherit;
   font-weight: 500;
 }

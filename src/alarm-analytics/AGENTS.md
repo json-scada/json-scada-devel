@@ -24,6 +24,7 @@ the simulator that scores both. `README.md` is the user reference.
 - Same seed, same result: never let map iteration order reach an output (`simrun report` and `TestRepeatable` check it)
 - `internal/processor` models the alarm rules of [cs_data_processor-go](../cs_data_processor-go/AGENTS.md) (`process.go`, `limits.go`). After a change there, update it and run `tools/run-chain.js`
 - `internal/chatter/batches.sql` and `Aggregate` must give the same result; `tools/run-chain.js` compares them
+- `batches.sql` must stay a single pass over `hist` without a join: a new table without statistics made the joined version take 94 s
 - Tune on the `demo` site without the scenarios marked `HeldOut`, and never with the default seeds of `report`. After looking into a run of those seeds to change the logic, move the default to new seeds
 - Report targets that fail as they are. Do not weaken a scenario or a target to make one pass
 - `tools/` only uses containers with its own label, on loopback ports, and takes no server address. Never add one. Everything it writes goes under `work/` (gitignored)
@@ -39,6 +40,7 @@ the simulator that scores both. `README.md` is the user reference.
 - With `JS_TEST_MONGO_URI` and `JS_TEST_PG_URI` (a disposable MongoDB and TimescaleDB) the store and the service are tested too, about 1 minute. Every test makes and drops a database of its own
 - `go run ./cmd/simrun report`
 - `node tools/run-chain.js --scenario trip-poor-times --seed 7` (real time, needs Docker)
+- `node tools/run-load.js` after a change of the service, its store, the driver gate or the processors' latency path (about 13 minutes, `--parts` for less; idle machine; needs Docker). `tools/chain.js` is the chain shared with `run-chain.js`
 - `node tools/load-signals.js`
 
 ## Child DOX Index

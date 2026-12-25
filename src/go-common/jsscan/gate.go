@@ -224,7 +224,9 @@ func (g *Gate[K, T]) Flush(now time.Time, send func(T)) {
 // FlushPeriod is how often Run looks for values to send.
 const FlushPeriod = 200 * time.Millisecond
 
-// Run calls Flush until the context ends.
+// Run calls Flush until the context ends. A value reaches send up to one
+// interval after it was received: when something after the driver selects by the
+// time of reception (the source data queue does), send must renew that time.
 func (g *Gate[K, T]) Run(ctx context.Context, send func(T)) {
 	t := time.NewTicker(FlushPeriod)
 	defer t.Stop()

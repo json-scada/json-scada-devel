@@ -66,7 +66,21 @@ func (e *Engine) applySuppressions(now time.Time, docs []bson.M) {
 
 // RunScanGate sends the values held of suppressed points when their interval
 // ends. Runs until the context ends; call as goroutine.
-func (e *Engine) RunScanGate(ctx context.Context) { e.scanGate.Run(ctx, e.enqueueValue) }
+func (e *Engine) RunScanGate(ctx context.Context) { e.scanGate.Run(ctx, e.sendHeld) }
+
+// heldMargin keeps a held value behind one received while it is being sent.
+// Must be well below the window of the queue reader (JS_CSDATAPROC_QUEUE_POLL_LAG_MS).
+const heldMargin = 100 * time.Millisecond
+
+// sendHeld sends a value that was held, as received now: the reader of the
+// source data queue looks only at the last second of server times, so it would
+// never see an older one. The time at the source stays.
+func (e *Engine) sendHeld(v conv.IecValue) {
+	if t := time.Now().Add(-heldMargin); v.ServerTimestamp.Before(t) {
+		v.ServerTimestamp = t
+	}
+	e.enqueueValue(v)
+}
 
 // AddScanStats adds the applied revision and the traffic of the suppressed
 // points to the stats of a connection. Call from OnTick.

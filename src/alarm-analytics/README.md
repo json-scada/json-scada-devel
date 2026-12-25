@@ -141,8 +141,21 @@ node tools/run-chain.js --scenario trip-chatter --seed 3
 
 Plays a scenario in real time, about 6 minutes, through the IEC 104 load generator, `iec104client`,
 MongoDB, `cs_data_processor` (Go), `process_pg_sql` and TimescaleDB. It then compares `alarmsData`,
-`hist`, the final values and the detection query with the memory model, which must agree. It does not apply
-suppression, since no driver has the gate yet. Results and logs stay in `work/`.
+`hist`, the final values and the detection query with the memory model, which must agree. It runs
+without the service. Results and logs stay in `work/`.
+
+### Load and failures
+
+```bash
+node tools/run-load.js                              # everything, about 13 minutes
+node tools/run-load.js --parts enforce,expiry       # baseline, observe, enforce, expiry
+node tools/run-load.js --parts enforce --queue      # with the source data queue
+```
+
+Runs the service on the same real chain with 10,000 analog points in the background. It compares the
+latency with the service on and off, then lets 10 points change 50 times per second, first observed and
+then enforced. It kills the driver and the service on the way, and checks the values, the alarms and the
+release at the end. Run it on an idle machine: latency is part of the result.
 
 ### Long histories
 
@@ -154,7 +167,7 @@ Generates pairs of analog signals that measure the same quantity, some with adde
 error or a drift, and loads them into the `hist` table. The answers are in `work/signals/answers.jsonl`.
 The detectors for these faults do not exist yet.
 
-Both tools need Docker and Go. They use only their own containers, on loopback ports, and accept no server
+The tools need Docker and Go. They use only their own containers, on loopback ports, and accept no server
 address.
 
 ## Known limits

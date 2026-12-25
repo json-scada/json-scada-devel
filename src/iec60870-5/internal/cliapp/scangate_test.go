@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 
 	"github.com/riclolsen/json-scada/src/go-common/jsconfig"
 	"github.com/riclolsen/json-scada/src/go-common/jslog"
@@ -171,6 +172,7 @@ func TestScanGateWithSourceQueue(t *testing.T) {
 	go e.RunMongoWriter()
 	go e.RunScanGate(runCtx)
 	const n = 100
+	start := time.Now()
 	for i := range n {
 		e.EnqueueValues([]conv.IecValue{testValue(float64(i))})
 	}
@@ -179,6 +181,17 @@ func TestScanGateWithSourceQueue(t *testing.T) {
 	for {
 		got, _ := queuedValues(t, ctx, q)
 		if len(got) == 2 && got[0] == 0 && got[1] == n-1 {
+			// the reader looks only at the last second of time tags, and the
+			// value was held for a second
+			var last struct {
+				TimeTag time.Time `bson:"timeTag"`
+			}
+			if err := q.FindOne(ctx, bson.M{}, options.FindOne().SetSort(bson.M{"timeTag": -1})).Decode(&last); err != nil {
+				t.Fatal(err)
+			}
+			if d := last.TimeTag.Sub(start); d < 700*time.Millisecond {
+				t.Fatalf("the held value has the time of its reception, %v after the start", d)
+			}
 			return
 		}
 		if time.Now().After(deadline) {
