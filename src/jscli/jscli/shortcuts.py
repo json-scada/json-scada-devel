@@ -27,6 +27,7 @@ PROPERTY_FLAGS = {
     "hysteresis": ("hysteresis", float),
     "alarm-disabled": ("alarmDisabled", bool),
     "substitute-value": ("newValue", float),
+    "substituted": ("substituted", bool),
 }
 PROPERTY_TYPES = {field: kind for field, kind in PROPERTY_FLAGS.values()}
 PROPERTY_TYPE_NAMES = {bool: "true or false", float: "a finite number", str: "text"}
@@ -244,7 +245,7 @@ def update_variables(source):
     if not props:
         raise CliError("set-tag needs at least one property")
     if "newValue" in props:
-        props["substituted"] = True
+        props.setdefault("substituted", True)
     return {"tagOrId": tag_or_id, "properties": props}
 
 

@@ -139,7 +139,9 @@ export function registerOperatorTools(server: McpServer, api: AdminApiClient, mg
         'note shown on displays, empty string clears it; creates an event), alarmDisabled (inhibit alarms), ' +
         'loLimit / loloLimit / lololoLimit / hiLimit / hihiLimit / hihihiLimit / hysteresis (analog out-of-range ' +
         'alarm levels, alarmRange -1..-3 / 1..3; they must not decrease from lololoLimit to hihihiLimit), notes (free text documentation) and ' +
-        'substituteValue (manually replace the value of a point, e.g. a failed meter). Fields not given keep ' +
+        'substituteValue (replace the value of a supervised or calculated point, e.g. a failed meter, or enter the ' +
+        'value of a manual one; the source updates of a substituted point are ignored until endSubstitution true ' +
+        'gives it back its source value). Fields not given keep ' +
         'their current value. Limits need the point to be analog. Each change needs the matching right of the MCP account (enterAnnotations, ' +
         'disableAlarms, enterLimits, enterNotes, substituteValues); changes without the right are silently ' +
         'ignored by the server, so the result re-reads the point and lists what actually changed. For ' +
@@ -158,6 +160,7 @@ export function registerOperatorTools(server: McpServer, api: AdminApiClient, mg
         hysteresis: z.number().min(0).optional(),
         notes: z.string().max(5000).optional(),
         substituteValue: z.number().optional(),
+        endSubstitution: z.boolean().optional(),
       }),
       annotations: { readOnlyHint: false, destructiveHint: false },
     },
@@ -165,7 +168,7 @@ export function registerOperatorTools(server: McpServer, api: AdminApiClient, mg
       if (!mgr.status.HintMongoIsConnected) return notConnectedResult()
       try {
         if (a.tag === undefined && a.pointKey === undefined) return textResult('Give tag or pointKey.', true)
-        const keys = ['annotation', 'alarmDisabled', ...LIMIT_FIELDS, 'hysteresis', 'notes', 'substituteValue'] as const
+        const keys = ['annotation', 'alarmDisabled', ...LIMIT_FIELDS, 'hysteresis', 'notes', 'substituteValue', 'endSubstitution'] as const
         if (!keys.some((k) => a[k] !== undefined)) return textResult('Give at least one property to change.', true)
         const prev: any = await findPoint(mgr, a.tag, a.pointKey)
         const num = (v: unknown, d: number) => (typeof v === 'number' && !Number.isNaN(v) ? v : d)
@@ -181,8 +184,13 @@ export function registerOperatorTools(server: McpServer, api: AdminApiClient, mg
             if (after[i][1] < after[i - 1][1])
               return textResult(`${after[i - 1][0]} must not exceed ${after[i][0]}.`, true)
         }
-        if (a.substituteValue !== undefined && prev.origin === 'command')
-          return textResult('Command points cannot be substituted.', true)
+        if (a.substituteValue !== undefined && a.endSubstitution)
+          return textResult('Give substituteValue or endSubstitution, not both.', true)
+        if (
+          a.substituteValue !== undefined &&
+          (!['supervised', 'calculated', 'manual'].includes(prev.origin) || !['digital', 'analog'].includes(prev.type))
+        )
+          return textResult('Only digital and analog points of origin supervised, calculated or manual can be substituted.', true)
         // only the given fields: the server leaves absent ones unchanged
         const props: Record<string, unknown> = {}
         for (const k of ['alarmDisabled', 'annotation', ...LIMIT_FIELDS, 'hysteresis', 'notes'] as const)
@@ -190,7 +198,7 @@ export function registerOperatorTools(server: McpServer, api: AdminApiClient, mg
         if (a.substituteValue !== undefined) {
           props['substituted'] = true
           props['newValue'] = a.substituteValue
-        }
+        } else if (a.endSubstitution) props['substituted'] = false
         await api.invoke(WRITE_REQUEST, {
           NodesToWrite: [
             {
@@ -204,11 +212,14 @@ export function registerOperatorTools(server: McpServer, api: AdminApiClient, mg
         const requested: Record<string, unknown> = {}
         for (const k of ['annotation', 'alarmDisabled', ...LIMIT_FIELDS, 'hysteresis', 'notes'] as const)
           if (a[k] !== undefined) requested[k] = a[k]
-        if (a.substituteValue !== undefined) requested['value'] = a.substituteValue
+        if (a.substituteValue !== undefined) {
+          requested['value'] = prev.type === 'digital' && prev.origin !== 'manual' ? (a.substituteValue !== 0 ? 1 : 0) : a.substituteValue
+          if (prev.origin !== 'manual') requested['substituted'] = true
+        } else if (a.endSubstitution) requested['substituted'] = false
         const applied: Record<string, unknown> = {}
         const notApplied: Record<string, unknown> = {}
         for (const [k, v] of Object.entries(requested)) {
-          const now = k === 'alarmDisabled' ? !!cur?.[k] : k === 'annotation' || k === 'notes' ? cur?.[k] ?? '' : cur?.[k]
+          const now = k === 'alarmDisabled' || k === 'substituted' ? !!cur?.[k] : k === 'annotation' || k === 'notes' ? cur?.[k] ?? '' : cur?.[k]
           if (now === v) applied[k] = v
           else notApplied[k] = { requested: v, current: now ?? null }
         }

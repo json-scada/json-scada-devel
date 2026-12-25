@@ -44,6 +44,8 @@ Node.js service that processes MongoDB Change Stream events for alarm detection,
 - Logs events to the SOE (Sequence of Events) collection
 - Can transform data format between protocol and storage schemas
 - Designed for low-latency event processing
+- A `sourceDataUpdate` with `rangeCheck` hands back an update already processed: it is always written, but the same `timeTagAtSource` makes no new SOE entry. A change stream that cannot be resumed (`realtimeData` dropped, e.g. by a restore) also clears the `PointOverlay`. Same rules in `../cs_data_processor-go`.
+- Points with `substituted` true ignore source updates (except `isHistorical`), the frozen scan and stopped-driver invalidation: the operator's value stays valid until `server_realtime_auth` ends the substitution. Same rule in `../cs_data_processor-go`.
 - `realtimeData`/`hist`/`soeData` writes use `AckWriteConcern`: acknowledged
   (w:1) by default, `JS_CSDATAPROC_ACK_WRITES=false` for w:0; same default and
   variable as the Go port. Do not hard-code `w: 0` again: unacknowledged

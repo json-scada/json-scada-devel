@@ -31,6 +31,7 @@ standalone configuration reference of each binary.
   - `internal/iecsec` — `secEvents` and `stats.peerIdentity`: event kinds, filtering, mapping of the library's channel
   - `internal/testmongo` — throwaway MongoDB for the Mongo-backed tests
   - `test/` — protocol loopback tests (no MongoDB)
+- Substituted points stay valid on a link loss; the loss is recorded in `sourceDataUpdate.invalidAtSource` and `notTopicalAtSource`
 - Only `sourceDataUpdate` is written for client data (in queue mode, inserted into `sourceDataQueue` instead of set on `realtimeData`); numbers written to MongoDB are `float64`
 - Every configuration key the code reads is documented in the matching `cmd/<binary>/README.md`; a changed default, statistic, command result or log line is a README change in the same commit
 

@@ -478,14 +478,22 @@ func invalidatePoints(db *mongo.Database, connNumber int, readTimeout time.Durat
 	readCancel()
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	_, err := db.Collection(jsmongo.RealtimeDataCollectionName).UpdateMany(ctx,
-		bson.M{"protocolSourceConnectionNumber": connNumber},
+	rtData := db.Collection(jsmongo.RealtimeDataCollectionName)
+	_, err := rtData.UpdateMany(ctx,
+		bson.M{"protocolSourceConnectionNumber": connNumber, "substituted": bson.M{"$ne": true}},
 		// every point of a lost link is sent as not topical,
 		// also one already invalid for another reason; the next value from the source clears it
 		bson.M{"$set": bson.M{"invalid": true, "notTopicalAtSource": true, "timeTag": now}})
 	if err != nil {
 		jslog.Log(jslog.LevelBasic, "%s", "Error invalidating points: "+err.Error())
 		return
+	}
+	// the operator's value of a substituted point stays valid; the loss is kept
+	// in its source data, restored when the substitution ends
+	if _, err := rtData.UpdateMany(ctx,
+		bson.M{"protocolSourceConnectionNumber": connNumber, "substituted": true, "sourceDataUpdate": bson.M{"$type": "object"}},
+		bson.M{"$set": bson.M{"sourceDataUpdate.invalidAtSource": true, "sourceDataUpdate.notTopicalAtSource": true}}); err != nil {
+		jslog.Log(jslog.LevelBasic, "%s", "Error invalidating the source of substituted points: "+err.Error())
 	}
 	if len(lost) > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)

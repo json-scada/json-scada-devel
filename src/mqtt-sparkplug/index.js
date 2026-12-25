@@ -2651,21 +2651,27 @@ function InvalidatePathTags(
     Log.log('MongoDB - Invalidate tags from ' + topicPath)
     const db = mongoClient.db(configObj.mongoDatabaseName)
     const rtCollection = db.collection(configObj.RealtimeDataCollectionName)
+    const filter = {
+      protocolSourceConnectionNumber: jscadaConnection.protocolConnectionNumber,
+      // the path itself and below it, never siblings (Node1 vs Node10)
+      protocolSourceObjectAddress: { $regex: pathRegex(topicPath) },
+    }
+    const logError = (e) =>
+      Log.log('MongoDB - Error invalidating tags from ' + topicPath + ' - ' + e)
     rtCollection
       .updateMany(
-        {
-          protocolSourceConnectionNumber:
-            jscadaConnection.protocolConnectionNumber,
-          // the path itself and below it, never siblings (Node1 vs Node10)
-          protocolSourceObjectAddress: { $regex: pathRegex(topicPath) },
-        },
+        { ...filter, substituted: { $ne: true } },
         { $set: { invalid: true } }
       )
-      .catch((e) =>
-        Log.log(
-          'MongoDB - Error invalidating tags from ' + topicPath + ' - ' + e
-        )
+      .catch(logError)
+    // the operator's value of a substituted point stays valid; the loss is kept
+    // in its source data, restored when the substitution ends
+    rtCollection
+      .updateMany(
+        { ...filter, substituted: true, sourceDataUpdate: { $type: 'object' } },
+        { $set: { 'sourceDataUpdate.invalidAtSource': true } }
       )
+      .catch(logError)
   } catch (e) {
     Log.log(
       'MongoDB - Error invalidating tags from ' + topicPath + ' - ' + e.message

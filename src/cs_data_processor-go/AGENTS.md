@@ -60,6 +60,16 @@ version, tuned for lower change-stream processing latency.
   size **or** linger, whichever comes first.
 - Per-point ordering is guaranteed by hashing `fullDocument._id` to a worker
   inbox. Any new dispatch must preserve that.
+- Points with `substituted` true ignore source updates (except `isHistorical`),
+  the frozen scan and stopped-driver invalidation: the operator's value stays
+  valid until `server_realtime_auth` ends the substitution. Same rule in
+  `../cs_data_processor`.
+- A `sourceDataUpdate` with `rangeCheck` hands back an update already
+  processed: it is always written, but the same `timeTagAtSource` makes no new
+  SOE entry. Same rule in `../cs_data_processor`.
+- When the server closes the change stream without an error, `realtimeData` was
+  dropped or renamed: drop the resume token, clear the `pointOverlay` and
+  reopen at once.
 - Communication status tags: only instance 1 on the active node writes them,
   always through `sourceDataUpdate` (never `$set` of value fields), and
   identifies them by the `commStatus` field, never by tag name. Liveness uses

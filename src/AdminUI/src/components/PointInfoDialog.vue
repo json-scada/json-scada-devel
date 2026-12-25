@@ -38,9 +38,15 @@
           <v-textarea v-model="info.notes" :label="$t('tabularViewer.dlg.notes')" rows="2" density="compact" variant="outlined" hide-details class="mb-2" :disabled="!userHasRight('enterNotes')"></v-textarea>
           <v-checkbox v-model="info.alarmDisabled" :label="$t('tabularViewer.dlg.alarmDisabled')" density="compact" hide-details :disabled="!userHasRight('disableAlarms')"></v-checkbox>
 
-          <!-- Manual value entry / substitution -->
+          <!-- Manual value entry / substitution of a process value -->
           <template v-if="info.canSubstitute">
-            <v-text-field v-if="info.isAnalog" v-model="info.newValue" :label="$t('tabularViewer.dlg.manualValue')" type="number" density="compact" variant="outlined" hide-details class="mb-2"></v-text-field>
+            <v-checkbox v-model="info.substituted" :label="$t('tabularViewer.dlg.substituteValue')" density="compact" hide-details></v-checkbox>
+            <div v-if="info.point.substituted && !info.substituted" class="text-body-small mb-2">
+              {{ $t('tabularViewer.dlg.substitutionEnds') }}
+            </div>
+          </template>
+          <template v-if="info.canEnterManual || (info.canSubstitute && info.substituted)">
+            <v-text-field v-if="info.isAnalog" v-model="info.newValue" :label="$t(info.canSubstitute ? 'tabularViewer.dlg.substituteWith' : 'tabularViewer.dlg.manualValue')" type="number" density="compact" variant="outlined" hide-details class="mb-2"></v-text-field>
             <v-radio-group v-else v-model="info.newValue" inline hide-details density="compact">
               <v-radio :label="info.point.stateTextTrue" :value="1"></v-radio>
               <v-radio :label="info.point.stateTextFalse" :value="0"></v-radio>
@@ -64,7 +70,7 @@
           <v-btn variant="text" @click="openTrend(info.point)">{{ $t('tabularViewer.dlg.trend') }}</v-btn>
           <v-btn variant="text" @click="openCurves(info.point)">{{ $t('tabularViewer.dlg.curves') }}</v-btn>
           <v-spacer></v-spacer>
-          <v-btn color="success" variant="tonal" :disabled="limitsError" @click="saveProperties">{{ $t('common.save') }}</v-btn>
+          <v-btn color="success" variant="tonal" :disabled="limitsError || valueMissing" @click="saveProperties">{{ $t('common.save') }}</v-btn>
           <v-btn variant="text" @click="open = false">{{ $t('common.cancel') }}</v-btn>
         </v-card-actions>
       </v-card>
@@ -182,7 +188,9 @@ const info = reactive({
   point: null,
   qualityText: '',
   isAnalog: false,
+  canEnterManual: false,
   canSubstitute: false,
+  substituted: false,
   commandBlocked: false,
   limits: Object.fromEntries(
     [...opc.HiLimitFields, ...opc.LoLimitFields].map((k) => [k, ''])
@@ -208,6 +216,14 @@ const limitsError = computed(() => {
     .filter((v) => !isNaN(v))
   return given.some((v, i) => i > 0 && v < given[i - 1])
 })
+// a new substitution needs its value
+const valueMissing = computed(
+  () =>
+    info.canSubstitute &&
+    info.substituted &&
+    !info.point?.substituted &&
+    isNaN(parseFloat(info.newValue))
+)
 const rangeLabel = computed(() =>
   info.point ? opc.alarmRangeLabel(info.point.alarmRange) : ''
 )
@@ -261,8 +277,14 @@ async function loadPoint(pointKey, stale) {
   info.notes = p.notes || ''
   info.alarmDisabled = p.alarmDisabled
   info.newValue = undefined
-  info.canSubstitute =
+  info.canEnterManual =
     p.manual && (userHasRight('enterManuals') || userHasRight('substituteValues'))
+  // the server applies the same rules (services/substitution.js)
+  info.canSubstitute =
+    ['supervised', 'calculated'].includes(p.origin) &&
+    ['digital', 'analog'].includes(p.type) &&
+    userHasRight('substituteValues')
+  info.substituted = p.substituted
   updateCommandBlocked()
   if (commandOnly.value) {
     if (p.commandKey && userHasRight('sendCommands') && !info.commandBlocked) {
@@ -285,7 +307,9 @@ async function loadPoint(pointKey, stale) {
 }
 
 function updateCommandBlocked() {
-  info.commandBlocked = !!(info.point && info.point.commandKey) && info.annotation.trim() !== ''
+  info.commandBlocked =
+    !!info.point?.commandKey &&
+    (info.point.commandBlocked || info.annotation.trim() !== '')
 }
 
 async function saveProperties() {
@@ -303,7 +327,14 @@ async function saveProperties() {
       const v = parseFloat(info.limits[k])
       propsToWrite[k] = isNaN(v) ? null : v
     }
-  if (info.newValue !== undefined && info.newValue !== '') {
+  if (info.canSubstitute && !info.substituted) {
+    // gives the point back its source value
+    if (p.substituted) propsToWrite.substituted = false
+  } else if (
+    (info.canSubstitute || info.canEnterManual) &&
+    info.newValue !== undefined &&
+    info.newValue !== ''
+  ) {
     const nv = parseFloat(info.newValue)
     if (!isNaN(nv)) {
       propsToWrite.newValue = nv

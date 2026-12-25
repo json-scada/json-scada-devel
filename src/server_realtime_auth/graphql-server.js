@@ -31,6 +31,12 @@ const { ObjectId, Double } = require('mongodb')
 const { getPgPool } = require('./pg-pool') // historian pool shared with /Invoke/
 const { authJwt } = require('./app/middlewares')
 const { propertyProblem } = require('./app/services/point-properties')
+const { requestRangeCheck } = require('./app/services/source-resend')
+const {
+  planSubstitution,
+  applySubstitution,
+  loggedProperties,
+} = require('./app/services/substitution')
 const AlarmList = require('./app/services/alarm-list')
 const {
   findCommandPoint,
@@ -491,7 +497,7 @@ const typeDefs = `#graphql
     hihihiLimit: Float
     hysteresis: Float
     alarmDisabled: Boolean
-    "Set together with newValue to substitute (manually enter) the point value."
+    "True with newValue: substitute the value of a supervised or calculated point (or enter the value of a manual one). False: end the substitution, the source value comes back."
     substituted: Boolean
     newValue: Float
   }
@@ -1898,54 +1904,53 @@ const resolvers = {
           if (prevData[lim] !== properties[lim]) set[lim] = new Double(properties[lim])
         }
       }
-      if (
-        'substituted' in properties &&
-        properties.substituted !== null &&
-        'newValue' in properties &&
-        properties.newValue !== null
-      ) {
+      const substitution = planSubstitution(
+        prevData,
+        given.substituted,
+        given.newValue
+      )
+      if (substitution.action === 'refused')
+        throw gqlError(substitution.reason, 'BAD_USER_INPUT')
+      // any one of the rights is enough
+      if (substitution.rights && !substitution.rights.some((k) => ctx.rights?.[k]))
         requireTokenRight(ctx, 'substituteValues', 'User has no right to substitute values!')
-        if (prevData.value !== properties.newValue) set.value = new Double(properties.newValue)
+
+      if (Object.keys(set).length === 0 && substitution.action === 'none')
+        return { ok: true, matchedCount: 0 }
+
+      let matchedCount = 1
+      if (Object.keys(set).length > 0) {
+        const result = await mdb.collection(COLL_REALTIME).updateOne(findPoint, { $set: set })
+        if (!result.acknowledged) throw gqlError('Could not update point!')
+        matchedCount = result.matchedCount
       }
-
-      if (Object.keys(set).length === 0) return { ok: true, matchedCount: 0 }
-
-      const result = await mdb.collection(COLL_REALTIME).updateOne(findPoint, { $set: set })
-      if (!result.acknowledged) throw gqlError('Could not update point!')
+      await applySubstitution(
+        mdb.collection(COLL_REALTIME),
+        prevData._id,
+        substitution,
+        logBgError
+      )
 
       UserActionsQueue.enqueue({
         username: ctx.username,
         pointKey: prevData._id,
         tag: prevData.tag,
         action: 'Update Properties',
-        properties: set,
+        properties: { ...set, ...loggedProperties(substitution) },
         timeTag: new Date(),
       })
 
       // if changed limits/alarm disabling force an update to recheck range
-      if (prevData.type === 'analog') {
+      // (the end of a substitution does it already)
+      if (prevData.type === 'analog' && substitution.action !== 'release') {
         if (
           'alarmDisabled' in set ||
           Object.keys(set).some((k) => k.endsWith('Limit')) ||
           'hysteresis' in set
         ) {
-          // merge on the server: a copy read earlier could overwrite what a
-          // driver wrote in the meantime
-          mdb
-            .collection(COLL_REALTIME)
-            .updateOne({ _id: prevData._id }, [
-              {
-                $set: {
-                  sourceDataUpdate: {
-                    $mergeObjects: [
-                      { $ifNull: ['$sourceDataUpdate', {}] },
-                      { rangeCheck: new Date().getTime() },
-                    ],
-                  },
-                },
-              },
-            ])
-            .catch(logBgError)
+          requestRangeCheck(mdb.collection(COLL_REALTIME), prevData._id).catch(
+            logBgError
+          )
         }
       }
 
@@ -1967,20 +1972,15 @@ const resolvers = {
         }).catch(logBgError)
       }
 
-      // insert event for changed (substituted) value
-      if ('value' in set) {
+      // insert event for a manual, substituted or restored value
+      if (substitution.action !== 'none') {
         const eventDate = new Date()
-        let eventText = ''
-        if (prevData?.type === 'digital')
-          eventText =
-            set.value == 0 ? prevData?.eventTextFalse : prevData?.eventTextTrue
-        else eventText = set.value.valueOf().toFixed(2) + ' ' + prevData?.unit
         mdb.collection(COLL_SOE).insertOne({
           tag: prevData.tag,
           pointKey: prevData._id,
           group1: prevData?.group1,
           description: prevData?.description,
-          eventText: eventText,
+          eventText: substitution.eventText,
           invalid: false,
           priority: prevData?.priority,
           timeTag: eventDate,
@@ -1990,7 +1990,7 @@ const resolvers = {
         }).catch(logBgError)
       }
 
-      return { ok: true, matchedCount: result.matchedCount }
+      return { ok: true, matchedCount }
     },
   },
 }

@@ -143,6 +143,12 @@ Notes for version 0.80:
 * OPC UA client updated to v0.3.4: values are written to the database as soon as they arrive instead of waiting up to 200 ms, cutting the typical end-to-end latency by more than half.
 * Data processors updated to v0.1.14 (Node.js) and v0.1.11-go.2 (Go). A new index on the realtime data makes the detection of frozen analog values much lighter on large databases.
 * IEC 60870-5 drivers updated to v0.8.1 (go-iecp5 v0.8.1).
+* Operators with the "substitute values" right can now substitute the value of supervised and calculated tags, not only of manual ones, in the point dialog of the viewers. The value stays, marked as substituted, until the substitution is ended; then the source value returns. Alarm limits and history of the tag are suspended meanwhile.
+* Displays show a small hand next to a substituted object, and a small lock instead of the tag symbol when its command is blocked.
+* Value substitution is also available, and can be ended, through GraphQL, the jscli tool and the MCP server.
+* Fixed the value of manual tags not being saved for users with only the "enter manuals" right.
+* Fixed changed limits, hysteresis or alarm inhibition of an analog tag being applied only at its next source update: the alarm is now evaluated at once.
+* Fixed the Go data processor stopping to process data after the realtime data collection was dropped, as in a database restore, until it was restarted. Both data processors could also ignore the first value of a tag after a restore.
 
 -------------------------------------------------------------------
 

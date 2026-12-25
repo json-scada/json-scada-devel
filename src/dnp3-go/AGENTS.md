@@ -134,6 +134,7 @@ mongo-cxx-driver, OpenSSL, vcpkg or CMake.
   from the running analog.
 - The passive allowed-client list is per endpoint, not per station: `allowedOf` merges the lists of
   the connections sharing it, and entries may be host names, resolved at accept time.
+- Substituted points stay valid on a link loss; the loss is recorded in `sourceDataUpdate.invalidAtSource`.
 - Only `sourceDataUpdate` is written for client data; never the tag `value`, alarms or history.
 - All numbers written to MongoDB must be Go `float64` so they land as BSON doubles. The `stats`
   counters are the exception: they are `int64`, as in the C++ drivers.

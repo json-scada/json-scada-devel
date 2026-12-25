@@ -177,6 +177,7 @@ function normalizePoint(element, cfg, gridOnly = false) {
   if (prop.alarmed === true) flags |= Flags.ALARMED
   if (prop.alarmDisabled === true) flags |= Flags.ALARM_DISABLED
   if (prop.origin === 'manual') flags |= Flags.MANUAL
+  if (prop.substituted === true) flags |= Flags.SUBSTITUTED
 
   // value display
   let valueStr = body
@@ -205,6 +206,7 @@ function normalizePoint(element, cfg, gridOnly = false) {
     (prop.frozen === true ? 'U' : '') +
     (prop.commandOfSupervised !== 0 ? 'K' : '') +
     (prop.origin === 'manual' ? 'M' : '') +
+    (prop.substituted === true ? 'S' : '') +
     (prop.timeTagAtSourceOk === 'false' ? 'T' : '') +
     (quality !== OpcStatusCodes.Good ? 'F' : '')
 
@@ -248,6 +250,8 @@ function normalizePoint(element, cfg, gridOnly = false) {
     alarmDisabled: !!prop.alarmDisabled,
     frozen: prop.frozen === true,
     manual: prop.origin === 'manual',
+    substituted: prop.substituted === true, // value imposed by the operator
+    commandBlocked: prop.commandBlocked === true,
     isEvent: !!prop.isEvent,
     supervisedOfCommand: prop.supervisedOfCommand || 0,
     // out-of-range alarm limits: Infinity / -Infinity when not set
