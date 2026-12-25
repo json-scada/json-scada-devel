@@ -138,6 +138,13 @@ Inkscape+SAGE:
 
 -------------------------------------------------------------------
 
+Notes for version 0.80:
+
+* OPC UA client updated to v0.3.4: values are written to the database as soon as they arrive instead of waiting up to 200 ms, cutting the typical end-to-end latency by more than half.
+* Data processors updated to v0.1.14 (Node.js) and v0.1.11-go.2 (Go). A new index on the realtime data makes the detection of frozen analog values much lighter on large databases.
+
+-------------------------------------------------------------------
+
 Notes for version 0.79:
 
 * New MQTT Unified Namespace publisher (MQTT-UNS protocol): sends the equipment model assets to an MQTT broker with ISA-95 topics, JSON messages with quality and source time, deadbands, storage during broker outages, TLS and redundancy. It is configured in the Equipment Models page.
@@ -174,8 +181,7 @@ Notes for version 0.79:
 * OPC-UA server updated to v0.6.2, MQTT Sparkplug B to v0.4.2, and Node-RED, n8n and OPC DA server drivers to v0.1.2.
 * OPC UA server updated to node-opcua v2.198.5.
 * OPC UA client library updated with the latest upstream gopcua fixes.
-* OPC UA client updated to v0.3.4: values are written to the database as soon as they arrive instead of waiting up to 200 ms, cutting the typical end-to-end latency by more than half.
-* Data processors updated to v0.1.14 (Node.js) and v0.1.11-go.2 (Go). A new index on the realtime data makes the detection of frozen analog values much lighter on large databases.
+* Data processors updated to v0.1.13 (Node.js) and v0.1.10-go.2 (Go).
 * Fixed a false "return to normal" event logged for each new analog tag when its first value was processed.
 * Go modules updated. BACnet client updated to v0.1.1 (go-bacnet v0.27.0) and IEC 61131-3 runtime to v0.1.1 (Nautilus 0.24.1).
 * IEC 61131-3 programs, changes from the new Nautilus engine: EXIT and CONTINUE outside a loop are now errors; in "a, b : T := v" both variables start at v; integers converted to REAL are rounded to 32-bit (use LREAL above 2^24); a function block declared in VAR_GLOBAL is a single instance, is retained and cannot be called by two programs; an output assigned by the program now wins over an external write made during the same scan. Check projects before upgrading.
