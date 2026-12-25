@@ -67,6 +67,15 @@ type Baseline struct {
 	band     [bands]level // noise, by the level of the signal
 	known    [bands]bool
 	spikes   level // a day
+	fixed    bool  // see Remembered
+}
+
+// Remembered is the baseline of a point whose fault is older than its history:
+// what was usual when the fault was found.
+func (c Config) Remembered(noise, spikes float64) Baseline {
+	b := Baseline{Days: c.MinDays, fixed: true, spikes: level{spikes, spikes}}
+	b.band[0] = level{noise, noise}
+	return b
 }
 
 // at is the band of a level, -1 outside the range.
@@ -83,6 +92,9 @@ func (b *Baseline) at(avg float64) int {
 // noise is what is usual for an hour. Equipment in a state that is new to it
 // has nothing to compare with.
 func (b *Baseline) noise(h Hour) (level, bool) {
+	if b.fixed {
+		return b.band[0], b.band[0].usual > 0
+	}
 	i := b.at(h.Avg)
 	if i < 0 || !b.known[i] {
 		return level{}, false

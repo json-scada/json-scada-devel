@@ -5,6 +5,7 @@ const processController = require('../controllers/processManagement.controller')
 const cimEmsController = require('../controllers/cimEms.controller')
 const alarmsController = require('../controllers/alarms.controller')
 const secEventsController = require('../controllers/secEvents.controller')
+const findingsController = require('../controllers/findings.controller')
 const incidentsController = require('../controllers/incidents.controller')
 const suppressionController = require('../controllers/suppression.controller')
 const iec61131Controller = require('../controllers/iec61131.controller')
@@ -182,6 +183,13 @@ module.exports = function (app, accessPoint) {
     ['saveAlarmPolicySettings', authJwt.isAdmin],
   ])
     app.post(accessPoint + 'auth/' + route, [guard], suppressionController[route])
+  // sensor findings (alarm-analytics)
+  for (const [route, guard] of [
+    ['listSensorFindings', authJwt.isUser],
+    ['getSensorTrend', authJwt.isUser],
+    ['setSensorFinding', authJwt.isAlarmAcker],
+  ])
+    app.post(accessPoint + 'auth/' + route, [guard], findingsController[route])
   // security events (secEvents); a role with viewSecEvents
   app.post(
     accessPoint + 'auth/listSecEvents',

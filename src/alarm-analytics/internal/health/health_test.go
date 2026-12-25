@@ -128,4 +128,13 @@ func TestLongFaultDoesNotBecomeUsual(t *testing.T) {
 	if len(got) != 1 {
 		t.Fatalf("%v, want one finding without an end", kinds(got))
 	}
+	// the history before the fault is deleted, and then the sensor repaired
+	c, open := Default(), map[Kind]Found{Noise: got[0].Found}
+	for noise, want := range map[float64]Result{6: Bad, 1: Good} {
+		hours := history(120, func(i int, h *Hour) { h.Noise = noise })[60*24:]
+		now := hours[len(hours)-1].At.Add(time.Hour)
+		if v := c.Judge(c.BaselineOf(hours, open, now), hours, now); v.Noise != want {
+			t.Errorf("noise %g long after: %v, want %v", noise, v.Noise, want)
+		}
+	}
 }

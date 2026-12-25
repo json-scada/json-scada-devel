@@ -112,3 +112,22 @@ test('PostgreSQL preview only counts and failed truncation rolls back both table
     'TRUNCATE TABLE public.hist, public.realtime_data RESTRICT', 'ROLLBACK', 'release',
   ])
 })
+
+test('the statistics of the sensor health go with the history', async () => {
+  for (const stats of [true, false]) {
+    const calls = []
+    const client = {
+      async query(sql) {
+        calls.push(sql)
+        return { rows: [{ count: '1', stats }] }
+      },
+      release() {},
+    }
+    const getPool = () => ({ connect: async () => client })
+    await pruneData(null, getPool, { pgRealtime: true }, true)
+    assert.ok(!calls.some((s) => s.includes('analytics')))
+    await pruneData(null, getPool, { pgHistory: true }, true)
+    assert.equal(calls.some((s) => s.startsWith('TRUNCATE TABLE analytics.')), stats)
+    assert.equal(calls.at(-1), 'COMMIT')
+  }
+})

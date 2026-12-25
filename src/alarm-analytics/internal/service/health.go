@@ -185,7 +185,7 @@ func (h *Health) open(tag string) map[health.Kind]health.Found {
 	out := map[health.Kind]health.Found{}
 	for _, k := range []health.Kind{health.Noise, health.Spikes} {
 		if f, ok := h.known[findingID(k, tag)]; ok && f.Status != store.FindingResolved {
-			out[k] = health.Found{Kind: k, Since: f.Since}
+			out[k] = health.Found{Kind: k, Since: f.Since, Usual: f.Usual}
 		}
 	}
 	return out
@@ -218,7 +218,7 @@ func (h *Health) judgeSome(ctx context.Context) error {
 			return err
 		}
 		for _, t := range old {
-			h.bases[t] = baseline{h.cfg.NewBaseline(h.cfg.Window(hours[t], h.open(t), now)), day}
+			h.bases[t] = baseline{h.cfg.BaselineOf(hours[t], h.open(t), now), day}
 		}
 	}
 	hours, err := h.PG.Hours(ctx, tags, from, now)

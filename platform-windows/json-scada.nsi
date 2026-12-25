@@ -387,6 +387,7 @@ SetRegView 64
 
   SetOutPath $INSTDIR\sql
   File /a "..\sql\create_tables.sql"
+  File /a "..\sql\analytics.sql"
   File /a "..\sql\metabaseappdb.sql"
   File /a "..\sql\grafanaappdb.sql"
   File /a "..\sql\*.md"

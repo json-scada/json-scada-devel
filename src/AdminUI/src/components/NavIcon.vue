@@ -36,6 +36,9 @@
     // suppressed points: bell crossed out
     suppressed:
       '<path d="M8.2 6.9A5.5 5.5 0 0 1 17.5 11v3.5M6.5 11v5.5l-1.5 2h12.5"/><path d="M10 21a2.2 2.2 0 0 0 4 0M4 3.5l16.5 17"/>',
+    // sensor health: gauge with a trace
+    sensorHealth:
+      '<path d="M4 15a8 8 0 1 1 16 0M12 15l3.5-5"/><circle cx="12" cy="15" r="1.4"/><path d="M3.5 20H8l1.5-2 2.5 3 2-2 1 1h5.5"/>',
     // tabular viewer: data grid with header row
     tabular:
       '<rect x="3" y="4" width="18" height="16" rx="1.75"/><path d="M3 9h18M3 14.5h18M9.5 9v11"/>',

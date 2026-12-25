@@ -116,6 +116,14 @@ async function pruneData(db, getPool, selection, execute) {
       }
       if (execute) {
         await client.query('TRUNCATE TABLE ' + targets + ' RESTRICT')
+        if (selection.pgHistory === true) {
+          // the sensor health compares with statistics of this history
+          const { rows } = await client.query(
+            "SELECT to_regclass('analytics.signal_hours') IS NOT NULL AS stats"
+          )
+          if (rows[0].stats)
+            await client.query('TRUNCATE TABLE analytics.signal_stats, analytics.signal_hours RESTRICT')
+        }
         await client.query('COMMIT')
       }
     } catch (err) {

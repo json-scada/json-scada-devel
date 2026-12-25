@@ -355,6 +355,49 @@
       "budgetPoints": "e almeno (punti)"
     }
   },
+  "sensorHealth": {
+    "title": "Salute dei sensori",
+    "kind": "Problema",
+    "now": "Adesso",
+    "usual": "Abituale",
+    "since": "Dal",
+    "status": "Stato",
+    "details": "Dettagli",
+    "accept": "Accetta",
+    "ignore": "Ignora",
+    "reopen": "Riapri",
+    "ignoreFor": "Ignora per",
+    "forever": "per sempre",
+    "days": "{n} giorni",
+    "note": "Nota",
+    "perDay": "al giorno",
+    "points": "{n} punti",
+    "none": "Nessun problema trovato. Un sensore può essere valutato solo dopo 14 giorni con valori.",
+    "hidden": "Altri {n} problemi non sono mostrati. I più forti vengono prima.",
+    "serviceStopped": "Il servizio alarm-analytics non è in esecuzione. Questo elenco non viene aggiornato.",
+    "serviceMissing": "Il servizio alarm-analytics non è installato o è disabilitato. I sensori non vengono controllati.",
+    "show": {
+      "active": "Attivi",
+      "ignored": "Ignorati",
+      "resolved": "Risolti"
+    },
+    "kinds": {
+      "noise": "Rumore",
+      "spikes": "Picchi",
+      "clock": "Orologio"
+    },
+    "kindHints": {
+      "noise": "Il valore oscilla molto più del solito. Controllare il sensore, il cablaggio e la messa a terra.",
+      "spikes": "Valori isolati, lontani dai precedenti e dai successivi, arrivano molto più spesso del solito. Cercare falsi contatti e interferenze.",
+      "clock": "L'ora inviata dal dispositivo è diversa da quella del server, sempre circa dello stesso valore. Controllare l'orologio e la sincronizzazione oraria del dispositivo. Positivo: l'orologio del dispositivo è indietro."
+    },
+    "statuses": {
+      "open": "Aperto",
+      "accepted": "Accettato",
+      "ignored": "Ignorato",
+      "resolved": "Risolto"
+    }
+  },
   "secEvents": {
     "title": "Eventi di sicurezza",
     "from": "Da",

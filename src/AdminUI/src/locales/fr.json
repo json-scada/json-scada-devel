@@ -355,6 +355,49 @@
       "budgetPoints": "et au moins (points)"
     }
   },
+  "sensorHealth": {
+    "title": "Santé des capteurs",
+    "kind": "Problème",
+    "now": "Maintenant",
+    "usual": "Habituel",
+    "since": "Depuis",
+    "status": "État",
+    "details": "Détails",
+    "accept": "Accepter",
+    "ignore": "Ignorer",
+    "reopen": "Rouvrir",
+    "ignoreFor": "Ignorer pendant",
+    "forever": "pour toujours",
+    "days": "{n} jours",
+    "note": "Note",
+    "perDay": "par jour",
+    "points": "{n} points",
+    "none": "Aucun problème trouvé. Un capteur ne peut être évalué qu'après 14 jours avec des valeurs.",
+    "hidden": "{n} autres problèmes ne sont pas affichés. Les plus forts viennent en premier.",
+    "serviceStopped": "Le service alarm-analytics n'est pas en cours d'exécution. Cette liste n'est pas mise à jour.",
+    "serviceMissing": "Le service alarm-analytics n'est pas installé ou est désactivé. Les capteurs ne sont pas vérifiés.",
+    "show": {
+      "active": "Actifs",
+      "ignored": "Ignorés",
+      "resolved": "Résolus"
+    },
+    "kinds": {
+      "noise": "Bruit",
+      "spikes": "Pics",
+      "clock": "Horloge"
+    },
+    "kindHints": {
+      "noise": "La valeur oscille beaucoup plus que d'habitude. Vérifiez le capteur, son câblage et sa mise à la terre.",
+      "spikes": "Des valeurs isolées, loin de celles qui précèdent et qui suivent, arrivent beaucoup plus souvent que d'habitude. Recherchez de mauvais contacts et des interférences.",
+      "clock": "L'heure envoyée par l'équipement diffère de celle du serveur, toujours d'environ la même valeur. Vérifiez l'horloge et la synchronisation de l'équipement. Positif : l'horloge de l'équipement retarde."
+    },
+    "statuses": {
+      "open": "Ouvert",
+      "accepted": "Accepté",
+      "ignored": "Ignoré",
+      "resolved": "Résolu"
+    }
+  },
   "secEvents": {
     "title": "Événements de sécurité",
     "from": "Du",

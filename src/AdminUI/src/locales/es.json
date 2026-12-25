@@ -355,6 +355,49 @@
       "budgetPoints": "y al menos (puntos)"
     }
   },
+  "sensorHealth": {
+    "title": "Salud de los sensores",
+    "kind": "Problema",
+    "now": "Ahora",
+    "usual": "Habitual",
+    "since": "Desde",
+    "status": "Estado",
+    "details": "Detalles",
+    "accept": "Aceptar",
+    "ignore": "Ignorar",
+    "reopen": "Reabrir",
+    "ignoreFor": "Ignorar durante",
+    "forever": "para siempre",
+    "days": "{n} días",
+    "note": "Nota",
+    "perDay": "al día",
+    "points": "{n} puntos",
+    "none": "No se encontraron problemas. Un sensor solo se puede evaluar después de 14 días con valores.",
+    "hidden": "No se muestran {n} problemas más. Los más fuertes van primero.",
+    "serviceStopped": "El servicio alarm-analytics no está en ejecución. Esta lista no se actualiza.",
+    "serviceMissing": "El servicio alarm-analytics no está instalado o está deshabilitado. Los sensores no se comprueban.",
+    "show": {
+      "active": "Activos",
+      "ignored": "Ignorados",
+      "resolved": "Resueltos"
+    },
+    "kinds": {
+      "noise": "Ruido",
+      "spikes": "Picos",
+      "clock": "Reloj"
+    },
+    "kindHints": {
+      "noise": "El valor oscila mucho más de lo habitual. Revise el sensor, el cableado y la puesta a tierra.",
+      "spikes": "Aparecen valores aislados, lejos de los anteriores y los siguientes, mucho más a menudo de lo habitual. Busque malos contactos e interferencias.",
+      "clock": "La hora enviada por el dispositivo difiere de la del servidor, siempre aproximadamente en la misma cantidad. Revise el reloj y la sincronización horaria del dispositivo. Positivo: el reloj del dispositivo está atrasado."
+    },
+    "statuses": {
+      "open": "Abierto",
+      "accepted": "Aceptado",
+      "ignored": "Ignorado",
+      "resolved": "Resuelto"
+    }
+  },
   "secEvents": {
     "title": "Eventos de Seguridad",
     "from": "Desde",

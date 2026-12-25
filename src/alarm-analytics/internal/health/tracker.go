@@ -46,7 +46,7 @@ func (t *Tracker) Add(hours ...Hour) []Change {
 		}
 		if day := now.Unix() / 86400; day != p.baseAt {
 			p.baseAt = day
-			p.base = t.Config.NewBaseline(t.Config.Window(p.hours, p.open, now))
+			p.base = t.Config.BaselineOf(p.hours, p.open, now)
 		}
 		verdicts[i], places[i] = t.Config.Judge(p.base, p.hours, now), "same"
 		_, known[i] = p.open[Noise]
@@ -69,6 +69,18 @@ func (t *Tracker) Add(hours ...Hour) []Change {
 		}
 	}
 	return out
+}
+
+// BaselineOf makes the baseline of a point with some findings.
+func (c Config) BaselineOf(hours []Hour, open map[Kind]Found, now time.Time) Baseline {
+	b := c.NewBaseline(c.Window(hours, open, now))
+	if b.Days < c.MinDays {
+		n, s := open[Noise], open[Spikes]
+		if n.Usual > 0 || s.Kind != "" {
+			return c.Remembered(n.Usual, s.Usual)
+		}
+	}
+	return b
 }
 
 // Window returns the hours that make the baseline: those of BaselineDays,

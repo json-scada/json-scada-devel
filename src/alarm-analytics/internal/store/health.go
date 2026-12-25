@@ -25,7 +25,7 @@ import (
 const FindingsCollection = "sensorFindings"
 
 // StatsDays is how long the hourly statistics are kept.
-const StatsDays = 90
+const StatsDays = 60
 
 // analyticsSQL makes the tables, in a schema that exists.
 //

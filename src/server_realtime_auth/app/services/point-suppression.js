@@ -278,6 +278,8 @@ async function serviceState(mdb) {
     historianLagSeconds: num(inst.stats?.historianLagSeconds),
     error: String(inst.stats?.error || ''),
     incidentsError: String(inst.stats?.incidentsError || ''),
+    healthError: String(inst.stats?.healthError || ''),
+    findingsHidden: num(inst.stats?.findingsHidden),
   }
 }
 

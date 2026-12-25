@@ -355,6 +355,49 @@
       "budgetPoints": "und mindestens (Punkte)"
     }
   },
+  "sensorHealth": {
+    "title": "Sensorzustand",
+    "kind": "Problem",
+    "now": "Jetzt",
+    "usual": "Üblich",
+    "since": "Seit",
+    "status": "Status",
+    "details": "Details",
+    "accept": "Akzeptieren",
+    "ignore": "Ignorieren",
+    "reopen": "Wieder öffnen",
+    "ignoreFor": "Ignorieren für",
+    "forever": "für immer",
+    "days": "{n} Tage",
+    "note": "Notiz",
+    "perDay": "pro Tag",
+    "points": "{n} Punkte",
+    "none": "Keine Probleme gefunden. Ein Sensor kann erst nach 14 Tagen mit Werten beurteilt werden.",
+    "hidden": "{n} weitere Probleme werden nicht angezeigt. Die stärksten stehen zuerst.",
+    "serviceStopped": "Der Dienst alarm-analytics läuft nicht. Diese Liste wird nicht aktualisiert.",
+    "serviceMissing": "Der Dienst alarm-analytics ist nicht installiert oder deaktiviert. Die Sensoren werden nicht geprüft.",
+    "show": {
+      "active": "Aktiv",
+      "ignored": "Ignoriert",
+      "resolved": "Gelöst"
+    },
+    "kinds": {
+      "noise": "Rauschen",
+      "spikes": "Spitzen",
+      "clock": "Uhr"
+    },
+    "kindHints": {
+      "noise": "Der Wert schwankt viel stärker als üblich. Sensor, Verkabelung und Erdung prüfen.",
+      "spikes": "Einzelne Werte weit entfernt von denen davor und danach kommen viel öfter als üblich. Auf Wackelkontakte und Störungen prüfen.",
+      "clock": "Die vom Gerät gesendete Zeit weicht von der Serverzeit ab, immer um etwa denselben Betrag. Uhr und Zeitsynchronisation des Geräts prüfen. Positiv: Die Uhr des Geräts geht nach."
+    },
+    "statuses": {
+      "open": "Offen",
+      "accepted": "Akzeptiert",
+      "ignored": "Ignoriert",
+      "resolved": "Gelöst"
+    }
+  },
   "secEvents": {
     "title": "Sicherheitsereignisse",
     "from": "Von",

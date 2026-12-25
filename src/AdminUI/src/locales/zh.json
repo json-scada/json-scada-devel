@@ -355,6 +355,49 @@
       "budgetPoints": "且至少（点）"
     }
   },
+  "sensorHealth": {
+    "title": "传感器健康",
+    "kind": "问题",
+    "now": "当前",
+    "usual": "通常",
+    "since": "开始时间",
+    "status": "状态",
+    "details": "详情",
+    "accept": "接受",
+    "ignore": "忽略",
+    "reopen": "重新打开",
+    "ignoreFor": "忽略时长",
+    "forever": "永久",
+    "days": "{n} 天",
+    "note": "备注",
+    "perDay": "每天",
+    "points": "{n} 个点",
+    "none": "未发现问题。传感器需要有 14 天的数值才能判断。",
+    "hidden": "还有 {n} 个问题未显示。最严重的排在前面。",
+    "serviceStopped": "alarm-analytics 服务未运行。此列表不会更新。",
+    "serviceMissing": "alarm-analytics 服务未安装或已禁用。传感器未被检查。",
+    "show": {
+      "active": "活动",
+      "ignored": "已忽略",
+      "resolved": "已解决"
+    },
+    "kinds": {
+      "noise": "噪声",
+      "spikes": "尖峰",
+      "clock": "时钟"
+    },
+    "kindHints": {
+      "noise": "数值的波动比平时大得多。请检查传感器、接线和接地。",
+      "spikes": "远离前后数值的单个值出现得比平时频繁得多。请检查接触不良和干扰。",
+      "clock": "设备发送的时间与服务器时间不同，且差值始终大致相同。请检查设备的时钟和时间同步。正值：设备时钟偏慢。"
+    },
+    "statuses": {
+      "open": "未处理",
+      "accepted": "已接受",
+      "ignored": "已忽略",
+      "resolved": "已解决"
+    }
+  },
   "secEvents": {
     "title": "安全事件",
     "from": "从",
