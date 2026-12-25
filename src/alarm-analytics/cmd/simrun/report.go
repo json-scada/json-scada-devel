@@ -37,7 +37,7 @@ func percent(v float64) string { return fmt.Sprintf("%.1f%%", 100*v) }
 
 func runReport(args []string) error {
 	fs := flag.NewFlagSet("report", flag.ExitOnError)
-	first := fs.Uint64("seed", 20001, "first seed: not the ones used for tuning")
+	first := fs.Uint64("seed", 30001, "first seed: not the ones used for tuning")
 	seeds := fs.Int("seeds", 200, "seeds per scenario")
 	sens := fs.Bool("sensitivity", true, "also run every threshold at half and at double")
 	_ = fs.Parse(args)

@@ -125,7 +125,7 @@ func (s *storm) scenario(name string, site *sim.Site, seed uint64) {
 func (s *storm) write(i int) {
 	a := s.alarms[i]
 	p := s.sc.Site.Points[a.Point]
-	d := bson.M{"_id": s.docs[i], "tag": p.Tag, "pointKey": float64(p.ID), "group1": p.Group1, "timeTag": a.Time,
+	d := bson.M{"_id": s.docs[i], "tag": p.Tag, "pointKey": float64(p.ID), "group1": p.Group1, "timeTag": a.Time, "value": a.Value,
 		"timeTagAtSource": nil, "timeTagAtSourceOk": nil, "active": a.Active, "ack": int32(0), "priority": float64(p.Priority)}
 	if !a.Source.IsZero() {
 		d["timeTagAtSource"], d["timeTagAtSourceOk"] = a.Source, a.SourceOK

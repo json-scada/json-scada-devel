@@ -94,7 +94,9 @@ The mode **Incidents** of the Alarms Viewer shows a card for each incident:
 ```
 
 - An incident needs alarms of 5 points of the same area within seconds, one of them a protection operation
-  or a breaker change, or of 15 points without these. Fewer alarms stay as rows.
+  or a breaker change, or of 15 points without these. Fewer alarms stay as rows. An operation also needs a second
+  sign of a fault (protection, opened breaker, limit) or 6 points that change together, so that a breaker opened
+  by an operator does not make an incident.
 - The cause is an estimate, with a confidence. The card says why, and names up to two others.
 - **Alarms of priority 0 always keep a row of their own above the cards**, and a card does not acknowledge
   them.
@@ -172,7 +174,7 @@ go run ./cmd/simrun tune                     # search better correlator weights
 `report` ends with an error when a target fails. Some do, see [Known limits](#known-limits).
 
 `tune` uses the `demo` site only, without the scenarios marked `[kept aside]` in `list`. Do not tune with
-the default seeds of `report` (from 20001).
+the default seeds of `report` (from 30001).
 
 ### The real chain
 
@@ -238,19 +240,19 @@ address.
 
 ## Known limits
 
-`simrun report` passes all 14 chatter cases and 69 of 120 incident cases (30 scenarios and sites, each with
+`simrun report` passes all 14 chatter cases and 75 of 120 incident cases (30 scenarios and sites, each with
 four topology sources, 200 seeds). Where a target fails:
 
-- **Flood of unrelated alarms** (60 per minute): only 25 to 54% of the alarm pairs in a card belong
-  together, and false incidents appear. The cause is still among the three in 90 to 99% of the trips. The
+- **Flood of unrelated alarms** (60 per minute): only 26 to 60% of the alarm pairs in a card belong
+  together, and false incidents appear. The cause is still among the three in 92 to 100% of the trips. The
   card warns.
-- **Quiet operation** (4 unrelated alarms per minute): 2 or 3 false incidents in about 20 hours on one of the
-  two sites.
+- **Small trips** with fewer than 5 points in alarm stay as rows. About 3% of the larger ones also do.
 - **Groups alone** cannot join stations: a trip that affects four stations gives up to four incidents. On the
-  CIM demo network they also leave 8 to 26% of the pairs of one station outside. With the CIM model it is 3 to
-  5% in ordinary trips, and up to 13% when the event times are poor.
-- **Two trips less than about 2 seconds apart** on connected equipment can become one incident: 3 to 5 times
-  in about 330 trips, with a CIM network only.
+  CIM demo network they also leave 13 to 31% of the pairs of one station outside. With the CIM model it is 4 to
+  5% in ordinary trips, and up to 12% when the event times are poor.
+- **Two trips less than about 2 seconds apart** on connected equipment can become one incident, with a CIM network
+  only: 5 to 7 times in about 350 trips on Svedala. On demo it was none in 348
+  trips, and 2 in 497 with the tuning seeds.
 - **A slow oscillation of an analog across a limit**, below 60 changes per minute, is not throttled.
 - `hist` keeps one row per tag and millisecond. When the processor is behind, fast changes of one tag can
   be processed in the same millisecond and only one row stays, so the count can be a little low.

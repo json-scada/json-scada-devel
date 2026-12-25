@@ -17,6 +17,7 @@ func station(first int, name string, into map[int]*scada.Point) {
 	}
 	add(0, "OPERATED", true)
 	add(1, "CLOSED", false)
+	into[first+1].HasCommand = true
 	for i := 2; i < 30; i++ {
 		add(i, "FAILURE", false)
 	}
@@ -71,6 +72,58 @@ func TestOperatorOpensABreaker(t *testing.T) {
 	}
 	if in := c.Incidents(); len(in) != 0 {
 		t.Fatalf("an incident from unrelated alarms: %+v", in)
+	}
+}
+
+// An operator opens a breaker while a few unrelated alarms come at once.
+func TestOperationNeedsSignsOfAFault(t *testing.T) {
+	c, a := setup(t)
+	open := a(101, 0)
+	open.Value = 0
+	c.Add([]scada.Alarm{open, a(102, 600), a(103, 2400), a(104, 3500), a(105, 9000), a(106, 12000)})
+	if in := c.Incidents(); len(in) != 0 {
+		t.Fatalf("an incident from one breaker and unrelated alarms: %+v", in)
+	}
+	c, a = setup(t)
+	first := a(100, 0)
+	open = a(101, 60)
+	open.Value = 0
+	c.Add([]scada.Alarm{first, open, a(102, 600), a(105, 9000), a(106, 12000)})
+	if in := c.Incidents(); len(in) != 1 {
+		t.Fatalf("a small trip is missed: %+v", in)
+	}
+}
+
+// neighbours joins two stations by a line, for simultaneous alarms only.
+type neighbours struct{ topology.Groups }
+
+func (n neighbours) Between(x, y *scada.Point) topology.Link {
+	if x.Group1 != y.Group1 {
+		return topology.Link{Weight: 0.5, Kind: "feeds", Instant: true}
+	}
+	return n.Groups.Between(x, y)
+}
+
+// Two trips in neighbour stations. After the first one a relay of the line to
+// the other station starts, and a polled voltage arrives during the second.
+func TestNeighbourTripsStayApart(t *testing.T) {
+	points := map[int]*scada.Point{}
+	station(100, "A", points)
+	station(200, "B", points)
+	points[102].StateOn, points[102].IsEvent = "STARTED", true
+	points[103].Digital = false
+	c := New(Default(), neighbours{topology.Groups{W: topology.DefaultWeights().Groups}}, points)
+	id := 0
+	a := func(p, ms int, v float64) scada.Alarm {
+		id++
+		at := t0.Add(time.Duration(ms) * time.Millisecond)
+		return scada.Alarm{ID: id, Point: p, Time: at, Source: at, SourceOK: points[p].Digital, Value: v}
+	}
+	c.Add([]scada.Alarm{a(100, 0, 1), a(101, 40, 0), a(104, 60, 1), a(105, 70, 1), a(102, 400, 1)})
+	c.Add([]scada.Alarm{a(103, 790, 0), a(200, 800, 1), a(201, 860, 0), a(202, 900, 1), a(203, 910, 1), a(204, 920, 1)})
+	in := c.Incidents()
+	if len(in) != 2 || len(in[0].Points) != 6 || len(in[1].Points) != 5 {
+		t.Fatalf("%+v", in)
 	}
 }
 

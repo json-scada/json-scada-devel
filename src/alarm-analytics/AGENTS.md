@@ -18,6 +18,7 @@ The `alarm-analytics` service (chatter control and alarm incidents) and the simu
 - Incidents: a poll of `alarmsData` every 2 s over its `timeTag` index, never a change stream, and never a write to `alarmsData`. The two loops (incidents, chatter) are separate: one that fails or waits must not stop the other
 - The memory of the correlator is rebuilt at start by replaying the last 40 minutes, so a restart gives the same incidents. `_id` of an incident is that of its first alarm; stored incidents are recognised by shared alarms. An alarm that an operator took out (`removed`) never comes back
 - The alarm of a connection status tag (`_System.Conn.<name>.Status`, `alarmState` 1) is active while the connection is **online**; a loss ends it and writes an inactive one. Read the `value` of these alarms, never `active`. The present state is read from the tag, only when alarms without a trusted source time arrive
+- The correlator needs the `Value` of every alarm: it tells an operated protection from its reset, and an opened breaker from a closed one
 - Causes, reasons and kinds are stored as codes. Texts belong to the user interfaces
 - `alarmDisabled` is never set without an entry in `pointSuppressions` written before it. Every step of a shelving and of a release can be repeated after an interruption (`internal/store/release.go`; `server_realtime_auth` has the same steps: change both)
 - Never act on an entry of a person (`by` not `auto`) before its end, and never touch `alarmDisabled` again when an operator changed it (`operatorSet`)

@@ -293,7 +293,8 @@ func (s *Incidents) read(ctx context.Context, from, until time.Time, live bool) 
 			s.link(a)
 		}
 		ok, _ := a.SourceOK.(bool)
-		s.c.Add([]scada.Alarm{{ID: n, Point: s.ids.id(a.Tag), Time: a.Time, Source: jsmongo.ToTime(a.Source), SourceOK: ok, Active: a.Active}})
+		s.c.Add([]scada.Alarm{{ID: n, Point: s.ids.id(a.Tag), Time: a.Time, Source: jsmongo.ToTime(a.Source), SourceOK: ok,
+			Value: jsmongo.ToFloat(a.Value, 0), Active: a.Active}})
 	}
 	return len(fresh), nil
 }

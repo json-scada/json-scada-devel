@@ -14,9 +14,10 @@ func runShow(args []string) error {
 	fs := flag.NewFlagSet("show", flag.ExitOnError)
 	siteName := fs.String("site", "demo", "site")
 	name := fs.String("scenario", "trip-supply", "scenario")
-	kind := fs.String("topology", "groups", "groups, model or cim")
+	kind := fs.String("topology", "groups", "groups, model, cim or bindings")
 	seed := fs.Uint64("seed", 1, "seed")
-	wrong := fs.Int("wrong", 0, "instead of one seed, show up to this many runs, from the seed, whose cause is not found")
+	wrong := fs.Int("wrong", 0, "instead of one seed, show up to this many runs, from the seed, with the fault chosen by --fault")
+	fault := fs.String("fault", "cause", "for --wrong: cause (not found), merged (two trips in one incident) or false (an incident without a trip)")
 	list := fs.Bool("alarms", false, "list every alarm")
 	_ = fs.Parse(args)
 	site, err := loadSite(*siteName)
@@ -45,7 +46,7 @@ func runShow(args []string) error {
 		incidents := pipeline.Correlate(sc, alarms, cfg, topo)
 		if *wrong > 0 {
 			r := score.ScoreIncidents(sc, alarms, incidents, cfg.OpenAt)
-			if r.Top3 == r.Causes {
+			if n := map[string]int{"cause": r.Causes - r.Top3, "merged": r.Merged, "false": r.False}[*fault]; n == 0 {
 				continue
 			}
 		}

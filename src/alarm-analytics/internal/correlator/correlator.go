@@ -5,6 +5,7 @@ package correlator
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"sort"
@@ -35,6 +36,9 @@ type Config struct {
 	// late, without an event time.
 	Core     int
 	CoreTime time.Duration
+	// Signs is how many of these must be signs of a fault. With fewer, twice
+	// Core points must change together: an operator also opens breakers.
+	Signs int
 	// Chatter is the number of alarms from which a point no longer holds an
 	// incident together.
 	Chatter int
@@ -59,7 +63,7 @@ type Config struct {
 func Default() Config {
 	return Config{
 		Tau: 5 * time.Second, Effect: 45 * time.Second, Instant: time.Second, Before: 2 * time.Second,
-		MinLink: 0.25, OpenAt: 5, OpenPlain: 15, Core: 3, CoreTime: 4 * time.Second, Chatter: 5, Noise: 1,
+		MinLink: 0.25, OpenAt: 5, OpenPlain: 15, Core: 3, Signs: 2, CoreTime: 4 * time.Second, Chatter: 5, Noise: 1,
 		Quiet: 30 * time.Second, MaxAge: 2 * time.Minute, Late: 15 * time.Minute, Burst: time.Minute, Flood: 0.08, FloodRate: 20,
 	}
 }
@@ -120,6 +124,7 @@ type member struct {
 	last   time.Time
 	exact  bool        // first is a trusted source time
 	acts   []time.Time // of a protection operation or breaker change
+	sign   bool        // some alarm is a sign of a fault
 }
 
 type group struct {
@@ -128,10 +133,11 @@ type group struct {
 	order   []int // points, by arrival
 	begin   time.Time
 	created time.Time
-	joined  time.Time   // arrival of the last alarm
-	opened  time.Time   // zero while a candidate
-	acts    []time.Time // event times of protection operations and breaker changes
-	burst   int         // connection + 1, 0 for a normal incident
+	joined  time.Time       // arrival of the last alarm
+	opened  time.Time       // zero while a candidate
+	acts    []time.Time     // event times of protection operations and breaker changes
+	tripped map[string]bool // stations of the acts
+	burst   int             // connection + 1, 0 for a normal incident
 	alarms  int
 	dirty   bool // changed since the last Changes
 	shut    bool // told as closed
@@ -210,7 +216,7 @@ func (c *Correlator) add(a *scada.Alarm, p *scada.Point) {
 		if c.closed(g, a.Time) && !(exact && a.Time.Sub(at) > 5*time.Second && !at.After(g.joined)) {
 			continue
 		}
-		if s := c.strength(g, p, at); s >= c.cfg.MinLink {
+		if s := c.strength(g, p, at, exact); s >= c.cfg.MinLink {
 			join = append(join, g)
 			if s > strongest {
 				strongest, best = s, g
@@ -244,8 +250,23 @@ func isAct(p *scada.Point) bool {
 	return k == kindBreaker || (k == kindOperated && p.IsEvent)
 }
 
+// isSign tells whether an alarm is a sign of a fault: a protection started or
+// operated, a breaker opened, or a measurement left its limits. A protection
+// that resets and a breaker that closes are not.
+func isSign(p *scada.Point, value float64) bool {
+	switch kindOf(p) {
+	case kindLimit:
+		return true
+	case kindStarted, kindOperated:
+		return value != 0
+	case kindBreaker:
+		return value == 0
+	}
+	return false
+}
+
 func (c *Correlator) newGroup(now time.Time) *group {
-	g := &group{id: c.nextID, members: map[int]*member{}, created: now, joined: now}
+	g := &group{id: c.nextID, members: map[int]*member{}, tripped: map[string]bool{}, created: now, joined: now}
 	c.nextID++
 	c.groups = append(c.groups, g)
 	return g
@@ -277,8 +298,10 @@ func (c *Correlator) put(g *group, a *scada.Alarm, p *scada.Point, at time.Time,
 		m.last = at
 	}
 	m.alarms = append(m.alarms, a.ID)
+	m.sign = m.sign || isSign(p, a.Value)
 	if isAct(p) {
 		g.acts = append(g.acts, at)
+		g.tripped[p.Group1] = true
 		m.acts = append(m.acts, at)
 	}
 	g.alarms++
@@ -317,13 +340,16 @@ func (c *Correlator) dense(g *group) bool {
 		return true
 	}
 	for _, t := range g.acts {
-		n := 0
+		n, signs := 0, 0
 		for _, m := range g.members {
 			if len(m.alarms) <= c.cfg.Chatter && !m.first.Before(t.Add(-c.cfg.Before)) && !m.first.After(t.Add(c.cfg.CoreTime)) {
 				n++
+				if m.sign {
+					signs++
+				}
 			}
 		}
-		if n >= c.cfg.Core {
+		if n >= 2*c.cfg.Core || (n >= c.cfg.Core && signs >= c.cfg.Signs) {
 			return true
 		}
 	}
@@ -370,6 +396,7 @@ func (c *Correlator) merge(into, from *group) {
 		if t := into.members[id]; t != nil {
 			t.alarms = append(t.alarms, m.alarms...)
 			t.acts = append(t.acts, m.acts...)
+			t.sign = t.sign || m.sign
 			if m.first.Before(t.first) {
 				t.first, t.exact = m.first, m.exact
 			}
@@ -385,6 +412,7 @@ func (c *Correlator) merge(into, from *group) {
 	into.dirty = true
 	c.merged = append(c.merged, [2]int{from.id, into.id})
 	into.acts = append(into.acts, from.acts...)
+	maps.Copy(into.tripped, from.tripped)
 	if from.begin.Before(into.begin) {
 		into.begin = from.begin
 	}
@@ -420,7 +448,7 @@ func (c *Correlator) expire(now time.Time) {
 }
 
 // strength is the strongest link of an alarm to the members of a group.
-func (c *Correlator) strength(g *group, p *scada.Point, at time.Time) float64 {
+func (c *Correlator) strength(g *group, p *scada.Point, at time.Time, exact bool) float64 {
 	k := kindOf(p)
 	effect := len(g.acts) > 0 && (k == kindLimit || k == kindOther)
 	// an effect of the event is counted from what caused it, not from the
@@ -456,6 +484,11 @@ func (c *Correlator) strength(g *group, p *scada.Point, at time.Time) float64 {
 		if l.Kind == "feeds" && !c.lostSupply(p, m.point) {
 			l.Instant = true
 		}
+		// A relay that started for a trip of its own station does not relate
+		// that trip to another station.
+		if l.Instant && (late(p, exact) || late(m.point, m.exact) || kindOf(m.point) == kindStarted && g.tripped[m.point.Group1]) {
+			continue
+		}
 		tau := short
 		switch {
 		case l.Instant:
@@ -472,6 +505,10 @@ func (c *Correlator) strength(g *group, p *scada.Point, at time.Time) float64 {
 	}
 	return best
 }
+
+// late tells the polled measurements: they arrive seconds after the event, so
+// they do not show that two alarms are simultaneous.
+func late(p *scada.Point, exact bool) bool { return !exact && !p.Digital }
 
 // lostSupply tells whether the alarm of the fed equipment can be an effect of
 // the other one. A relay that only started did not switch anything off, and a
@@ -601,8 +638,12 @@ func (c *Correlator) Remove(alarm int) {
 				delete(g.members, id)
 				g.order = slices.Delete(g.order, i, i+1)
 				g.acts = nil
+				clear(g.tripped)
 				for _, id := range g.order {
-					g.acts = append(g.acts, g.members[id].acts...)
+					if m := g.members[id]; len(m.acts) > 0 {
+						g.acts = append(g.acts, m.acts...)
+						g.tripped[m.point.Group1] = true
+					}
 				}
 			}
 			return
