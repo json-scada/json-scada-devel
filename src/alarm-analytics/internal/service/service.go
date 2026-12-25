@@ -28,7 +28,7 @@ import (
 // Identity of the service in protocolDriverInstances.
 const (
 	DriverName = "ALARM-ANALYTICS"
-	Version    = "0.2.0"
+	Version    = "0.3.0"
 )
 
 // Service is one instance.
@@ -41,6 +41,7 @@ type Service struct {
 	mu         sync.Mutex
 	status     Status
 	incidents  IncidentStatus
+	health     HealthStatus
 }
 
 // Run works until the context ends or the instance is disabled.
@@ -60,6 +61,9 @@ func (s *Service) Run(ctx context.Context) error {
 		jslog.Log(jslog.LevelBasic, "Error creating the indexes: %v", err)
 	}
 	if err := m.EnsureIncidentIndexes(ctx); err != nil {
+		jslog.Log(jslog.LevelBasic, "Error creating the indexes: %v", err)
+	}
+	if err := m.EnsureFindingIndexes(ctx); err != nil {
 		jslog.Log(jslog.LevelBasic, "Error creating the indexes: %v", err)
 	}
 	if err := m.CreateSystemPoint(ctx, budgetKey, BudgetTag, "Too Many Chattering Points", "TOO MANY", "NORMAL"); err != nil {
@@ -95,6 +99,20 @@ func (s *Service) Run(ctx context.Context) error {
 			in.Status.Error = errorText(err)
 			s.mu.Lock()
 			s.incidents = in.Status
+			s.mu.Unlock()
+			return err
+		})
+	})
+	wg.Go(func() {
+		var h *Health
+		s.loop(ctx, "Sensor health", HealthPeriod, func() { h = nil }, func(ctx context.Context, now time.Time) error {
+			if h == nil {
+				h = NewHealth(m, pg)
+			}
+			err := h.Tick(ctx, now)
+			h.Status.Error = errorText(err)
+			s.mu.Lock()
+			s.health = h.Status
 			s.mu.Unlock()
 			return err
 		})
@@ -149,7 +167,7 @@ func (s *Service) loop(ctx context.Context, name string, period time.Duration, r
 // writeStats publishes the state of the service with its keep-alive.
 func (s *Service) writeStats(db *mongo.Database) {
 	s.mu.Lock()
-	st, in := s.status, s.incidents
+	st, in, he := s.status, s.incidents, s.health
 	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -161,7 +179,9 @@ func (s *Service) writeStats(db *mongo.Database) {
 				"shelved": float64(st.Shelved), "manual": float64(st.Manual), "needsReview": float64(st.NeedsReview),
 				"error": st.Error, "incidents": float64(in.Active), "incidentsBehindSeconds": math.Round(in.Behind.Seconds()),
 				"incidentsError": in.Error, "topologyError": in.TopologyText,
-				"pointsInModels": float64(in.Models), "pointsInCIM": float64(in.CIM)}}})
+				"pointsInModels": float64(in.Models), "pointsInCIM": float64(in.CIM),
+				"healthError": he.Error, "healthHour": he.Hour, "healthPoints": float64(he.Points),
+				"findings": float64(he.Findings), "findingsHidden": float64(he.Hidden)}}})
 	if err != nil {
 		jslog.Log(jslog.LevelDetailed, "Error writing the statistics: %v", err)
 	}

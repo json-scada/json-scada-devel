@@ -22,8 +22,11 @@ import (
 )
 
 // PG reads the historian. Every statement has a time limit in the server, and
-// the session cannot write.
-type PG struct{ pool *pgxpool.Pool }
+// the sessions cannot write, except the one of the sensor health.
+type PG struct {
+	pool *pgxpool.Pool
+	own  *pgxpool.Pool // writes the tables of the schema analytics
+}
 
 // queryTimeout keeps a slow query from reaching the next one.
 const queryTimeout = 8 * time.Second
@@ -55,11 +58,20 @@ func OpenPG(ctx context.Context) (*PG, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &PG{pool}, nil
+	cfg = cfg.Copy()
+	cfg.MaxConns = 1
+	cfg.ConnConfig.RuntimeParams["statement_timeout"] = "20000"
+	delete(cfg.ConnConfig.RuntimeParams, "default_transaction_read_only")
+	own, err := pgxpool.NewWithConfig(ctx, cfg)
+	if err != nil {
+		pool.Close()
+		return nil, err
+	}
+	return &PG{pool, own}, nil
 }
 
 // Close ends the connections.
-func (p *PG) Close() { p.pool.Close() }
+func (p *PG) Close() { p.pool.Close(); p.own.Close() }
 
 // Latest is the time of the newest row after a time, zero when there is none.
 func (p *PG) Latest(ctx context.Context, after time.Time) (time.Time, error) {

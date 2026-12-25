@@ -14,6 +14,7 @@ var commands = map[string]struct {
 	run   func(args []string) error
 }{
 	"list":    {"list the scenarios", runList},
+	"health":  {"score the detectors of the sensor health in memory", runHealth},
 	"signals": {"write long analog histories with sensor faults, for PostgreSQL (see tools/load-signals.js)", runSignals},
 	"check":   {"compare what the real chain wrote with the memory model (see tools/run-chain.js)", runCheck},
 	"score":   {"run scenarios in memory and print the score report", runScore},
