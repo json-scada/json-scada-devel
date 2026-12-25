@@ -90,7 +90,7 @@ test('data removal is opt-in and MongoDB targets are independent', async () => {
   assert.deepEqual(await pruneData(db, noPool, alarms, false), { mongoAlarms: { count: 3 } })
   assert.equal(writes.length, 2)
   assert.equal((await pruneData(db, noPool, alarms, true)).mongoAlarms.deleted, 3)
-  assert.deepEqual(writes.slice(2), [['alarmsData', {}]])
+  assert.deepEqual(writes.slice(2), [['alarmsData', {}], ['alarmIncidents', {}]])
 })
 
 test('PostgreSQL preview only counts and failed truncation rolls back both tables', async () => {

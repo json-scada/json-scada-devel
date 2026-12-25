@@ -130,6 +130,8 @@ async function pruneData(db, getPool, selection, execute) {
     const collection = db.collection(name)
     if (execute) {
       const { deletedCount } = await collection.deleteMany({})
+      // incidents only list alarms
+      if (key === 'mongoAlarms') await db.collection('alarmIncidents').deleteMany({})
       report[key] = { count: deletedCount, deleted: deletedCount }
     } else {
       report[key] = { count: await collection.countDocuments({}) }

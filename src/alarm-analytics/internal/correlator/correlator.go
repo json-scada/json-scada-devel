@@ -100,6 +100,7 @@ type Incident struct {
 	ID        int
 	Alarms    []int // alarm IDs
 	Points    []int
+	Counts    []int     // alarms of each point
 	Begin     time.Time // earliest event time
 	Last      time.Time // arrival of the last alarm
 	Opened    time.Time
@@ -513,6 +514,7 @@ func (c *Correlator) incident(g *group) Incident {
 	in := Incident{ID: g.id, Points: c.steady(g, c.relevant(g)), Begin: g.begin, Last: g.joined, Opened: g.opened}
 	for _, id := range in.Points {
 		in.Alarms = append(in.Alarms, g.members[id].alarms...)
+		in.Counts = append(in.Counts, len(g.members[id].alarms))
 	}
 	if g.burst != 0 {
 		in.Burst, in.Connected = true, g.burst-1

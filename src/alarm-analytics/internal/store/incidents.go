@@ -61,6 +61,16 @@ type Cause struct {
 	Reasons     []Reason `bson:"reasons"`
 }
 
+// Station counts the alarms of an incident in a group1, so that a user
+// restricted to some stations gets their own numbers.
+type Station struct {
+	Group1     string  `bson:"group1"`
+	Protection float64 `bson:"protection"`
+	Breakers   float64 `bson:"breakers"`
+	Limits     float64 `bson:"limits"`
+	Others     float64 `bson:"others"`
+}
+
 // Incident is a document of alarmIncidents. server_realtime_auth reads it and
 // writes only removed and alarmIds, to take an alarm out.
 type Incident struct {
@@ -70,6 +80,7 @@ type Incident struct {
 	Title            string          `bson:"title"`
 	Connection       string          `bson:"connection"` // of a reconnection
 	Group1List       []string        `bson:"group1List"`
+	Stations         []Station       `bson:"stations"`
 	TimeBegin        time.Time       `bson:"timeBegin"`
 	TimeLast         time.Time       `bson:"timeLast"`
 	AlarmCount       float64         `bson:"alarmCount"`

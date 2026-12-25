@@ -32,6 +32,7 @@ const { getPgPool } = require('./pg-pool') // historian pool shared with /Invoke
 const { authJwt } = require('./app/middlewares')
 const { propertyProblem } = require('./app/services/point-properties')
 const { requestRangeCheck } = require('./app/services/source-resend')
+const Incidents = require('./app/services/alarm-incidents')
 const { operatorChangesAlarms } = require('./app/services/point-suppression')
 const {
   planSubstitution,
@@ -344,6 +345,11 @@ const typeDefs = `#graphql
       limit: Int = 5000
     ): [Alarm!]!
 
+    "Alarm incidents that are not finished, newest first, with the numbers of the alarms the user may see. Kept by the alarm-analytics service."
+    alarmIncidents: [AlarmIncident!]!
+    "One incident with its alarms, by event time."
+    alarmIncident(incidentId: ID!): AlarmIncident
+
     "Query sequence of events (SOE) data. Defaults to the last hour when no time range is given."
     soeEvents(filter: SoeFilter, limit: Int = 1000, ascending: Boolean = false): [SoeEvent!]!
 
@@ -404,6 +410,12 @@ const typeDefs = `#graphql
 
     "Acknowledge alarms or silence beep. Requires the ackAlarms right."
     ackAlarms(action: AlarmAckAction!, tagOrId: String): ActionResult!
+
+    "Acknowledge the alarms with these ids and no other (at most 10000). Requires the ackAlarms right."
+    ackAlarmList(alarmIds: [ID!]!, incidentId: ID): ActionResult!
+
+    "Take an alarm out of its incident: it becomes a row of its own. Requires the ackAlarms right."
+    removeAlarmFromIncident(incidentId: ID!, alarmId: ID!): ActionResult!
 
     """
     Update point properties (annotation, notes, limits, alarm disabling, value substitution).
@@ -661,6 +673,60 @@ const typeDefs = `#graphql
     timeTagNormal: DateTime
   }
 
+  "Why a cause is proposed."
+  type AlarmIncidentReason {
+    "protectionOperated, breakerChange, protectionStarted, limitAlarm, stateChange, first, after or above."
+    code: String!
+    "first: ms before the next one; after: ms after the first; above: alarms of equipment that it feeds or contains."
+    n: Float
+    "above: other alarms of the incident."
+    of: Float
+  }
+
+  type AlarmIncidentCause {
+    tag: String
+    pointKey: Float
+    description: String
+    group1: String
+    "high, medium or low."
+    confidence: String
+    explains: Float
+    reasons: [AlarmIncidentReason!]
+  }
+
+  type AlarmIncidentCounts {
+    protection: Int
+    breakers: Int
+    limits: Int
+    others: Int
+  }
+
+  "Alarms that follow from one event."
+  type AlarmIncident {
+    incidentId: ID!
+    "open (new alarms still join), closed or ended."
+    status: String
+    "event, or reconnection: changes found after a connection returned."
+    kind: String
+    title: String
+    connection: String
+    group1List: [String!]
+    timeBegin: DateTime
+    timeLast: DateTime
+    alarmCount: Int
+    active: Int
+    unacked: Int
+    counts: AlarmIncidentCounts
+    highestPriority: Float
+    "There were many alarms before the event: unrelated ones can be in it."
+    mayHoldOthers: Boolean
+    "The probable cause is in a station that the user may not see."
+    causeOutside: Boolean
+    causes: [AlarmIncidentCause!]
+    "Only in alarmIncident."
+    alarms: [Alarm!]
+  }
+
   type SoeEvent {
     eventId: ID
     tag: String
@@ -887,6 +953,16 @@ const typeDefs = `#graphql
 
 function gqlError(message, code) {
   return new GraphQLError(message, { extensions: { code: code || 'INTERNAL_SERVER_ERROR' } })
+}
+
+// a refused request of app/services/alarm-incidents.js
+async function incidentCall(call) {
+  try {
+    return await call
+  } catch (err) {
+    if (err instanceof Incidents.IncidentError) throw gqlError(err.message, 'BAD_USER_INPUT')
+    throw err
+  }
 }
 
 function nativeDb() {
@@ -1265,6 +1341,22 @@ const resolvers = {
       )
       if (r.error) throw gqlError(r.error, 'BAD_USER_INPUT')
       return r.alarms.map((a) => ({ ...a, alarmId: a._id }))
+    },
+
+    alarmIncidents: async (_, __, ctx) => {
+      const mdb = nativeDb()
+      if (!mdb) throw gqlError('Database unavailable!')
+      const r = await Incidents.listIncidents(mdb, {}, AUTH ? ctx.rights : {})
+      return r.incidents.map((i) => ({ ...i, incidentId: i._id }))
+    },
+
+    alarmIncident: async (_, { incidentId }, ctx) => {
+      const mdb = nativeDb()
+      if (!mdb) throw gqlError('Database unavailable!')
+      const { incident, alarms } = await incidentCall(
+        Incidents.getIncident(mdb, { incidentId }, AUTH ? ctx.rights : {})
+      )
+      return { ...incident, incidentId, alarms: alarms.map((a) => ({ ...a, alarmId: a._id })) }
     },
 
     soeEvents: async (_, { filter, limit, ascending }, ctx) => {
@@ -1736,6 +1828,30 @@ const resolvers = {
           throw gqlError('Unknown action!', 'BAD_USER_INPUT')
       }
       return { ok: true, matchedCount: result ? result.matchedCount : 0 }
+    },
+
+    ackAlarmList: async (_, args, ctx) => {
+      requireTokenRight(ctx, 'ackAlarms', 'User has no right to ack or silence alarms!')
+      const mdb = nativeDb()
+      if (!mdb) throw gqlError('Database unavailable!')
+      const r = await incidentCall(
+        Incidents.ackAlarmList(mdb, args, ctx.username, AUTH ? ctx.rights : {}, (err) =>
+          Log.log('alarm acknowledgement error: ' + err.message)
+        )
+      )
+      UserActionsQueue.enqueue({ username: ctx.username, ...Incidents.ackAudit(args, r), timeTag: new Date() })
+      return { ok: true, matchedCount: r.acknowledged }
+    },
+
+    removeAlarmFromIncident: async (_, args, ctx) => {
+      requireTokenRight(ctx, 'ackAlarms', 'User has no right to ack or silence alarms!')
+      const mdb = nativeDb()
+      if (!mdb) throw gqlError('Database unavailable!')
+      const r = await incidentCall(
+        Incidents.removeAlarm(mdb, args, ctx.username, AUTH ? ctx.rights : {})
+      )
+      UserActionsQueue.enqueue({ username: ctx.username, ...Incidents.removeAudit(args, r), timeTag: new Date() })
+      return { ok: true, matchedCount: 1 }
     },
 
     ackAlarms: async (_, { action, tagOrId }, ctx) => {

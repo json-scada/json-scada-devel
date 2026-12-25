@@ -483,7 +483,7 @@ func (s *Incidents) recognize(in correlator.Incident, st *incidentState) *incide
 func (s *Incidents) document(in correlator.Incident, st *incidentState) store.Incident {
 	d := store.Incident{ID: st.doc, Status: store.IncidentClosed, Kind: store.KindEvent, TimeBegin: in.Begin, TimeLast: in.Last,
 		MayHoldOthers: in.Flood, EngineVersion: Version, HighestPriority: 100,
-		Group1List: []string{}, Causes: []store.Cause{}, ProtectionPoints: []float64{}, BreakerPoints: []float64{}}
+		Group1List: []string{}, Stations: []store.Station{}, Causes: []store.Cause{}, ProtectionPoints: []float64{}, BreakerPoints: []float64{}}
 	if !in.Closed {
 		d.Status = store.IncidentOpen
 	}
@@ -499,23 +499,39 @@ func (s *Incidents) document(in correlator.Incident, st *incidentState) store.In
 		}
 	}
 	areas := map[[2]string]int{}
-	stations := map[string]bool{}
-	for _, id := range in.Points {
-		p := s.points[id]
-		stations[p.Group1] = true
+	stations := map[string]*store.Station{}
+	for i, id := range in.Points {
+		p, n := s.points[id], float64(in.Counts[i])
+		st := stations[p.Group1]
+		if st == nil {
+			st = &store.Station{Group1: p.Group1}
+			stations[p.Group1] = st
+		}
 		areas[[2]string{p.Group1, p.Group2}]++
 		d.HighestPriority = min(d.HighestPriority, float64(p.Priority))
 		switch correlator.KindOf(p) {
 		case "protectionStarted", "protectionOperated":
+			st.Protection += n
 			d.ProtectionPoints = append(d.ProtectionPoints, s.cache[p.Tag].key)
 		case "breakerChange":
+			st.Breakers += n
 			d.BreakerPoints = append(d.BreakerPoints, s.cache[p.Tag].key)
+		case "limitAlarm":
+			st.Limits += n
+		default:
+			st.Others += n
 		}
 	}
 	for g := range stations {
 		d.Group1List = append(d.Group1List, g)
 	}
 	sort.Strings(d.Group1List)
+	for _, g := range d.Group1List {
+		d.Stations = append(d.Stations, *stations[g])
+	}
+	if len(st.keep) > 0 && len(d.Stations) > 0 { // their kind is no longer known
+		d.Stations[0].Others += float64(len(st.keep))
+	}
 	for _, c := range in.Causes {
 		p := s.points[c.Point]
 		x := store.Cause{PointKey: s.cache[p.Tag].key, Tag: p.Tag, Description: p.Description, Group1: p.Group1,

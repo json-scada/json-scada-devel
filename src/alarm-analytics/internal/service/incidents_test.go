@@ -363,7 +363,11 @@ func TestIncidentLife(t *testing.T) {
 	}
 	s.play()
 	in := s.incidents()[0]
-	if in.Status != store.IncidentClosed || len(in.Causes) == 0 || in.Title == "" || int(in.AlarmCount) != len(in.AlarmIDs) || len(in.ProtectionPoints) == 0 {
+	counted := 0.0
+	for _, st := range in.Stations {
+		counted += st.Protection + st.Breakers + st.Limits + st.Others
+	}
+	if in.Status != store.IncidentClosed || counted != in.AlarmCount || len(in.Causes) == 0 || in.Title == "" || int(in.AlarmCount) != len(in.AlarmIDs) || len(in.ProtectionPoints) == 0 {
 		t.Fatalf("%+v", in)
 	}
 

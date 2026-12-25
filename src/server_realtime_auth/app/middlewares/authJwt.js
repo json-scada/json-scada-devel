@@ -320,6 +320,8 @@ const isPointSuppressor = rightsGuard(
   'Require the disableAlarms or the controlScan right!'
 )
 
+const isAlarmAcker = rightsGuard((r) => r.ackAlarms, 'Require the ackAlarms right!')
+
 const authJwt = {
   verifyToken,
   checkToken,
@@ -335,5 +337,6 @@ const authJwt = {
   isIec61131Editor,
   isIec61131Deployer,
   isPointSuppressor,
+  isAlarmAcker,
 }
 module.exports = authJwt
