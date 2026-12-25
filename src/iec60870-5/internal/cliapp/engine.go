@@ -44,6 +44,7 @@ import (
 	"github.com/riclolsen/json-scada/src/go-common/jsconfig"
 	"github.com/riclolsen/json-scada/src/go-common/jslog"
 	"github.com/riclolsen/json-scada/src/go-common/jsmongo"
+	"github.com/riclolsen/json-scada/src/go-common/jsscan"
 )
 
 // DataBufferLimit is the acquisition buffer limit (same as the C# drivers).
@@ -307,6 +308,9 @@ type Engine struct {
 	sourceQueue    bool
 	mongoWriters   int // parallel realtimeData bulk writes, sharded by point (SetMongoWriters)
 	pointsLoadedAt time.Time
+
+	scanGate   jsscan.Gate[scanPoint, conv.IecValue] // suppressed points (scangate.go)
+	scanLoader jsscan.Loader
 }
 
 // New creates the engine.
@@ -346,27 +350,34 @@ func (e *Engine) FindConn(connNumber int) *Conn {
 // the general interrogation of a large outstation, is not lost. Only when
 // the buffer stays full for DataBufferWait (MongoDB stalled) are values
 // discarded, at once from then on, until the writer frees room again.
+// Values of suppressed points may be held first (scangate.go).
 func (e *Engine) EnqueueValues(vals []conv.IecValue) {
 	for _, v := range vals {
+		if e.scanPass(v) {
+			e.enqueueValue(v)
+		}
+	}
+}
+
+func (e *Engine) enqueueValue(v conv.IecValue) {
+	select {
+	case e.dataQ <- v:
+		e.dataRoom()
+		return
+	default:
+	}
+	if !e.dataStalled.Load() {
+		t := time.NewTimer(DataBufferWait)
 		select {
 		case e.dataQ <- v:
-			e.dataRoom()
-			continue
-		default:
+			t.Stop()
+			return
+		case <-t.C:
+			e.dataStalled.Store(true)
+			jslog.Log(jslog.LevelBasic, "Data buffer full for %v (MongoDB not keeping up): discarding values", DataBufferWait)
 		}
-		if !e.dataStalled.Load() {
-			t := time.NewTimer(DataBufferWait)
-			select {
-			case e.dataQ <- v:
-				t.Stop()
-				continue
-			case <-t.C:
-				e.dataStalled.Store(true)
-				jslog.Log(jslog.LevelBasic, "Data buffer full for %v (MongoDB not keeping up): discarding values", DataBufferWait)
-			}
-		}
-		e.dataDiscarded.Add(1)
 	}
+	e.dataDiscarded.Add(1)
 }
 
 // dataRoom ends a stall once a value fits in the buffer again.
@@ -446,6 +457,7 @@ func (e *Engine) PreloadInsertedAddresses(db *mongo.Database) {
 // InvalidateConnPoints marks all points of a connection invalid
 // (called on connection loss, port of the C# ConnectionHandler CLOSED case).
 func (e *Engine) InvalidateConnPoints(connNumber int) {
+	e.dropHeld(connNumber)
 	if !e.isActive() {
 		// a standby node closes its links on purpose: the active node
 		// owns the points

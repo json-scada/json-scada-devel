@@ -136,7 +136,7 @@ connection instead of a local serial port:
 - _**linkMaxRetries**_ [Double] - Repeats of an unanswered link frame before the link is declared down (0 to 255). **Optional parameter (default 6)**.
 - _**maxQueueSize**_ [Double] - Maximum size of the outbound command queue. **Optional parameter (default 100)**.
 - _**t0**_ [Double] - TCP connect timeout in seconds (TCP transport only). **Optional parameter (default 30)**.
-- _**stats**_ [Object] - Protocol statistics updated by the driver (nodeName, timeTag, linkLayerState, isConnected, peerIdentity). **Optional parameter**.
+- _**stats**_ [Object] - Protocol statistics updated by the driver (nodeName, timeTag, linkLayerState, isConnected, peerIdentity, scanRevision, suppressedPoints). **Optional parameter**.
 
 Parameters needed only for TLS-encrypted TCP connections:
 
@@ -263,6 +263,15 @@ automatically.
 
 Once the tags exist you can rename, group and edit them normally. Set
 _autoCreateTags_ back to `false` when the address map is stable.
+
+## Suppressed points
+
+The driver limits the traffic of the points listed in the _pointSuppressions_ collection, written by the alarm analytics service for chattering points or by an operator who shelves a point. A change passes at once if none was sent in the last interval of the point. Otherwise the newest value is held and written when the interval ends, so the final state always arrives, at most one interval late, with its own source time. The changes in between are counted and discarded.
+
+- Every entry has an end time that the driver applies by itself. If the entries cannot be read, the driver keeps the ones it has until they end.
+- The entries are read only when the _scanRevision_ field of the driver instance changes and when the node becomes active. With nothing suppressed there is no additional read.
+- Values held when the link is lost are discarded: they must not make the points valid again.
+- _stats.scanRevision_ is the revision in use. _stats.suppressedPoints_, only present when there are suppressed points, has the _pointKey_, the _changes_ received, the values _discarded_ and the start of the counting (_since_) of each one.
 
 ## Security events
 

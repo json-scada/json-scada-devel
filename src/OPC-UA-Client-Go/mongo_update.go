@@ -57,8 +57,15 @@ const writeGather = 2 * time.Millisecond
 const bulkLogEvery = time.Second
 
 // enqueueValue queues one acquired value. Called from the notification
-// pump, so it must never block.
+// pump, so it must never block. The values of a suppressed point may be held
+// first (scangate.go).
 func enqueueValue(ov OPCValue) {
+	if scanPass(ov) {
+		queueValue(ov)
+	}
+}
+
+func queueValue(ov OPCValue) {
 	dataQueue.Enqueue(ov)
 	select {
 	case dataReady <- struct{}{}:

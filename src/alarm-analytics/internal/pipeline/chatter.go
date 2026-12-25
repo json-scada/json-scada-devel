@@ -5,10 +5,11 @@ import (
 	"time"
 
 	"alarm-analytics/internal/chatter"
-	"alarm-analytics/internal/gate"
 	"alarm-analytics/internal/processor"
 	"alarm-analytics/internal/scada"
 	"alarm-analytics/internal/sim"
+
+	"github.com/riclolsen/json-scada/src/go-common/jsscan"
 )
 
 // Timing holds the delays of the real path.
@@ -68,12 +69,13 @@ const (
 // Chatter runs a scenario with the detector, the controller and the gate.
 func Chatter(sc *sim.Scenario, cfg chatter.Config, rule chatter.Rule, tm Timing) *ChatterRun {
 	r := &ChatterRun{Applied: map[int]time.Time{}, Model: processor.New(sc.Site.Points)}
-	g := gate.New[scada.Sample]()
+	g := &jsscan.Gate[int, scada.Sample]{}
 	det := chatter.NewDetector(rule)
 	ctl := chatter.NewController(cfg, sc.Site.Points)
 	var made []*scada.Alarm
-	counts := map[int]int{} // gate statistics written by the driver, not read yet
-	loaded := 0             // hist rows the detector has read
+	counts := map[int]jsscan.Count{} // gate statistics written by the driver
+	var traffic chatter.Traffic
+	loaded := 0 // hist rows the detector has read
 
 	process := func(s scada.Sample, now time.Time) {
 		r.Sent++
@@ -92,31 +94,31 @@ func Chatter(sc *sim.Scenario, cfg chatter.Config, rule chatter.Rule, tm Timing)
 	heap.Push(&q, timer{sc.Start.Add(100 * time.Millisecond), tickGate})
 	heap.Push(&q, timer{sc.Start.Add(2300 * time.Millisecond), tickDriver})
 	heap.Push(&q, timer{sc.Start.Add(7 * time.Second), tickService})
+	flush := func(now time.Time) {
+		g.Flush(now, func(s scada.Sample) {
+			if lastRef[s.Point] == s.Ref {
+				r.Late = max(r.Late, now.Sub(s.Time))
+			}
+			process(s, now)
+		})
+	}
 	run := func(t timer) {
 		now := t.at
 		switch t.kind {
 		case tickGate:
-			for _, s := range g.Due(now) {
-				if lastRef[s.Point] == s.Ref {
-					r.Late = max(r.Late, now.Sub(s.Time))
-				}
-				process(s, now)
-			}
+			flush(now)
 			t.at = now.Add(100 * time.Millisecond)
 		case tickDriver:
-			for id, c := range g.Stats() {
-				counts[id] += c.Changes
-			}
-			entries := map[int]gate.Entry{}
+			g.Stats(func(id int, _ any, c jsscan.Count) { counts[id] = c })
+			entries := map[int]jsscan.Entry{}
 			for id, s := range ctl.Open() {
-				entries[id] = gate.Entry{Interval: s.Interval, Until: s.Until}
+				entries[id] = jsscan.Entry{Interval: s.Interval, Until: s.Until}
 				if _, ok := r.Applied[id]; !ok {
 					r.Applied[id] = now
 				}
 			}
-			for _, s := range g.Set(entries) {
-				process(s, now)
-			}
+			g.Set(now, entries)
+			flush(now)
 			t.at = now.Add(tm.Driver)
 		case tickService:
 			until := loaded
@@ -125,7 +127,7 @@ func Chatter(sc *sim.Scenario, cfg chatter.Config, rule chatter.Rule, tm Timing)
 			}
 			found := det.Add(now, chatter.Aggregate(r.Hist[loaded:until]))
 			loaded = until
-			for _, a := range ctl.Tick(now, found, counts) {
+			for _, a := range ctl.Tick(now, found, traffic.Changes(counts)) {
 				r.Steps = append(r.Steps, Step{now, a})
 				if a.Observed {
 					continue
@@ -144,7 +146,6 @@ func Chatter(sc *sim.Scenario, cfg chatter.Config, rule chatter.Rule, tm Timing)
 					}
 				}
 			}
-			clear(counts)
 			t.at = now.Add(tm.Query)
 		}
 		heap.Push(&q, t)

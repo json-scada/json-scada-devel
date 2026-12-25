@@ -32,6 +32,7 @@ What it does:
 - [Security and certificates](#security-and-certificates)
 - [Tags](#tags)
 - [Commands](#commands)
+- [Suppressed points](#suppressed-points)
 - [Security events and server identification](#security-events-and-server-identification)
 - [Redundancy](#redundancy)
 - [Reconnection and recovery](#reconnection-and-recovery)
@@ -246,7 +247,7 @@ The identity is chosen in this order: user name, then user certificate, then ano
 
 | Field | Meaning |
 |---|---|
-| `stats` | `{ nodeName, timeTag, isConnected, peerIdentity }`, refreshed every 5 s while this node is active: a heartbeat other tools can watch, whether the session is up, and, with `peerIdentification`, the server's identity (see [Server identification](#server-identification)). |
+| `stats` | `{ nodeName, timeTag, isConnected, peerIdentity, scanRevision, suppressedPoints }`, refreshed every 5 s while this node is active: a heartbeat other tools can watch, whether the session is up, and, with `peerIdentification`, the server's identity (see [Server identification](#server-identification)). |
 | `giInterval` | Accepted, ignored. |
 
 ### Several connections
@@ -589,6 +590,16 @@ ByteString), refusing the call with the conversion error when a value does not f
 argument whose type is not declared or not one of those, the element is sent as Boolean, Int64
 (whole numbers), Double or String. `resultDescription` is `OK`, or `OK:` followed by the method's
 output arguments.
+
+## Suppressed points
+
+The driver limits the traffic of the points listed in the `pointSuppressions` collection, written by the alarm analytics service for chattering points or by an operator who shelves a point. A change passes at once if none was sent in the last interval of the point. Otherwise the newest value is held and written when the interval ends, so the final state always arrives, at most one interval late, with its own source time. The changes in between are counted and discarded.
+
+- Every entry has an end time that the driver applies by itself. If the entries cannot be read, the driver keeps the ones it has until they end.
+- The entries are read only when the `scanRevision` field of the driver instance changes and when the node becomes active. With nothing suppressed there is no additional read.
+- `stats.scanRevision` is the revision in use. `stats.suppressedPoints`, only present when there are suppressed points, has the `pointKey`, the `changes` received, the values `discarded` and the start of the counting (`since`) of each one.
+
+The server keeps sampling a suppressed point: only the writes are limited.
 
 ## Security events and server identification
 

@@ -397,7 +397,7 @@ func main() {
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			_, _ = collConns.UpdateOne(ctx,
 				bson.M{"protocolConnectionNumber": c.cfg.ProtocolConnectionNumber},
-				bson.M{"$set": bson.M{"stats": cliapp.LinkStats(c.engConn, cfg.NodeName, state, linkActive)}})
+				bson.M{"$set": bson.M{"stats": engine.AddScanStats(cliapp.LinkStats(c.engConn, cfg.NodeName, state, linkActive), int(c.cfg.ProtocolConnectionNumber))}})
 			cancel()
 		}
 	}
@@ -408,9 +408,11 @@ func main() {
 	// protocol connection on an inactive node; command execution also gates
 	// on it.
 	redundancy.OnTick = statsFn
+	redundancy.OnInstance = engine.ScanInstance // suppressed points
 	go redundancy.Run(context.Background())
 
 	go engine.RunMongoWriter()
+	go engine.RunScanGate(context.Background())
 	go engine.RunCommandsStream()
 
 	jslog.Log(jslog.LevelBasic, "Setting up IEC Connections & ASDU handlers...")

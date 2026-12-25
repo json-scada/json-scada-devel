@@ -134,6 +134,15 @@ The optional connection parameter _**autoCreateTags**_ [Boolean, default false] 
 
 Once the tags exist you can rename, group, scale (`kconv1`/`kconv2`) and edit them normally. Set _autoCreateTags_ back to `false` when the address map is stable.
 
+## Suppressed points
+
+The driver limits the traffic of the points listed in the _pointSuppressions_ collection, written by the alarm analytics service for chattering points or by an operator who shelves a point. A change passes at once if none was sent in the last interval of the point. Otherwise the newest value is held and written when the interval ends, so the final state always arrives, at most one interval late, with its own source time. The changes in between are counted and discarded.
+
+- Every entry has an end time that the driver applies by itself. If the entries cannot be read, the driver keeps the ones it has until they end.
+- The entries are read only when the _scanRevision_ field of the driver instance changes and when the node becomes active. With nothing suppressed there is no additional read.
+- Values held when the link is lost are discarded: they must not make the points valid again.
+- _stats.scanRevision_ is the revision in use. _stats.suppressedPoints_, only present when there are suppressed points, has the _pointKey_, the _changes_ received, the values _discarded_ and the start of the counting (_since_) of each one.
+
 ## Security events
 
 The driver reports unexpected or suspicious conditions to the _secEvents_ collection, listed by the Security Events viewer of the Admin UI: go-iecp5 checks the FT1.2 link (frames, FCB repeats, foreign link addresses); the driver adds the end of initialisation of the device, the commands it did not send or the device refused (with the tag), stale queued commands, command floods and unnecessary commands. With _peerIdentification_ on, the driver records the device's address (the TCP peer of a terminal server, or the serial port), link address, IP, MAC address and TLS certificate in _stats.peerIdentity_ and reports a change between connections, also across driver restarts. See [Security events and peer identification](../../README.md#security-events-and-peer-identification) for the event kinds and the _stats.peerIdentity_ document.
