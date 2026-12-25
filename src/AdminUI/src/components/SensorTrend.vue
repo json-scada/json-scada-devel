@@ -24,7 +24,7 @@
       <circle v-if="at && !bars" :cx="px(at[0])" :cy="py(at[1])" r="4" class="trend-dot" />
     </svg>
     <div class="trend-tip text-body-small">
-      <template v-if="at">{{ new Date(at[0])[bars ? 'toLocaleDateString' : 'toLocaleString']() }}: <b>{{ number(at[1]) }}</b> {{ unit }}</template>
+      <template v-if="at">{{ bars ? day(at[0]) : new Date(at[0]).toLocaleString() }}: <b>{{ number(at[1]) }}</b> {{ unit }}</template>
     </div>
   </div>
 </template>
@@ -70,7 +70,8 @@ const path = computed(() =>
     .join('')
 )
 const number = (v) => v.toLocaleString(undefined, { maximumSignificantDigits: 3 })
-const day = (v) => new Date(v).toLocaleDateString()
+// the days of the bars are those of UTC
+const day = (v) => new Date(v).toLocaleDateString(undefined, props.bars ? { timeZone: 'UTC' } : {})
 
 function move(e) {
   const box = svg.value.getBoundingClientRect()
@@ -88,6 +89,9 @@ function move(e) {
 .trend text {
   font-size: 11px;
   fill: rgba(var(--v-theme-on-surface), 0.7);
+  paint-order: stroke;
+  stroke: rgb(var(--v-theme-surface));
+  stroke-width: 3;
 }
 .trend-grid {
   stroke: rgba(var(--v-theme-on-surface), 0.12);

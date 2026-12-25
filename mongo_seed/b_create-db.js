@@ -853,6 +853,11 @@ db.suppressionLog.createIndex({ pointKey: 1, timeTag: -1 }, { name: "suppression
 db.createCollection("alarmIncidents");
 db.alarmIncidents.createIndex({ status: 1, timeBegin: -1 }, { name: "alarmIncidentsStatusIndex" });
 db.alarmIncidents.createIndex({ timeBegin: -1 }, { name: "alarmIncidentsTimeIndex" });
+db.createCollection("sensorFindings");
+db.sensorFindings.createIndex(
+  { resolvedAt: 1 },
+  { name: "sensorFindingsTTLIndex", expireAfterSeconds: 7776000 }
+);
 
 // Upgrades: createCollection above is a no-op for existing collections, so refresh their validators
 // (for example new protocol driver names). collMod does not revalidate existing documents.

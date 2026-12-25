@@ -164,6 +164,7 @@ Notes for version 0.80:
 * New Suppressed Points page, with the log and the policies of the service. Operators can shelve a point for a limited time from the point dialog, and the Alarms Viewer shows how many points are suppressed. New right "limit traffic of points" (controlScan).
 * The point dialog no longer writes the alarm inhibition of a point when it was not changed there.
 * The alarm analytics service now also groups the alarms of one event, such as a trip, into an incident with its probable cause. The new Incidents mode of the Alarms Viewer shows them as cards that can be expanded and acknowledged together. Alarms of priority 0 always keep their own row. The groups are also available through GraphQL and the MCP server.
+* New Sensor Health page: the alarm analytics service compares each analog point once an hour with its own past weeks and lists the points with more noise than usual, spikes or a wrong clock. Findings can be accepted or ignored for some time, with a note. The Linux and Windows installers prepare PostgreSQL on an upgrade; for another existing database, such as a Docker volume, run sql/analytics.sql once as the user postgres.
 
 -------------------------------------------------------------------
 

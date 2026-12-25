@@ -27,8 +27,12 @@ const (
 	// waitHour how long it waits for the loader of the historian.
 	settleHour = 5 * time.Minute
 	waitHour   = 2 * time.Hour
-	// judgeAge is the age of the hours that are only summarized, to make the
-	// history, and not judged.
+	// historyDays is how far back the first start reads: enough to know what
+	// was usual before a fault of the last weeks.
+	historyDays = 42
+	// judgeAge is the age of the hours that are judged only every 6 hours:
+	// often enough to keep the faults of the past out of what is usual (once
+	// a day is not).
 	judgeAge = 3 * time.Hour
 	// maxFindings limits the findings shown at once.
 	maxFindings = 500
@@ -124,7 +128,7 @@ func (h *Health) step(ctx context.Context, now time.Time) (bool, error) {
 
 // begin starts the next hour, when it is over and loaded.
 func (h *Health) begin(ctx context.Context, now time.Time) (bool, error) {
-	oldest := now.AddDate(0, 0, -h.cfg.BaselineDays).Truncate(time.Hour)
+	oldest := now.AddDate(0, 0, -historyDays).Truncate(time.Hour)
 	hour := h.last.Add(time.Hour)
 	if hour.Before(oldest) { // the first time, or after a long stop
 		at, err := h.PG.Oldest(ctx, oldest)
@@ -150,7 +154,7 @@ func (h *Health) begin(ctx context.Context, now time.Time) (bool, error) {
 	if h.skip, err = h.DB.SuppressedIn(ctx, hour); err != nil {
 		return false, err
 	}
-	h.judge = now.Sub(end) < judgeAge
+	h.judge = now.Sub(end) < judgeAge || end.UTC().Hour()%6 == 0
 	if h.judge {
 		if h.known, err = h.DB.Findings(ctx); err != nil {
 			return false, err

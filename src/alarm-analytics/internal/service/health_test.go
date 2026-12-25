@@ -169,6 +169,29 @@ func TestHealthOfAMonth(t *testing.T) {
 			}
 		}
 	}
+
+	// installed at the end of the month: it finds the faults that began before
+	if _, err := conn.Exec(ctx, "TRUNCATE analytics.signal_stats, analytics.signal_hours"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.DB.Collection(store.FindingsCollection).DeleteMany(ctx, bson.M{}); err != nil {
+		t.Fatal(err)
+	}
+	finish(t, NewHealth(db, pg), start.AddDate(0, 0, days).Add(-time.Hour+settleHour))
+	known, err := db.Findings(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id := range want {
+		if known[id].Status != store.FindingOpen {
+			t.Errorf("installed late: %s not found", id)
+		}
+	}
+	for id := range known {
+		if !want[id] && known[id].Status == store.FindingOpen {
+			t.Errorf("installed late: %s should not be there", id)
+		}
+	}
 }
 
 // What a person decides about a finding stays.

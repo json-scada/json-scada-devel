@@ -16,13 +16,15 @@
  */
 
 // Generates long analog histories with sensor faults (simrun signals), loads
-// them into a disposable TimescaleDB and measures an hourly summary query.
+// them into a disposable TimescaleDB and measures the query of the
+// hourly statistics.
 //
 //   node load-signals.js [--pairs 50] [--days 30] [--seed 1] [--keep]
 
 'use strict'
 
 const { execFile } = require('node:child_process')
+const fs = require('node:fs')
 const path = require('node:path')
 const { promisify, parseArgs } = require('node:util')
 const { docker, remove, startPostgres } = require('./containers')
@@ -50,14 +52,14 @@ async function timed(what, sql) {
   console.log(`${what}: ${((Date.now() - t) / 1000).toFixed(1)} s${r ? ', ' + r : ''}`)
 }
 
-// summary is what the sensor health of phase 4 needs for each tag and hour.
-const summary = (from, to) => `
-  SELECT count(*) || ' tags' FROM (
-    SELECT tag, count(*), min(value), max(value), avg(value), stddev_samp(value), avg(abs(step)),
-           avg(extract(epoch FROM time_tag - time_tag_at_source))
-    FROM (SELECT *, value - lag(value) OVER (PARTITION BY tag ORDER BY time_tag) AS step FROM hist
-          WHERE time_tag >= ${from} AND time_tag < ${to} AND (flags & B'10110000') = B'00100000') x
-    GROUP BY tag) y`
+// the statistics of one hour, as the service makes them
+const hourSQL = fs.readFileSync(path.join(HERE, 'internal', 'health', 'hour.sql'), 'utf8')
+const tablesSQL = fs.readFileSync(path.join(HERE, 'internal', 'store', 'analytics.sql'), 'utf8')
+const summary = (hour) =>
+  hourSQL
+    .replaceAll('$1', 'ARRAY(SELECT DISTINCT tag FROM hist)')
+    .replaceAll('$2', `'${hour}'::timestamptz`)
+    .replaceAll('$3', `('${hour}'::timestamptz + interval '1 hour')`)
 
 async function main() {
   const r = await execFileP(
@@ -73,9 +75,10 @@ async function main() {
       "COPY hist (tag, time_tag, value, value_json, time_tag_at_source, flags) FROM '/data/hist.csv' (FORMAT csv)"
     )
     await psql('ANALYZE hist')
-    const last = await psql('SELECT max(time_tag) FROM hist')
-    await timed('summary of the last hour', summary(`'${last}'::timestamptz - interval '1 hour'`, "'infinity'"))
-    await timed('summary of everything', summary("'-infinity'", "'infinity'"))
+    await psql(tablesSQL)
+    const hour = await psql("SELECT date_trunc('hour', max(time_tag)) - interval '1 hour' FROM hist")
+    await timed('statistics of an hour', summary(hour))
+    await timed('rows', 'SELECT count(*) FROM analytics.signal_stats')
     console.log('table: ' + (await psql("SELECT pg_size_pretty(hypertable_size('hist'))")))
   } finally {
     if (opts.keep) console.log(`kept: docker exec -it ${NAME} psql -U postgres json_scada`)

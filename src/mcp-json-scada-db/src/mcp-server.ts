@@ -35,6 +35,7 @@ import { registerDataModelTools } from "./tools/data-models.js";
 import { registerAlarmTools } from "./tools/alarms.js";
 import { registerSecurityEventTools } from "./tools/security-events.js";
 import { registerSuppressionTools } from "./tools/suppression.js";
+import { registerFindingTools } from "./tools/findings.js";
 import { registerIncidentTools } from "./tools/incidents.js";
 import { registerStatusTools } from "./tools/status.js";
 import { registerDriverDocTools, registerDriverTools } from "./tools/drivers.js";
@@ -114,6 +115,7 @@ function buildServer(skills: SkillCatalog, postgresUrl: string): McpServer {
   registerSecurityEventTools(server, mgr);
   registerSuppressionTools(server, mgr);
   registerIncidentTools(server, mgr);
+  registerFindingTools(server, mgr);
   registerStatusTools(server, mgr);
   registerDriverDocTools(server);
   registerConnectionReadTools(server, mgr);
@@ -205,6 +207,7 @@ function buildServer(skills: SkillCatalog, postgresUrl: string): McpServer {
 - alarmsData: Alarm list, one document per alarm occurrence. Fields: tag, pointKey, group1, description, priority, alarmText, timeTag, active, ack, timeTagAck, ackUser, timeTagNormal, alarmRange (analog). Use get_alarms and json-scada://alarms-and-soe/guide.
 - pointSuppressions: Points whose traffic (level 1) or traffic and alarms (level 2) are suppressed now; suppressionLog: every action. Use get_suppressed_points. Policies of the automatic chatter control are in alarmPolicies.
 - alarmIncidents: Alarms of one event together, with the probable causes. Fields: status, kind, title, group1List, timeBegin, alarmIds, alarmCount, causes. Use get_incidents.
+- sensorFindings: Analog points with more noise than usual, spikes or a wrong clock. Fields: kind, tag, value, usual, since, status. Use get_sensor_findings.
 - commandsQueue: Queue for commands to be dispatched. Fields: tag, value, timeTag, delivered, ack, originatorUserName.
 - processInstances: Status and config of system processes.
 - protocolDriverInstances: Status and config of protocol drivers.

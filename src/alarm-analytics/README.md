@@ -3,7 +3,7 @@
 Finds the points that chatter (change state again and again) and limits their traffic where it starts, in
 the protocol driver. That removes their load from MongoDB, the data processor and the historian, and their
 alarms from the operators. It also groups the alarms of one event, such as a trip, into an incident with its
-probable cause.
+probable cause, and finds the sensors that got worse: noise, spikes and wrong clocks.
 
 No real plant data is available, so every result comes from simulated scenarios. They show that the logic
 does what it should on a described event. They cannot show how often such events happen in a real plant.
@@ -19,7 +19,7 @@ driver ──► gate ──► MongoDB ──► data processor ──► hist 
 ```
 
 For the chatter control it reads the new `hist` rows every 10 seconds, and for the incidents the new
-alarms of `alarmsData` every 2 seconds. It opens no change stream and does not read `realtimeData`
+alarms of `alarmsData` every 2 seconds. The sensor health reads PostgreSQL once an hour. The service opens no change stream and does not read `realtimeData`
 periodically, so it adds no load to the data processors.
 
 ### Chatter control
@@ -122,6 +122,42 @@ How close two points are comes from the best source that knows both:
 Good event times from the devices matter more than the source. Without them the cause is a guess, and its
 confidence says so.
 
+### Sensor health
+
+Once an hour the service calculates statistics of every supervised analog point from `hist`, keeps them for
+60 days in the PostgreSQL table `analytics.signal_stats`, and compares each point with its own past.
+
+| Finding | When | Check |
+|---|---|---|
+| **Noise** | Values lie more than 4 times farther from their neighbours than usual at that hour and level, for most of a day | Sensor, wiring, earthing |
+| **Spikes** | More than 5 single values a day far from both neighbours, and 3 times the usual | Contacts, interference |
+| **Clock** | Source time wrong by more than 2 s, always by about the same amount, for 2 hours | Clock and time synchronization of the device. One finding for a whole device |
+
+- A point needs 14 days with values before noise and spikes can be judged. A clock is judged at once.
+- Noise that starts in several points of the same `group1` and `group2` together is taken for the process or the
+  weather, and not reported.
+- Hours in which a point was suppressed are left out.
+- A finding never changes the quality or the alarms of a point.
+- Sensors that stop changing and slow drifts are not looked for.
+
+The **Sensor Health** page of AdminUI lists the findings with the trend behind each. Users with the right
+_ackAlarms_ can accept a finding (known, waiting for repair) or ignore it, for some days or for ever, with a
+note. A finding ends by itself a day after the fault is gone.
+
+The first start works through the last 42 days of `hist`, at most one second in every five: minutes for a
+small system, a few hours with 10,000 points. It also finds the faults of these weeks that began after the first
+14 days. New statistics and
+findings appear about 5 minutes after each full hour.
+
+PostgreSQL needs the schema `analytics`. New installations and the upgrades of the Linux and Windows
+installers create it. For another existing database, such as a Docker volume, run it once as `postgres`:
+
+```bash
+psql -h 127.0.0.1 -U postgres -d json_scada -f sql/analytics.sql
+```
+
+Without the schema the rest of the service works, and the page shows what is missing.
+
 ### Running it
 
 ```bash
@@ -133,7 +169,8 @@ The installers register it as `alarm_analytics` (Windows: `JSON_SCADA_alarm_anal
 default. The arguments are the instance number, the log level (0 to 3) and the configuration file. The PostgreSQL
 server is given by the usual `PG*` variables (default: `json_scada` at `127.0.0.1`). The service creates
 its `protocolDriverInstances` document (`ALARM-ANALYTICS`), where its state is under `stats`: the delay of the
-historian, the suppressed points, the incidents, how many points the topology sources know, and the last errors.
+historian, the suppressed points, the incidents, the findings, how many points the topology sources know, and
+the last errors.
 
 ## Logic
 
@@ -143,7 +180,8 @@ historian, the suppressed points, the incidents, how many points the topology so
 | [`jsscan`](../go-common/README.md) | The gate of the protocol drivers. The first change passes at once, the newest value is held and always sent when the interval ends. |
 | `internal/correlator` | Groups alarms by closeness in time and in the topology, and proposes up to three causes with their reasons. |
 | `internal/topology` | How close two points are: from `group1/2/3`, from an equipment model, or from a CIM network. |
-| `internal/service`, `internal/store` | The two loops of the service and its reads and writes. After a restart the incidents are made again from the last 40 minutes of alarms. |
+| `internal/health` | The statistics of an hour (`hour.sql`, and the same in Go), what is usual for a point, and the three detectors. |
+| `internal/service`, `internal/store` | The three loops of the service and its reads and writes. After a restart the incidents are made again from the last 40 minutes of alarms, and the sensor health continues after its last complete hour. |
 
 A point is protected when it has priority 0, is a protection event (`isEvent`), has a command, or is the
 input of a calculation, a soft-PLC or a CIM-EMS binding.
@@ -169,6 +207,7 @@ go run ./cmd/simrun score --scenarios trip-two --seeds 50
 go run ./cmd/simrun chatter --mode observe
 go run ./cmd/simrun show --scenario trip-supply --topology cim --seed 3 --alarms
 go run ./cmd/simrun tune                     # search better correlator weights
+go run ./cmd/simrun health                   # sensor faults in 4,000 signals of 30 days, seconds
 ```
 
 `report` ends with an error when a target fails. Some do, see [Known limits](#known-limits).
@@ -232,8 +271,25 @@ node tools/load-signals.js --pairs 50 --days 30
 ```
 
 Generates pairs of analog signals that measure the same quantity, some with added noise, spikes, a clock
-error or a drift, and loads them into the `hist` table. The answers are in `work/signals/answers.jsonl`.
-The detectors for these faults do not exist yet.
+error or a drift, loads them into the `hist` table and measures the query of the hourly statistics. The
+answers are in `work/signals/answers.jsonl`.
+
+`simrun health` scores the detectors on such signals in memory. Among them are healthy ones that look
+suspicious: noisy weather, gusts, motor starts, reconnections and new points. A test of `internal/service`
+plays 30 days hour by hour through PostgreSQL and checks that the statistics and findings are the same.
+
+Result with seed 9001, never used for tuning (4,000 signals, 30 days):
+
+| Fault | Found in 3 days | Median time | Smaller faults found |
+|---|---|---|---|
+| Clock, 5 s or more | 250 of 250 | 2 h | |
+| Noise, 6 times the usual or more | 160 of 167 | 19 h | 9 of 83 (4 to 6 times) |
+| Spikes, 10 a day or more | 197 of 197 | 9 h | 52 of 53 (fewer than 10 a day) |
+
+There was no false finding in 2,133 healthy signal months. An earlier run with another seed had 1 in 3,200.
+
+With 10,000 points of 60 values an hour, the statistics of an hour take about 3 s of queries in PostgreSQL,
+spread over 15 to 20 s.
 
 The tools need Docker and Go. They use only their own containers, on loopback ports, and accept no server
 address.
@@ -253,6 +309,9 @@ four topology sources, 200 seeds). Where a target fails:
 - **Two trips less than about 2 seconds apart** on connected equipment can become one incident, with a CIM network
   only: 5 to 7 times in about 350 trips on Svedala. On demo it was none in 348
   trips, and 2 in 497 with the tuning seeds.
+- **Noise below 6 times the usual** is mostly not found, and neither are faults without 14 good
+  days before them in the history.
+- **A single point in gusty weather** can look like a noisy sensor when no other point of its group shows it.
 - **A slow oscillation of an analog across a limit**, below 60 changes per minute, is not throttled.
 - `hist` keeps one row per tag and millisecond. When the processor is behind, fast changes of one tag can
   be processed in the same millisecond and only one row stays, so the count can be a little low.
