@@ -67,7 +67,7 @@ C# driver (`src/OPC-UA-Client`, removed from the repository): same `protocolDriv
 ## Work Guidance
 
 - Behaviour of the former C# driver is the specification; its quirks are reproduced on purpose
-  and marked `parity:` in comments. Intentional differences are numbered (D1 to D48) and listed in
+  and marked `parity:` in comments. Intentional differences are numbered (D1 to D49) and listed in
   `DEVIATIONS.md`, each marked `deviation Dn` at its code site — add to that list
   rather than silently diverging.
 - Keep `README.md` true. It states behaviour to users (defaults, `cancelReason` values, the topic
@@ -80,6 +80,8 @@ C# driver (`src/OPC-UA-Client`, removed from the repository): same `protocolDriv
   the whole subdocument: the data processor ignores dotted-field updates of it.
 - Every path to `Write`/`Call` checks `commandValue` and `stillOwned(term)` (D43, D44). Never read
   a command value with a default.
+- The idle writer blocks on `dataReady` (D49): queue values only through `enqueueValue`, and do not
+  reintroduce a polling sleep, it adds directly to the latency of every value.
 - Only the active node writes `realtimeData` (D9). Writes go through `deliver`: acknowledged,
   ordered, numbered with `stampSequence` (D46).
 - All numbers written to MongoDB must be Go `float64` so they land as BSON doubles.

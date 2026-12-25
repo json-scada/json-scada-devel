@@ -766,6 +766,14 @@ db.realtimeData.createIndex({
   invalid: 1,
   alarmed: 1,
 });
+// frozen analogs scan of cs_data_processor (index also in retention.go/.js)
+db.realtimeData.createIndex(
+  { frozenDetectTimeout: 1 },
+  {
+    name: "frozenDetectIndex",
+    partialFilterExpression: { type: "analog", frozen: false, frozenDetectTimeout: { $gt: 0 } },
+  }
+);
 
 // soeData (sequence of events) and alarmsData (alarm list) are normal collections;
 // the data processor (instance 1) removes the documents older than the retention

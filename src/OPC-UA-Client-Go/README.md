@@ -735,7 +735,7 @@ UTC offset. A service definition sends them to a log file.
 | `NAME - N monitored items rejected: BadNodeIDUnknown - e.g. ns=2;s=A, ns=2;s=B and 1195 more` | The server refused those items, one line per status code with a few example addresses. Every address is listed at level 2. Usually tags of nodes that no longer exist. |
 | `NAME - Skipped N per-session/per-subscription server diagnostics nodes.` | Discovery left out the server's session and subscription diagnostics (see [Automatic tag creation](#automatic-tag-creation)). |
 | `NAME - Running...` | Acquiring. |
-| `MongoDB - Bulk written N documents in X ms, updates per second: N` | Data reaching the database. |
+| `MongoDB - Bulk writing N, Total enqueued data N` / `MongoDB - Bulk of N writes done in X ms` | Data reaching the database. Shown at most once per second; level 2 shows every bulk write. |
 | `NAME - Connection lost (...), reconnecting...` | The session was torn down and is being rebuilt. |
 
 ### Common problems
@@ -768,7 +768,7 @@ written. Higher levels cost performance on large systems.
 | Monitored items per `CreateMonitoredItems` request | 1,000 |
 | Received values waiting to be written | Repeat notifications are dropped at 50,000 queued values. The first valid value per monitored item is accepted during the startup burst. |
 | Size of one value update | 3 MB; larger updates are logged and discarded |
-| Database operations per bulk write | up to 6,000, at least every 750 ms while data is pending |
+| Database operations per bulk write | up to 6,000, at least every 750 ms while data is pending; an idle writer starts 2 ms after a value arrives |
 | Command age limit | 10 s |
 | Time to connect, discover and answer a request | `timeoutMs` |
 

@@ -23,7 +23,7 @@ Collections, validation and indexes are created by [mongo_seed/b_create-db.js](.
 
 | Collection | Type / retention | Validation | Indexes |
 |---|---|---|---|
-| realtimeData | normal | none | `tag` (unique, `tagIndex`); `protocolSourceConnectionNumber + protocolSourceCommonAddress + protocolSourceObjectAddress`; `group1 + group2`; `invalid + alarmed` |
+| realtimeData | normal | none | `tag` (unique, `tagIndex`); `protocolSourceConnectionNumber + protocolSourceCommonAddress + protocolSourceObjectAddress`; `group1 + group2`; `invalid + alarmed`; `frozenDetectTimeout`, only unfrozen `analog` tags with a timeout above zero (`frozenDetectIndex`, frozen values scan) |
 | protocolDriverInstances | normal | `$jsonSchema`, `validationLevel: strict`, `validationAction: error` | `protocolDriver + protocolDriverInstanceNumber` (unique) |
 | protocolConnections | normal | `$jsonSchema`, strict / error | `protocolConnectionNumber` (unique) |
 | processInstances | normal | `$jsonSchema`, strict / error | `processName + processInstanceNumber` (unique) |
@@ -563,7 +563,7 @@ Instance 1 of _cs_data_processor_ (or _cs_data_processor-go_), on the active nod
 * _secEvents_ - security events with `timeTag` older than the retention are deleted.
 * _hist_ - the time series `expireAfterSeconds` is set to the retention (MongoDB expires the buckets).
 
-The same run creates the _alarmsData_ and _secEvents_ indexes and converts a capped _soeData_ into a normal collection.
+The same run creates the _alarmsData_ and _secEvents_ indexes and the _realtimeData_ `frozenDetectIndex`, and converts a capped _soeData_ into a normal collection.
 
 ## _processInstances_ collection
 
