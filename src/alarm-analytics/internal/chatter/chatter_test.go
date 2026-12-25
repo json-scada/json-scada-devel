@@ -72,7 +72,7 @@ func TestControllerLevels(t *testing.T) {
 	var kinds []ActionKind
 	var released int
 	for s := 0; s <= 1200; s += 10 {
-		gate := map[int]int{}
+		gate := map[int]int{1: 0}
 		f := found
 		if s > 0 {
 			f = nil // the throttled point no longer reaches hist
@@ -103,7 +103,7 @@ func TestControllerLeavesProtectedPoints(t *testing.T) {
 		"input":            {Priority: 1, Input: true},
 	} {
 		c := controller(p, Enforce)
-		a := c.Tick(t0, []Detection{{Point: 1, Changes: 100}}, nil)
+		a := c.Tick(t0, []Detection{{Point: 1, Changes: 100, Turns: 100}}, nil)
 		if len(a) != 1 || a[0].Kind != ActionReport || len(c.Open()) != 0 {
 			t.Errorf("%s: %+v", name, a)
 		}
@@ -154,5 +154,134 @@ func TestShelvingBudget(t *testing.T) {
 	}
 	if shelved != cfg.BudgetPoints || len(c.Open()) != 50 {
 		t.Fatalf("%d of %d shelved, want %d", shelved, len(c.Open()), cfg.BudgetPoints)
+	}
+}
+
+// ticks runs the controller from one second to another and returns the kinds
+// of the actions, with the second of the last one.
+func ticks(c *Controller, from, to int, traffic map[int]int) (kinds []ActionKind, last int) {
+	for s := from; s <= to; s += 10 {
+		for _, a := range c.Tick(sec(s), nil, traffic) {
+			kinds, last = append(kinds, a.Kind), s
+		}
+	}
+	return kinds, last
+}
+
+// A measurement always moves: it is released when its rate is normal again.
+func TestAnalogReleasedAtNormalRate(t *testing.T) {
+	c := controller(scada.Point{Priority: 1}, Enforce)
+	c.Tick(t0, []Detection{{Point: 1, Changes: 500, Turns: 300}}, nil)
+	if k, _ := ticks(c, 10, 900, map[int]int{1: 50}); len(k) != 0 {
+		t.Fatalf("noisy: %v", k)
+	}
+	if k, last := ticks(c, 910, 1800, map[int]int{1: 2}); len(k) != 1 || k[0] != ActionRelease || last > 1510 {
+		t.Fatalf("12 changes per minute: %v at %d", k, last)
+	}
+}
+
+// A driver that is down reports nothing: that is not a quiet point.
+func TestUnknownTrafficIsNotQuiet(t *testing.T) {
+	c := controller(scada.Point{Digital: true, Priority: 1}, Enforce)
+	c.Tick(t0, []Detection{{Point: 1, Changes: 20}}, nil)
+	if k, _ := ticks(c, 10, 3600, nil); len(k) != 0 {
+		t.Fatalf("%v", k)
+	}
+}
+
+func TestDriverWithoutGate(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Mode = Enforce
+	points := map[int]*scada.Point{1: {ID: 1, Digital: true, Priority: 1}, 2: {ID: 2, Priority: 1}}
+	c := NewController(cfg, points)
+	c.site.Gate = func(int) bool { return false }
+	a := c.Tick(t0, []Detection{{Point: 1, Changes: 20}, {Point: 2, Changes: 100, Turns: 90}}, nil)
+	if len(a) != 2 || a[0].Kind != ActionShelve || a[1].Kind != ActionReport {
+		t.Fatalf("%+v, want the digital point shelved at once and the analog reported", a)
+	}
+}
+
+func TestPolicyThresholds(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Mode = Enforce
+	cfg.Rule.Digital, cfg.Rule.Window = 30, 30*time.Second
+	d := NewDetector(Rule{Window: time.Minute, Digital: 5, Analog: 60, Turns: 0.5}) // the widest of all policies
+	c := NewController(cfg, map[int]*scada.Point{1: {ID: 1, Digital: true, Priority: 1}})
+	for s := 10; s <= 60; s += 10 { // 40 changes in 30 s, then 12
+		n := 10
+		if s > 30 {
+			n = 4
+		}
+		f := d.Add(sec(s), []Batch{{Point: 1, Digital: true, Changes: n}})
+		if a := c.Tick(sec(s), f, nil); len(a) != 0 {
+			t.Fatalf("%d s: %+v", s, a)
+		}
+	}
+	f := d.Add(sec(70), []Batch{{Point: 1, Digital: true, Changes: 29}})
+	if a := c.Tick(sec(70), f, nil); len(a) != 1 {
+		t.Fatalf("over the limit of the policy: %+v", a)
+	}
+}
+
+func TestPersonsComeFirst(t *testing.T) {
+	c := controller(scada.Point{Digital: true, Priority: 1}, Enforce)
+	found := []Detection{{Point: 1, Changes: 20}}
+	// an entry of a person is left alone
+	c.Restore(t0, Suppression{Point: 1, Level: Shelved, Manual: true})
+	if a := c.Tick(sec(10), found, map[int]int{1: 50}); len(a) != 0 {
+		t.Fatalf("manual: %+v", a)
+	}
+	if k, _ := ticks(c, 20, 3600, map[int]int{1: 0}); len(k) != 0 {
+		t.Fatalf("manual: %v", k)
+	}
+	// what a person released is not taken back at once
+	c.Forget(sec(3600), 1, time.Hour)
+	if a := c.Tick(sec(3610), found, nil); len(a) != 0 {
+		t.Fatalf("snoozed: %+v", a)
+	}
+	if a := c.Tick(sec(7210), found, nil); len(a) != 1 {
+		t.Fatalf("after an hour: %+v", a)
+	}
+	// an operator who changed alarmDisabled keeps the point from being shelved
+	c.Restore(sec(7220), Suppression{Point: 1, Hold: true})
+	if k, _ := ticks(c, 7220, 9000, map[int]int{1: 50}); len(k) != 0 {
+		t.Fatalf("hold: %v", k)
+	}
+}
+
+func TestPolicyChange(t *testing.T) {
+	cfg := DefaultConfig()
+	cfg.Mode = Enforce
+	c := NewController(cfg, map[int]*scada.Point{1: {ID: 1, Digital: true, Priority: 1}})
+	c.site.Policy = func(*scada.Point) Config { return cfg }
+	found := []Detection{{Point: 1, Changes: 20}}
+	c.Tick(t0, found, nil)
+	cfg.Mode = Observe
+	if a := c.Tick(sec(10), nil, nil); len(a) != 1 || a[0].Kind != ActionRelease || a[0].Observed {
+		t.Fatalf("enforce to observe: %+v", a)
+	}
+	if a := c.Tick(sec(20), found, nil); len(a) != 1 || !a[0].Observed {
+		t.Fatalf("observed: %+v", a)
+	}
+	cfg.Mode = Enforce
+	if a := c.Tick(sec(30), nil, nil); len(a) != 0 {
+		t.Fatalf("observe to enforce: %+v", a)
+	}
+	if a := c.Tick(sec(40), found, nil); len(a) != 1 || a[0].Observed {
+		t.Fatalf("enforced: %+v", a)
+	}
+}
+
+func TestMatchTag(t *testing.T) {
+	for _, x := range []struct {
+		pattern, tag string
+		want         bool
+	}{
+		{"A", "A", true}, {"A", "AB", false}, {"A*", "AB/C", true}, {"*C", "AB/C", true}, {"A?C", "A/C", true},
+		{"A[1]*", "A[1]x", true}, {"A[1]*", "A1x", false}, {`A\*`, `A\x`, true}, {"*", "", true},
+	} {
+		if got := MatchTag([]string{x.pattern}, x.tag); got != x.want {
+			t.Errorf("%q %q: %v", x.pattern, x.tag, got)
+		}
 	}
 }

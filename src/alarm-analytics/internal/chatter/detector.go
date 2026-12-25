@@ -89,6 +89,9 @@ type Detector struct {
 	points map[int]*history
 }
 
+// SetRule changes the rule, keeping what was counted.
+func (d *Detector) SetRule(r Rule) { d.rule = r }
+
 // NewDetector creates a detector.
 func NewDetector(rule Rule) *Detector { return &Detector{rule: rule, points: map[int]*history{}} }
 
@@ -134,7 +137,7 @@ func (d *Detector) Add(now time.Time, batches []Batch) []Detection {
 		}
 		if h.digital && changes > d.rule.Digital ||
 			!h.digital && changes > d.rule.Analog && float64(turns) >= d.rule.Turns*float64(changes) {
-			out = append(out, Detection{Point: id, Changes: changes})
+			out = append(out, Detection{Point: id, Changes: changes, Turns: turns, at: now, buckets: h.buckets})
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Point < out[j].Point })
@@ -145,4 +148,22 @@ func (d *Detector) Add(now time.Time, batches []Batch) []Detection {
 type Detection struct {
 	Point   int
 	Changes int // in the window
+	Turns   int
+
+	at      time.Time
+	buckets []bucket
+}
+
+// Within counts the changes of the last d, at most the window of the rule.
+func (d Detection) Within(w time.Duration) (changes, turns int) {
+	if d.buckets == nil {
+		return d.Changes, d.Turns
+	}
+	for _, k := range d.buckets {
+		if d.at.Sub(k.at) < w {
+			changes += k.changes
+			turns += k.turns
+		}
+	}
+	return changes, turns
 }

@@ -6,23 +6,25 @@ import "time"
 
 // Point is the part of a realtimeData document the analytics need.
 type Point struct {
-	ID          int     `json:"id"`
-	Tag         string  `json:"tag"`
-	Description string  `json:"description,omitempty"`
-	Group1      string  `json:"group1"`
-	Group2      string  `json:"group2,omitempty"`
-	Group3      string  `json:"group3,omitempty"`
-	Digital     bool    `json:"digital"`
-	Unit        string  `json:"unit,omitempty"`
-	Priority    int     `json:"priority"`
-	AlarmState  int     `json:"alarmState"`
-	IsEvent     bool    `json:"isEvent,omitempty"`
-	StateOn     string  `json:"stateOn,omitempty"`    // stateTextTrue
-	HasCommand  bool    `json:"hasCommand,omitempty"` // commandOfSupervised not 0
-	Forwarded   bool    `json:"forwarded,omitempty"`  // has protocolDestinations
-	Input       bool    `json:"input,omitempty"`      // input of a calculation, soft-PLC or CIM-EMS binding
-	Connection  int     `json:"connection"`
-	Hysteresis  float64 `json:"hysteresis,omitempty"`
+	ID          int    `json:"id"`
+	Tag         string `json:"tag"`
+	Description string `json:"description,omitempty"`
+	Group1      string `json:"group1"`
+	Group2      string `json:"group2,omitempty"`
+	Group3      string `json:"group3,omitempty"`
+	Digital     bool   `json:"digital"`
+	Unit        string `json:"unit,omitempty"`
+	Priority    int    `json:"priority"`
+	AlarmState  int    `json:"alarmState"`
+	IsEvent     bool   `json:"isEvent,omitempty"`
+	StateOn     string `json:"stateOn,omitempty"`    // stateTextTrue
+	HasCommand  bool   `json:"hasCommand,omitempty"` // commandOfSupervised not 0
+	Forwarded   bool   `json:"forwarded,omitempty"`  // has protocolDestinations
+	Input       bool   `json:"input,omitempty"`      // input of a calculation, soft-PLC or CIM-EMS binding
+	Connection  int    `json:"connection"`
+	// Protect is another reason to leave the point alone, "" when none.
+	Protect    string  `json:"-"`
+	Hysteresis float64 `json:"hysteresis,omitempty"`
 	// Limits by level: hi, hihi, hihihi and lo, lolo, lololo; nil when not set.
 	Hi [3]*float64 `json:"hi,omitzero"`
 	Lo [3]*float64 `json:"lo,omitzero"`

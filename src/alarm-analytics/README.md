@@ -1,18 +1,94 @@
 # Alarm analytics
 
-Logic to suppress chattering points and to group the alarms of one event into an incident, with the
-simulator that tests it. **This is a development tool for now:** there is no service yet, no driver uses
-the gate, and nothing here is installed.
+Finds the points that chatter (change state again and again) and limits their traffic where it starts, in
+the protocol driver. That removes their load from MongoDB, the data processor and the historian, and their
+alarms from the operators. It can also group the alarms of one event into an incident: this logic exists
+and is tested in the simulator, but the service does not use it yet.
 
 No real plant data is available, so every result comes from simulated scenarios. They show that the logic
 does what it should on a described event. They cannot show how often such events happen in a real plant.
+
+## The service
+
+`alarm-analytics` runs on the server, one active node at a time.
+
+```text
+driver ──► gate ──► MongoDB ──► data processor ──► hist (PostgreSQL)
+             ▲                                        │ every 10 s
+             └── pointSuppressions ◄── alarm-analytics ◄┘
+```
+
+It reads the new `hist` rows every 10 seconds. It opens no change stream and does not read
+`realtimeData` periodically, so it adds no load to the data processors.
+
+| Level | When | What happens |
+|---|---|---|
+| **Throttled** | A digital point changes more than 5 times in a minute, or an analog one more than 60 times, back and forth | The driver sends the newest value every 10 s |
+| **Shelved** (digital only) | It still chatters 2 minutes later | One value per minute, and its alarms are disabled |
+| **Released** | At most one change in 10 minutes (analog: at most 20 per minute) | Everything returns to normal. If the point is in alarm, the alarm is raised. |
+
+**By default it only observes:** it writes to `suppressionLog` what it would have done and changes
+nothing. To let it act, create a policy with `"mode": "enforce"`.
+
+- The last value always arrives, at most one interval late. Changes in between are lost.
+- If the service stops, the drivers end every suppression by themselves within 30 minutes. Disabled alarms
+  stay disabled until the service is back or a person releases the point.
+- A point that a person released is left alone for one hour.
+- Drivers that cannot throttle: a digital point is shelved at once, which stops only its alarms. An analog
+  point is only reported. The IEC 60870-5 and OPC UA (Go) clients can throttle.
+- When 2% of the points of a connection (and at least 5) are shelved, no more are shelved there, and the
+  point `_System.AlarmAnalytics.ChatterBudget` alarms. Throttling goes on. So many points chattering
+  together usually have one cause, such as a bad link.
+
+**Protected points are only reported, never touched:** priority 0, protection events (`isEvent`), points
+with a command, system points, inputs of calculations, soft-PLC projects and CIM-EMS bindings, and the
+site's own list.
+
+### Policies
+
+Documents of the collection `alarmPolicies`. The first enabled one, by `order`, whose `match` accepts the
+point applies. The service reads them every 30 s.
+
+```json
+{
+  "name": "auxiliary digitals",
+  "enabled": true,
+  "order": 10,
+  "match": { "group1": ["KAW2"], "tags": ["KAW2AUX*"], "types": ["digital"], "priorityMin": 3, "connections": [] },
+  "mode": "enforce",
+  "maxLevel": 2,
+  "chatter": { "changes": 5, "analogChanges": 60, "windowSeconds": 60, "quietMinutes": 10 },
+  "throttleSeconds": 10
+}
+```
+
+An empty or missing condition accepts every point. `mode` is `off`, `observe` or `enforce`, and
+`"maxLevel": 1` never disables alarms. The document with `"_id": "settings"` has the site settings:
+
+```json
+{ "_id": "settings", "protectedTags": ["KAW2TR*"], "protectForwarded": false, "budgetPercent": 2, "budgetPoints": 5 }
+```
+
+`protectForwarded` also protects the points sent to other control centres (`protocolDestinations`).
+
+### Running it
+
+```bash
+cd src/alarm-analytics && go build -o ../../bin/alarm-analytics ./cmd/alarm-analytics
+../../bin/alarm-analytics 1 1 ../../conf/json-scada.json
+```
+
+The arguments are the instance number, the log level (0 to 3) and the configuration file. The PostgreSQL
+server is given by the usual `PG*` variables (default: `json_scada` at `127.0.0.1`). The service creates
+its `protocolDriverInstances` document (`ALARM-ANALYTICS`), where its state is under `stats`: the delay of the
+historian, the suppressed points and the last error.
 
 ## Logic
 
 | Package | What it does |
 |---|---|
 | `internal/chatter` | Counts the changes of each point in a sliding minute, from `hist` rows. Decides the level: throttled (one value per 10 s), shelved (one per minute and no alarms), released after 10 quiet minutes. Protected points are only reported. `batches.sql` is the detection query. |
-| `internal/gate` | Throttle for a protocol driver. The first change passes at once, the newest value is held and always sent when the interval ends. |
+| [`jsscan`](../go-common/README.md) | The gate of the protocol drivers. The first change passes at once, the newest value is held and always sent when the interval ends. |
 | `internal/correlator` | Groups alarms by closeness in time and in the topology, and proposes up to three causes with their reasons. |
 | `internal/topology` | How close two points are: from `group1/2/3`, from an equipment model, or from a CIM network. |
 

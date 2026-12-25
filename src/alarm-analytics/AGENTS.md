@@ -1,18 +1,24 @@
-# DOX: src/alarm-analytics — Alarm Analytics Logic and Simulator (Go)
+# DOX: src/alarm-analytics — Alarm Analytics Service and Simulator (Go)
 
 ## Purpose
 
-Chatter control, alarm incident correlation and the simulator that scores both. Development tool only: no
-service, not part of any installer, image or build script. `README.md` is the user reference.
+The `alarm-analytics` service (chatter control), the alarm incident correlator (not in the service yet) and
+the simulator that scores both. `README.md` is the user reference.
 
 ## Ownership
 
-- Owns the logic (`internal/chatter`, `gate`, `correlator`, `topology`, `network`), the simulator (`internal/sim`, `processor`, `pipeline`, `score`), `cmd/simrun` and `tools/`
+- Owns the logic (`internal/chatter`, `correlator`, `topology`, `network`), the service (`cmd/alarm-analytics`, `internal/service`, `internal/store`), the simulator (`internal/sim`, `processor`, `pipeline`, `score`), `cmd/simrun` and `tools/`
+- The collections `pointSuppressions`, `suppressionLog` and `alarmPolicies` (contract in `docs/schema.md`), written also by [server_realtime_auth](../server_realtime_auth/AGENTS.md)
+- The driver gate is `jsscan` of [go-common](../go-common/README.md)
 - The scripted outstation is `iec104loadgen` of [iec60870-5](../iec60870-5/AGENTS.md)
 
 ## Local Contracts
 
 - The feature must never add load to the data processors or MongoDB change streams, and a suppressed point must reduce it: detection reads PostgreSQL, throttling happens in the driver. Do not add detection of frozen sensors
+- The service may write `realtimeData` only to set or clear `alarmDisabled` and to check a released point, and never reads it periodically. No new index there
+- `alarmDisabled` is never set without an entry in `pointSuppressions` written before it. Every step of a shelving and of a release can be repeated after an interruption (`internal/store/release.go`; `server_realtime_auth` has the same steps: change both)
+- Never act on an entry of a person (`by` not `auto`) before its end, and never touch `alarmDisabled` again when an operator changed it (`operatorSet`)
+- The built-in policy is `observe`
 - Logic packages are pure: explicit clock, no database, no goroutines. They never read `sim.Answer`; only `internal/score` does
 - The scenario generator computes trips from `internal/network`. It must not use `internal/topology` or group closeness, or the correlator would be tested on its own assumptions
 - Same seed, same result: never let map iteration order reach an output (`simrun report` and `TestRepeatable` check it)
@@ -25,11 +31,12 @@ service, not part of any installer, image or build script. `README.md` is the us
 
 ## Work Guidance
 
-- The gate is generic (`Gate[T]`), to be shared by the drivers
+- `internal/service` tests play a plant on a simulated clock: pass `now` down, do not call `time.Now` in the decisions
 
 ## Verification
 
 - `go vet ./... && go test ./...` (about 25 s)
+- With `JS_TEST_MONGO_URI` and `JS_TEST_PG_URI` (a disposable MongoDB and TimescaleDB) the store and the service are tested too, about 1 minute. Every test makes and drops a database of its own
 - `go run ./cmd/simrun report`
 - `node tools/run-chain.js --scenario trip-poor-times --seed 7` (real time, needs Docker)
 - `node tools/load-signals.js`
