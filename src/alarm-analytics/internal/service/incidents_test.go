@@ -73,6 +73,14 @@ func (s *storm) insert(collection string, docs ...any) {
 	s.ok(err)
 }
 
+const linkTag = "_System.Conn.Link_1.Status"
+
+func (s *storm) set(collection string, filter, fields bson.M) {
+	s.Helper()
+	_, err := s.m.DB.Collection(collection).UpdateOne(ctx, filter, bson.M{"$set": fields})
+	s.ok(err)
+}
+
 func (s *storm) scenario(name string, site *sim.Site, seed uint64) {
 	s.Helper()
 	spec, err := sim.Find(name)
@@ -105,6 +113,13 @@ func (s *storm) scenario(name string, site *sim.Site, seed uint64) {
 	for c := range conns {
 		s.insert("protocolConnections", bson.M{"protocolConnectionNumber": float64(c), "name": "Link 1"})
 	}
+	// The status tag of the connection, as the data processor keeps it: its
+	// alarm is active while the connection is online.
+	since := s.sc.Start.Add(-10 * time.Minute)
+	s.insert("realtimeData", bson.M{"_id": -2000.0, "tag": linkTag, "type": "digital", "group1": "_System", "alarmState": 1.0,
+		"value": 1.0, "invalid": false, "timeTag": since})
+	s.insert("alarmsData", bson.M{"tag": linkTag, "pointKey": -2000.0, "group1": "_System", "timeTag": since, "value": 1.0,
+		"active": true, "ack": int32(0), "timeTagNormal": nil})
 }
 
 func (s *storm) write(i int) {
@@ -315,28 +330,36 @@ func TestIncidentsWithLateAlarms(t *testing.T) {
 	t.Logf("right pairs %.0f%%, found pairs %.0f%%", 100*r.Precision(), 100*r.Recall())
 }
 
-func TestIncidentsReconnection(t *testing.T) {
+func TestIncidentsReconnection(t *testing.T) { testReconnection(t, false) }
+
+// The service starts while the connection is down.
+func TestIncidentsReconnectionAfterStart(t *testing.T) { testReconnection(t, true) }
+
+func testReconnection(t *testing.T, restart bool) {
 	s := newStorm(t)
 	s.scenario("reconnection", demoSite(t), 11)
 	if len(s.sc.Links) == 0 {
 		t.Fatal("no reconnection in the scenario")
 	}
 	back := s.sc.Links[0].Time
-	id := bson.NewObjectID()
 	down := back.Add(-3 * time.Minute)
-	for s.now.Before(back.Add(-time.Minute)) {
+	for s.now.Before(down) {
 		s.step()
 	}
-	s.insert("alarmsData", bson.M{"_id": id, "tag": "_System.Conn.Link_1.Status", "pointKey": -2000.0, "timeTag": down,
-		"active": true, "ack": int32(0), "timeTagNormal": nil})
-	s.in.last = down // the poll saw it at its time
+	// the processor ends the alarm of the online connection
+	s.set("alarmsData", bson.M{"tag": linkTag}, bson.M{"active": false, "timeTagNormal": down})
+	s.set("realtimeData", bson.M{"tag": linkTag}, bson.M{"value": 0.0, "timeTag": down})
+	if restart {
+		s.in = NewIncidents(s.m, s.pg)
+	}
 	for s.now.Before(back.Add(4 * time.Second)) {
 		s.step()
 	}
-	// the processor sees the connection some seconds later
-	_, err := s.m.DB.Collection("alarmsData").UpdateOne(ctx, bson.M{"_id": id},
-		bson.M{"$set": bson.M{"active": false, "timeTagNormal": back.Add(4 * time.Second)}})
-	s.ok(err)
+	// it sees the connection again some seconds later
+	online := back.Add(4 * time.Second)
+	s.insert("alarmsData", bson.M{"tag": linkTag, "pointKey": -2000.0, "timeTag": online, "value": 1.0,
+		"active": true, "ack": int32(0), "timeTagNormal": nil})
+	s.set("realtimeData", bson.M{"tag": linkTag}, bson.M{"value": 1.0, "timeTag": online})
 	s.play()
 	n := 0
 	for _, in := range s.incidents() {

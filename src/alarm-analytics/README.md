@@ -2,8 +2,8 @@
 
 Finds the points that chatter (change state again and again) and limits their traffic where it starts, in
 the protocol driver. That removes their load from MongoDB, the data processor and the historian, and their
-alarms from the operators. It can also group the alarms of one event into an incident: this logic exists
-and is tested in the simulator, but the service does not use it yet.
+alarms from the operators. It also groups the alarms of one event, such as a trip, into an incident with its
+probable cause.
 
 No real plant data is available, so every result comes from simulated scenarios. They show that the logic
 does what it should on a described event. They cannot show how often such events happen in a real plant.
@@ -18,8 +18,11 @@ driver ──► gate ──► MongoDB ──► data processor ──► hist 
              └── pointSuppressions ◄── alarm-analytics ◄┘
 ```
 
-It reads the new `hist` rows every 10 seconds. It opens no change stream and does not read
-`realtimeData` periodically, so it adds no load to the data processors.
+For the chatter control it reads the new `hist` rows every 10 seconds, and for the incidents the new
+alarms of `alarmsData` every 2 seconds. It opens no change stream and does not read `realtimeData`
+periodically, so it adds no load to the data processors.
+
+### Chatter control
 
 | Level | When | What happens |
 |---|---|---|
@@ -44,14 +47,14 @@ nothing. To let it act, create a policy with `"mode": "enforce"`.
 with a command, system points, inputs of calculations, soft-PLC projects and CIM-EMS bindings, and the
 site's own list.
 
-### Operators
+#### Operators
 
 The page **Suppressed Points** of the AdminUI shows every suppressed point with its current state, and the
 log. The point dialog of the viewers can shelve a point for a limited time, with a reason (right
 `disableAlarms`; `controlScan` to limit only its traffic). A point can be released there also when the
 service is stopped.
 
-### Policies
+#### Policies
 
 Edited by admins in the same page. They are documents of the collection `alarmPolicies`. The first enabled one, by `order`, whose `match` accepts the
 point applies. The service reads them every 30 s.
@@ -78,6 +81,45 @@ An empty or missing condition accepts every point. `mode` is `off`, `observe` or
 
 `protectForwarded` also protects the points sent to other control centres (`protocolDestinations`).
 
+### Incidents
+
+The mode **Incidents** of the Alarms Viewer shows a card for each incident:
+
+```text
+▼ KAW2 / TR1   Probable cause: Differential trip 87T   high
+  17:31:03.412   150 alarms   6 active   142 not acknowledged
+  Why: protection operated, first by 38 ms, upstream of 131 of 149 alarms
+  Also possible: breaker 52-1 (medium)
+  ▸ Protection 4   ▸ Breakers 7   ▸ Limits 96   ▸ Others 43
+```
+
+- An incident needs alarms of 5 points of the same area within seconds, one of them a protection operation
+  or a breaker change, or of 15 points without these. Fewer alarms stay as rows.
+- The cause is an estimate, with a confidence. The card says why, and names up to two others.
+- **Alarms of priority 0 always keep a row of their own above the cards**, and a card does not acknowledge
+  them.
+- Acknowledging a card acknowledges the alarms it was showing. Alarms that arrive at the same moment stay
+  unacknowledged, and the card goes back to the top.
+- An alarm that does not belong to the incident can be taken out. It does not come back.
+- With many unrelated alarms at the same time the card warns that it may hold some of them.
+- After a connection returns, the changes found by the interrogation make a card of their own, without a
+  cause: their order says nothing.
+- A user limited to some stations sees only the alarms and numbers of these. When the cause is elsewhere,
+  the card says so without naming it.
+- Without the service the viewer shows a warning and the plain list. Alarms, beep and the other modes never
+  depend on it.
+
+How close two points are comes from the best source that knows both:
+
+| Source | What it needs | Result |
+|---|---|---|
+| CIM network | The CIM-EMS model and its measurement bindings | Best: joins stations and knows what feeds what |
+| Equipment models | Models with `parent` | Good inside a station |
+| `group1`, `group2`, `group3` | Nothing more | One incident per station |
+
+Good event times from the devices matter more than the source. Without them the cause is a guess, and its
+confidence says so.
+
 ### Running it
 
 ```bash
@@ -89,7 +131,7 @@ The installers register it as `alarm_analytics` (Windows: `JSON_SCADA_alarm_anal
 default. The arguments are the instance number, the log level (0 to 3) and the configuration file. The PostgreSQL
 server is given by the usual `PG*` variables (default: `json_scada` at `127.0.0.1`). The service creates
 its `protocolDriverInstances` document (`ALARM-ANALYTICS`), where its state is under `stats`: the delay of the
-historian, the suppressed points and the last error.
+historian, the suppressed points, the incidents, how many points the topology sources know, and the last errors.
 
 ## Logic
 
@@ -99,6 +141,7 @@ historian, the suppressed points and the last error.
 | [`jsscan`](../go-common/README.md) | The gate of the protocol drivers. The first change passes at once, the newest value is held and always sent when the interval ends. |
 | `internal/correlator` | Groups alarms by closeness in time and in the topology, and proposes up to three causes with their reasons. |
 | `internal/topology` | How close two points are: from `group1/2/3`, from an equipment model, or from a CIM network. |
+| `internal/service`, `internal/store` | The two loops of the service and its reads and writes. After a restart the incidents are made again from the last 40 minutes of alarms. |
 
 A point is protected when it has priority 0, is a protection event (`isEvent`), has a command, or is the
 input of a calculation, a soft-PLC or a CIM-EMS binding.
@@ -141,8 +184,9 @@ node tools/run-chain.js --scenario trip-chatter --seed 3
 
 Plays a scenario in real time, about 6 minutes, through the IEC 104 load generator, `iec104client`,
 MongoDB, `cs_data_processor` (Go), `process_pg_sql` and TimescaleDB. It then compares `alarmsData`,
-`hist`, the final values and the detection query with the memory model, which must agree. It runs
-without the service. Results and logs stay in `work/`.
+`hist`, the final values and the detection query with the memory model, which must agree. With `--service`
+the service runs too and its incidents must be those of the memory model. `--kill` also kills it in the
+middle of the storm. `JSALARM_SLOT=1`, `2`... lets a few runs go at once. Results and logs stay in `work/`.
 
 ### Load and failures
 

@@ -315,10 +315,11 @@ type Alarm struct {
 	SourceOK any           `bson:"timeTagAtSourceOk"`
 	Active   bool          `bson:"active"`
 	Normal   any           `bson:"timeTagNormal"`
+	Value    any           `bson:"value"`
 }
 
 var alarmFields = bson.M{"pointKey": 1, "tag": 1, "timeTag": 1, "timeTagAtSource": 1, "timeTagAtSourceOk": 1,
-	"active": 1, "timeTagNormal": 1}
+	"active": 1, "timeTagNormal": 1, "value": 1}
 
 // Alarms calls f with the alarms written from a time, in order, until f
 // returns false.
@@ -382,24 +383,32 @@ func LinkName(name string) string {
 	return "_"
 }
 
-// LostLinks returns the status alarms of the connections that are down.
-func (m Mongo) LostLinks(ctx context.Context) ([]Alarm, error) {
-	return m.linkAlarms(ctx, bson.M{"active": true, "tag": bson.M{"$regex": linkTag.String()}})
+// LinkTag is the status tag of a connection.
+func LinkTag(name string) string { return "_System.Conn." + LinkName(name) + ".Status" }
+
+// LinkState is what the status tag of a connection tells.
+type LinkState struct {
+	Up    bool
+	Since time.Time
 }
 
-// LinkAlarms reads status alarms again, to see which ones ended.
-func (m Mongo) LinkAlarms(ctx context.Context, ids []bson.ObjectID) ([]Alarm, error) {
-	return m.linkAlarms(ctx, bson.M{"_id": bson.M{"$in": ids}})
-}
-
-func (m Mongo) linkAlarms(ctx context.Context, filter bson.M) ([]Alarm, error) {
-	cur, err := m.alarms().Find(ctx, filter,
-		options.Find().SetProjection(alarmFields).SetSort(bson.D{{Key: "timeTag", Value: 1}}))
+// LinkStates reads status tags. Those that do not exist or are invalid are left
+// out.
+func (m Mongo) LinkStates(ctx context.Context, tags []string) (map[string]LinkState, error) {
+	docs, err := jsmongo.FindAll(ctx, m.points(), bson.M{"tag": bson.M{"$in": tags}},
+		options.Find().SetProjection(bson.M{"tag": 1, "value": 1, "invalid": 1, "timeTag": 1, "timeTagAlarm": 1}))
 	if err != nil {
 		return nil, err
 	}
-	var out []Alarm
-	return out, cur.All(ctx, &out)
+	out := map[string]LinkState{}
+	for _, d := range docs {
+		since := jsmongo.GetTime(d, "timeTag")
+		if since.IsZero() || jsmongo.GetBool(d, "invalid", false) {
+			continue
+		}
+		out[jsmongo.GetString(d, "tag", "")] = LinkState{jsmongo.GetDouble(d, "value", 0) != 0, since}
+	}
+	return out, nil
 }
 
 // ConnectionNames returns the names of the connections by number.

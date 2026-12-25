@@ -168,15 +168,16 @@ The built-in IEC 61131-3 runtime executes control programs in cyclic tasks. Each
 </details>
 
 <details>
-<summary><strong>Chatter control</strong> — Calm the points that flood the alarm list</summary>
+<summary><strong>Alarm analytics</strong> — Calm the points that flood the alarm list, and see one trip as one incident</summary>
 
 A contact that bounces or a noisy sensor can fill the alarm list and load every service. The `alarm-analytics` service finds such points in the historian and limits them in the protocol driver, so their extra values never reach the database.
 
 - **Start by observing.** The service only records what it would do until a policy tells it to act.
 - **Keep what matters.** Protection trips, priority 0 points, breakers and inputs of calculations are never touched. The last value always arrives, and a released point that is in alarm raises its alarm.
 - **Shelve by hand.** Operators can silence a point for a limited time, with a reason. **Suppressed Points** in AdminUI shows every one of them.
+- **Read a trip as one card.** The Incidents mode of the Alarms Viewer groups the alarms of one event with its probable cause and the reasons for it. Priority 0 alarms always keep their own row.
 
-[Levels, policies and protected points](src/alarm-analytics/README.md)
+[Levels, policies, incidents and known limits](src/alarm-analytics/README.md)
 
 </details>
 

@@ -35,6 +35,7 @@ import { registerDataModelTools } from "./tools/data-models.js";
 import { registerAlarmTools } from "./tools/alarms.js";
 import { registerSecurityEventTools } from "./tools/security-events.js";
 import { registerSuppressionTools } from "./tools/suppression.js";
+import { registerIncidentTools } from "./tools/incidents.js";
 import { registerStatusTools } from "./tools/status.js";
 import { registerDriverDocTools, registerDriverTools } from "./tools/drivers.js";
 import {
@@ -112,6 +113,7 @@ function buildServer(skills: SkillCatalog, postgresUrl: string): McpServer {
   registerAlarmTools(server, mgr);
   registerSecurityEventTools(server, mgr);
   registerSuppressionTools(server, mgr);
+  registerIncidentTools(server, mgr);
   registerStatusTools(server, mgr);
   registerDriverDocTools(server);
   registerConnectionReadTools(server, mgr);
@@ -202,6 +204,7 @@ function buildServer(skills: SkillCatalog, postgresUrl: string): McpServer {
 - secEvents: Protocol security observations. Fields: timeTag, kind, category, severityLevel, action, source, protocolConnectionNumber, sessionId, count, firstSeen. Use get_security_events and json-scada://security-events/guide.
 - alarmsData: Alarm list, one document per alarm occurrence. Fields: tag, pointKey, group1, description, priority, alarmText, timeTag, active, ack, timeTagAck, ackUser, timeTagNormal, alarmRange (analog). Use get_alarms and json-scada://alarms-and-soe/guide.
 - pointSuppressions: Points whose traffic (level 1) or traffic and alarms (level 2) are suppressed now; suppressionLog: every action. Use get_suppressed_points. Policies of the automatic chatter control are in alarmPolicies.
+- alarmIncidents: Alarms of one event together, with the probable causes. Fields: status, kind, title, group1List, timeBegin, alarmIds, alarmCount, causes. Use get_incidents.
 - commandsQueue: Queue for commands to be dispatched. Fields: tag, value, timeTag, delivered, ack, originatorUserName.
 - processInstances: Status and config of system processes.
 - protocolDriverInstances: Status and config of protocol drivers.

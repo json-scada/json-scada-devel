@@ -37,11 +37,14 @@ const REPO = path.resolve(SRC, '..')
 const WORK = path.join(HERE, 'work')
 const { MongoClient } = require(path.join(SRC, 'benchmark', 'node_modules', 'mongodb'))
 
-const MONGO = { name: 'jsalarm_mongo', image: 'mongo:9.0', port: 27137 }
-const PG = { name: 'jsalarm_pg', port: 5442 }
-const IEC_PORT = 2416
-const CONTROL_PORT = 2417
-const METRICS_PORT = 8097
+// Several chains can run at once, each with its own slot: containers and ports
+const SLOT = Number(process.env.JSALARM_SLOT || 0)
+const suffix = SLOT ? '_' + SLOT : ''
+const MONGO = { name: 'jsalarm_mongo' + suffix, image: 'mongo:9.0', port: 27137 + 10 * SLOT }
+const PG = { name: 'jsalarm_pg' + suffix, port: 5442 + 10 * SLOT }
+const IEC_PORT = 2416 + 2 * SLOT
+const CONTROL_PORT = 2417 + 2 * SLOT
+const METRICS_PORT = 8097 + SLOT
 const CONNECTION = 81
 const DB = 'json_scada'
 const mongoUrl = `mongodb://127.0.0.1:${MONGO.port}/?replicaSet=rs1&directConnection=true`
@@ -67,7 +70,7 @@ function tagDoc(p) {
     group1: p.group1, group2: p.group2 || '', group3: p.group3 || '',
     protocolSourceConnectionNumber: CONNECTION, protocolSourceCommonAddress: 1,
     protocolSourceObjectAddress: p.ioa, protocolSourceASDU: p.digital ? 1 : 13,
-    protocolSourceCommandDuration: 0, protocolSourceCommandUseSBO: false, commandOfSupervised: 0,
+    protocolSourceCommandDuration: 0, protocolSourceCommandUseSBO: false, commandOfSupervised: p.hasCommand ? 1 : 0,
     supervisedOfCommand: 0, kconv1: 1, kconv2: 0, alarmState: p.alarmState,
     stateTextFalse: 'OFF', stateTextTrue: p.stateOn || 'ON', eventTextFalse: 'OFF', eventTextTrue: p.stateOn || 'ON',
     value: p.initial, valueString: String(p.initial), valueJson: null, invalid: true,

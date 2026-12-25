@@ -22,6 +22,9 @@
 // loopback ports; it takes no address of a server. See ../README.md.
 //
 //   node run-chain.js [--site demo] [--scenario trip-chatter] [--seed 1] [--keep]
+//     [--service]  run the alarm-analytics service too, and compare its incidents
+//     [--kill]     and kill it when it has written an incident, for 15 s
+// JSALARM_SLOT=1, 2, ... in the environment lets several runs go at once.
 
 'use strict'
 
@@ -37,6 +40,8 @@ const { values: opts } = parseArgs({
     scenario: { type: 'string', default: 'trip-chatter' },
     seed: { type: 'string', default: '1' },
     keep: { type: 'boolean', default: false },
+    service: { type: 'boolean', default: false },
+    kill: { type: 'boolean', default: false },
   },
 })
 
@@ -47,7 +52,8 @@ async function main() {
     await chain.close(opts.keep)
     process.exit(130)
   })
-  await chain.build('simrun')
+  const service = opts.service || opts.kill
+  await chain.build('simrun', ...(service ? ['alarm-analytics'] : []))
   const simrun = (...args) => chain.exec('simrun', args, { cwd: HERE })
   console.log(await simrun('export', '-site', opts.site, '-scenario', opts.scenario, '-seed', opts.seed, '-out', run))
   const lines = (f) => fs.readFileSync(path.join(run, f), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l))
@@ -68,7 +74,16 @@ async function main() {
     const { start: t0text, events } = await chain.control('/play', fs.readFileSync(path.join(run, 'samples.jsonl')))
     const t0 = new Date(t0text)
     console.log(`playing ${events} samples in ${Math.round(lengthMs / 1000)} s of real time`)
+    let killed = !opts.kill
+    if (service) chain.startService()
     await waitFor('the end of the script', async () => {
+      if (!killed && (await db.collection('alarmIncidents').countDocuments({}))) {
+        killed = true
+        await chain.stop(chain.service, 'SIGKILL')
+        console.log('service killed after its first incident')
+        await sleep(15000)
+        chain.startService()
+      }
       chain.check()
       return !(await chain.control('/stats')).playing
     }, lengthMs / 1000 + 60)
@@ -85,6 +100,14 @@ async function main() {
       point: Number(a.pointKey), value: Number(a.value), range: Number(a.alarmRange || 0), active: a.active,
       ms: ms(a.timeTag), src: ms(a.timeTagAtSource),
     })))
+    const at = new Map(alarms.map((a, i) => [String(a._id), i]))
+    write('real-start.jsonl', [{ start: t0text }])
+    if (service)
+      write('real-incidents.jsonl', (await db.collection('alarmIncidents').find({ status: { $ne: 'merged' }, kind: 'event' }).toArray())
+        .map((d) => ({
+          title: d.title, flood: d.mayHoldOthers, alarms: d.alarmIds.map((id) => at.get(String(id)) ?? -1),
+          causes: d.causes.map((c) => ({ point: Number(c.pointKey), confidence: c.confidence })),
+        })))
     const end = new Date().toISOString()
     write('real-hist.jsonl', (await chain.psql('-c', `SELECT json_build_object('tag', tag,
       'us', round(extract(epoch FROM time_tag - '${t0text}'::timestamptz) * 1000000)::bigint, 'v', value,

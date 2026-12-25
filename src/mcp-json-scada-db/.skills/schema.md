@@ -6,6 +6,7 @@ The JSON-SCADA MongoDB database is comprised of the following collections.
 * _protocolDriverInstances_ - Configuration of protocol drivers instances. See specific protocol for documentation.
 * _protocolConnections_ - Configuration of protocol connections. See specific protocol for documentation.
 * _pointSuppressions_, _suppressionLog_ and _alarmPolicies_ - Points with their traffic or alarms suppressed, the log of it and the policies of the chatter control. See [Suppressed points](#suppressed-points).
+* _alarmIncidents_ - The alarms of one event together, with the probable cause. See [_alarmIncidents_ collection](#alarmincidents-collection).
 * _commandsQueue_ - Queue for commands.
 * _soeData_ - Sequence of Events data. Normal collection; events older than the SOE retention are removed once a day. See [_soeData_ collection](#soedata-collection).
 * _alarmsData_ - Alarm list: one document per alarm occurrence, acknowledged by the operators. See [_alarmsData_ collection](#alarmsdata-collection).
@@ -47,6 +48,7 @@ Collections, validation and indexes are created by [mongo_seed/b_create-db.js](.
 | pointSuppressions | normal | none | none (`_id` is the point key) |
 | alarmPolicies | normal | none | none |
 | suppressionLog | normal, TTL 90 days on `timeTag` (`suppressionLogTTLIndex`) | none | `pointKey + timeTag` (`suppressionLogPointIndex`) |
+| alarmIncidents | normal, `alarmsRetentionDays` (60), ended incidents only | none | `status + timeBegin` (`alarmIncidentsStatusIndex`); `timeBegin` (`alarmIncidentsTimeIndex`) |
 | systemSettings | normal | none | none created by the seed (created on demand by _server_realtime_auth_) |
 | replicationPointRevisions, replicationUdpReceipts, replicationSourcePoints, backfillData | normal (`replicationUdpReceipts` has a TTL index; `backfillData` is a time series collection) | none | created by _mongowr_ / _mongofw_ at startup, not by the seed |
 
@@ -625,7 +627,59 @@ Policies of the automatic control, and the document with `"_id": "settings"` for
 
 ### Service instance
 
-The service has a _protocolDriverInstances_ document with _protocolDriver_ `ALARM-ANALYTICS`, and so an `Alive` tag as the drivers. Its `stats` are _nodeName_, _timeTag_, _historianLagSeconds_, _throttled_, _shelved_, _manual_, _needsReview_ and _error_. The digital tag `_System.AlarmAnalytics.ChatterBudget` (key -100) alarms when a connection has too many chattering points.
+The service has a _protocolDriverInstances_ document with _protocolDriver_ `ALARM-ANALYTICS`, and so an `Alive` tag as the drivers. Its `stats` are _nodeName_, _timeTag_, _historianLagSeconds_, _throttled_, _shelved_, _manual_, _needsReview_ and _error_, and for the incidents _incidents_ (not ended), _incidentsBehindSeconds_ (age of the alarms being processed when there are too many), _incidentsError_, _topologyError_, _pointsInModels_ and _pointsInCIM_ (points placed by the equipment models and by the CIM network). The digital tag `_System.AlarmAnalytics.ChatterBudget` (key -100) alarms when a connection has too many chattering points.
+
+## _alarmIncidents_ collection
+
+The alarms of one event, such as a trip, together with its probable causes. Written by the [alarm-analytics](../../../src/alarm-analytics/README.md) service, which reads _alarmsData_ every 2 seconds and never changes it. An incident needs alarms of at least 5 points of the same area within seconds, one of them a protection operation or a breaker change, or of 15 points without these. In a station with many alarms it needs more. An alarm is in one incident at most, and most alarms are in none.
+
+```json
+{
+  "_id": { "$oid": "69fd1b2c5afe8a451246eb23" },
+  "status": "closed",
+  "kind": "event",
+  "title": "KAW2 / TR1",
+  "connection": "",
+  "group1List": ["KAW2"],
+  "stations": [{ "group1": "KAW2", "protection": 4, "breakers": 7, "limits": 96, "others": 43 }],
+  "timeBegin": { "$date": "2026-12-25T17:31:03.412Z" },
+  "timeLast": { "$date": "2026-12-25T17:31:41.020Z" },
+  "alarmCount": 150,
+  "alarmIds": [{ "$oid": "69fd1b2c5afe8a451246eb23" }],
+  "highestPriority": 0,
+  "causes": [
+    {
+      "pointKey": 2511,
+      "tag": "KAW2TR1-PDIF-OP",
+      "description": "KAW2~TR1~Differential trip 87T",
+      "group1": "KAW2",
+      "confidence": "high",
+      "explains": 131,
+      "reasons": [{ "code": "protectionOperated", "n": 0, "of": 0 }, { "code": "first", "n": 38, "of": 0 }]
+    }
+  ],
+  "protectionPoints": [2511],
+  "breakerPoints": [2530],
+  "mayHoldOthers": false,
+  "mergedInto": null,
+  "engineVersion": "0.2.0"
+}
+```
+
+* _**__id_**_ [ObjectId] - The `_id` of its first alarm.
+* _**_status_**_ [String] - `open`: new alarms can join. `closed`: only late ones. `ended`: no alarm is active or unacknowledged. `merged`: its alarms went to the incident _mergedInto_.
+* _**_kind_**_ [String] - `event`, or `reconnection`: changes found when the connection named in _connection_ returned. Their order says nothing about a cause.
+* _**_title_**_ [String] - Place of the main cause.
+* _**_group1List_**_ [Array of String], _**_stations_**_ [Array of Object] - Stations with alarms, and the alarms of each by kind.
+* _**_timeBegin_**_, _**_timeLast_**_ [Date] - Earliest event time, and arrival of the last alarm.
+* _**_alarmIds_**_ [Array of ObjectId], _**_alarmCount_**_ [Double] - Its alarms in _alarmsData_.
+* _**_highestPriority_**_ [Double] - Lowest priority number among its alarms.
+* _**_causes_**_ [Array of Object] - Up to three candidates, best first. _confidence_ is `high`, `medium` or `low`. The _reasons_ are codes that the user interface translates: `protectionOperated`, `breakerChange`, `protectionStarted`, `limitAlarm`, `stateChange`, `first` (_n_ = ms before the next one, 0 for a tie), `after` (_n_ = ms after the first) and `above` (it feeds or contains the equipment of _n_ of the _of_ other alarms).
+* _**_protectionPoints_**_, _**_breakerPoints_**_ [Array of Double] - Its points of these kinds.
+* _**_mayHoldOthers_**_ [Boolean] - There were many alarms before the event, so unrelated ones can be in it.
+* _**_removed_**_ [Array of ObjectId] - Alarms that an operator took out. The service does not add them again.
+
+_server_realtime_auth_ changes only _alarmIds_, _alarmCount_ and _removed_, when an operator takes an alarm out.
 
 ## Data retention
 

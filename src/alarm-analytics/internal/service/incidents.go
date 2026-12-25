@@ -10,6 +10,7 @@ import (
 	"cmp"
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sort"
 	"time"
@@ -102,7 +103,7 @@ type Incidents struct {
 
 	names map[int]string // connections
 	conns map[string]int // connection by its name in the status tag
-	links map[int]bson.ObjectID
+	links map[int]linkState
 
 	topologyAt, shortAt, longAt, retentionAt time.Time
 
@@ -126,7 +127,7 @@ func (s *Incidents) Tick(ctx context.Context, now time.Time) error {
 			return err
 		}
 	}
-	fresh, err := s.read(ctx, s.last.Add(-overlap), time.Time{})
+	fresh, err := s.read(ctx, s.last.Add(-overlap), time.Time{}, true)
 	if err != nil {
 		return err
 	}
@@ -181,26 +182,19 @@ func (s *Incidents) start(ctx context.Context, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	lost, err := s.m.LostLinks(ctx)
-	if err != nil {
-		return err
-	}
 	s.points, s.cache = map[int]*scada.Point{}, map[string]cachedPoint{}
 	s.alarms, s.numbers, s.buckets = map[int]alarmRef{}, map[bson.ObjectID]int{}, map[int64]int{}
-	s.states, s.changed, s.links = map[int]*incidentState{}, map[int]correlator.Incident{}, map[int]bson.ObjectID{}
+	s.states, s.changed, s.links = map[int]*incidentState{}, map[int]correlator.Incident{}, map[int]linkState{}
 	s.merged = nil
 	s.c = correlator.New(correlator.Default(), s.topo.topology(), s.points)
 	s.setConnections()
-	for _, a := range lost {
-		s.link(a)
-	}
 	for _, in := range s.stored {
 		for _, id := range in.Removed {
 			s.number(id, time.Time{}) // known: it never joins an incident
 		}
 	}
 	s.since, s.last, s.shortAt, s.longAt = from, from, now, now
-	_, err = s.read(ctx, from, time.Time{})
+	_, err = s.read(ctx, from, time.Time{}, false)
 	return err
 }
 
@@ -211,22 +205,41 @@ func (s *Incidents) setConnections() {
 	}
 }
 
-// link takes a status alarm: the connection was lost, and perhaps returned.
+// linkState is when a connection was lost and when it returned: up is zero
+// while it is down.
+type linkState struct{ down, up time.Time }
+
+// link takes an alarm of a status tag. The data processor raises it when the
+// connection gets online, and ends it when the connection is lost; a site can
+// change its alarmState to the opposite or to both changes.
 func (s *Incidents) link(a store.Alarm) {
 	conn, ok := s.conns[store.LinkOf(a.Tag)]
 	if !ok {
 		return
 	}
-	up := time.Time{}
-	if !a.Active {
-		if up = jsmongo.ToTime(a.Normal); up.IsZero() {
-			up = a.Time
-		}
-		delete(s.links, conn)
-	} else {
-		s.links[conn] = a.ID
+	online := jsmongo.ToFloat(a.Value, 0) != 0
+	s.linkChange(conn, online, a.Time)
+	if end := jsmongo.ToTime(a.Normal); !a.Active && !end.IsZero() {
+		s.linkChange(conn, !online, end)
 	}
-	s.c.Link(conn, a.Time, up)
+}
+
+func (s *Incidents) linkChange(conn int, up bool, at time.Time) {
+	l, known := s.links[conn]
+	switch {
+	case known && (at.Before(l.down) || at.Before(l.up)), known && up == !l.up.IsZero():
+		return // old, or known already
+	case !up:
+		l = linkState{down: at}
+	case !known:
+		// lost some time before. The values of the interrogation come some
+		// seconds before the status.
+		l = linkState{at.Add(-correlator.Default().Burst), at}
+	default:
+		l.up = at
+	}
+	s.links[conn] = l
+	s.c.Link(conn, l.down, l.up)
 }
 
 func (s *Incidents) number(id bson.ObjectID, at time.Time) int {
@@ -239,8 +252,9 @@ func (s *Incidents) number(id bson.ObjectID, at time.Time) int {
 func bucket(t time.Time) int64 { return t.Unix() / 10 }
 
 // read gives the new alarms from a time to the correlator, and returns how
-// many there were. until ends the period, when not zero.
-func (s *Incidents) read(ctx context.Context, from, until time.Time) (int, error) {
+// many there were. until ends the period, when not zero. live: the alarms are
+// of now, not of a replay, so that the present state of the links is theirs.
+func (s *Incidents) read(ctx context.Context, from, until time.Time, live bool) (int, error) {
 	var fresh []store.Alarm
 	err := s.m.Alarms(ctx, from, func(a store.Alarm) bool {
 		if !until.IsZero() && !a.Time.Before(until) {
@@ -263,8 +277,10 @@ func (s *Incidents) read(ctx context.Context, from, until time.Time) (int, error
 	if err := s.readPoints(ctx, fresh); err != nil {
 		return 0, err
 	}
-	if err := s.checkLinks(ctx, fresh); err != nil {
-		return 0, err
+	if live {
+		if err := s.checkLinks(ctx, fresh); err != nil {
+			return 0, err
+		}
 	}
 	for _, a := range fresh {
 		n := s.number(a.ID, a.Time)
@@ -313,26 +329,25 @@ func (s *Incidents) readPoints(ctx context.Context, alarms []store.Alarm) error 
 	return nil
 }
 
-// checkLinks sees which connections returned, when alarms without a trusted
-// source time arrive from one that was down.
+// checkLinks reads the state of the connections that sent alarms without a
+// trusted source time: only for these it matters. The loss of a connection does
+// not write a new alarm.
 func (s *Incidents) checkLinks(ctx context.Context, alarms []store.Alarm) error {
-	needed := false
+	tags := map[string]int{}
 	for _, a := range alarms {
-		if p := s.cache[a.Tag]; p.Point != nil {
-			_, down := s.links[p.Connection]
-			needed = needed || down
+		if ok, _ := a.SourceOK.(bool); ok {
+			continue
+		}
+		if p := s.cache[a.Tag].Point; p != nil && s.names[p.Connection] != "" {
+			tags[store.LinkTag(s.names[p.Connection])] = p.Connection
 		}
 	}
-	if !needed {
+	if len(tags) == 0 {
 		return nil
 	}
-	ids := make([]bson.ObjectID, 0, len(s.links))
-	for _, id := range s.links {
-		ids = append(ids, id)
-	}
-	again, err := s.m.LinkAlarms(ctx, ids)
-	for _, a := range again {
-		s.link(a)
+	states, err := s.m.LinkStates(ctx, slices.Sorted(maps.Keys(tags)))
+	for tag, l := range states {
+		s.linkChange(tags[tag], l.Up, l.Since)
 	}
 	return err
 }
@@ -361,7 +376,7 @@ func (s *Incidents) recount(ctx context.Context, now time.Time) error {
 	if err != nil || n <= known {
 		return err
 	}
-	_, err = s.read(ctx, from, until)
+	_, err = s.read(ctx, from, until, true)
 	return err
 }
 

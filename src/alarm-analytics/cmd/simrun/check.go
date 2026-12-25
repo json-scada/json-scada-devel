@@ -9,7 +9,9 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"time"
 
 	"alarm-analytics/internal/chatter"
@@ -244,6 +246,7 @@ func runCheck(args []string) error {
 	fmt.Printf("final values: %d points\n", len(final))
 
 	// the correlator on the real alarms
+	var inReal []scada.Alarm
 	if spec.Group == "trip" {
 		real := make([]scada.Alarm, 0, len(got))
 		for i, a := range got {
@@ -257,6 +260,7 @@ func runCheck(args []string) error {
 			}
 			real = append(real, x)
 		}
+		inReal = real
 		cfg := correlator.Default()
 		for _, k := range sim.TopologyKinds {
 			topo, err := sim.Topology(k, sim.DefaultWeights(), sc.Site, sc.Seed)
@@ -273,10 +277,95 @@ func runCheck(args []string) error {
 			}
 		}
 	}
+	if err := checkService(*dir, sc, inReal, c); err != nil {
+		return err
+	}
 	if c.bad > 0 {
 		return errors.New(fmt.Sprint(c.bad, " differences between the memory model and the real chain"))
 	}
 	fmt.Println("no differences between the memory model and the real chain")
+	return nil
+}
+
+// checkService compares the incidents that the service wrote during the run
+// with those of the memory model on the same alarms (topology: groups).
+func checkService(dir string, sc *sim.Scenario, alarms []scada.Alarm, c *checker) error {
+	if _, err := os.Stat(filepath.Join(dir, "real-incidents.jsonl")); err != nil {
+		return nil // run without the service
+	}
+	rows, err := readLines[struct {
+		Title  string
+		Flood  bool
+		Alarms []int
+		Causes []struct {
+			Point      int
+			Confidence string
+		}
+	}](dir, "real-incidents.jsonl")
+	if err != nil {
+		return err
+	}
+	points := map[int]int{} // alarm ID -> point
+	for _, a := range alarms {
+		points[a.ID] = a.Point
+	}
+	var service []correlator.Incident
+	for _, r := range rows {
+		in := correlator.Incident{Flood: r.Flood}
+		for _, i := range r.Alarms {
+			if points[i+1] == 0 {
+				c.bad++
+				fmt.Printf("  incident %s has an alarm that is not of the scenario\n", r.Title)
+				continue
+			}
+			in.Alarms = append(in.Alarms, i+1)
+		}
+		for _, k := range r.Causes {
+			in.Causes = append(in.Causes, correlator.Cause{Point: k.Point, Confidence: k.Confidence})
+		}
+		service = append(service, in)
+	}
+	// The usual alarm rate is counted in slots of the clock, so the memory
+	// model must get the times of the run, not those of the scenario.
+	start, err := readLines[struct{ Start time.Time }](dir, "real-start.jsonl")
+	if err != nil {
+		return err
+	}
+	shift := start[0].Start.Sub(sc.Start)
+	alarms = slices.Clone(alarms)
+	for i := range alarms {
+		alarms[i].Time = alarms[i].Time.Add(shift)
+		if alarms[i].SourceOK {
+			alarms[i].Source = alarms[i].Source.Add(shift)
+		}
+	}
+	topo, err := sim.Topology("groups", sim.DefaultWeights(), sc.Site, sc.Seed)
+	if err != nil {
+		return err
+	}
+	cfg := correlator.Default()
+	memory := pipeline.Correlate(sc, alarms, cfg, topo)
+	key := func(list []correlator.Incident) string {
+		var out []string
+		for _, in := range list {
+			ids := slices.Clone(in.Alarms)
+			slices.Sort(ids)
+			s := fmt.Sprint(ids)
+			for _, k := range in.Causes {
+				s += fmt.Sprint(" ", c.tags[k.Point], " ", k.Confidence)
+			}
+			out = append(out, s)
+		}
+		slices.Sort(out)
+		return strings.Join(out, "\n    ")
+	}
+	r := score.ScoreIncidents(sc, alarms, service, cfg.OpenAt)
+	fmt.Printf("incidents of the service: %d, right pairs %s, found pairs %s, cause in 3: %d of %d, unrelated trips merged %d\n",
+		len(service), percent(r.Precision()), percent(r.Recall()), r.Top3, r.Causes, r.Merged)
+	if a, b := key(memory), key(service); a != b {
+		c.bad++
+		fmt.Printf("  different incidents:\n  memory\n    %s\n  service\n    %s\n", a, b)
+	}
 	return nil
 }
 

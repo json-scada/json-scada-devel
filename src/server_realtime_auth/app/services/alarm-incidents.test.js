@@ -98,6 +98,10 @@ dbTest('the cards and the rows', async ({ db, a, id }) => {
   // the numbers are right also when the rows are limited
   const few = await S.listIncidents(db, { limit: 1 }, all)
   assert.deepEqual([few.alarms.length, few.limited, few.incidents[0].active, few.incidents[0].unacked], [1, true, 3, 4])
+  // and no alarm of priority 0 is left out
+  await db.collection('alarmsData').updateOne({ _id: a[1] }, { $set: { priority: 0 } })
+  const top = await S.listIncidents(db, { limit: 1 }, all)
+  assert.deepEqual(top.alarms.map((x) => x.tag), ['P5', 'P1'])
 
   const one = await S.getIncident(db, { incidentId: id }, oneStation)
   assert.deepEqual(one.alarms.map((x) => x.tag), ['P1', 'P2'])

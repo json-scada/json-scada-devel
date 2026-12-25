@@ -2,20 +2,23 @@
 
 ## Purpose
 
-The `alarm-analytics` service (chatter control), the alarm incident correlator (not in the service yet) and
-the simulator that scores both. `README.md` is the user reference.
+The `alarm-analytics` service (chatter control and alarm incidents) and the simulator that scores both. `README.md` is the user reference.
 
 ## Ownership
 
-- Owns the logic (`internal/chatter`, `correlator`, `topology`, `network`), the service (`cmd/alarm-analytics`, `internal/service`, `internal/store`), the simulator (`internal/sim`, `processor`, `pipeline`, `score`), `cmd/simrun` and `tools/`
-- The collections `pointSuppressions`, `suppressionLog` and `alarmPolicies` (contract in `docs/schema.md`), written also by [server_realtime_auth](../server_realtime_auth/AGENTS.md)
+- Owns the logic (`internal/chatter`, `correlator`, `topology`, `network`, `cgmes`), the service (`cmd/alarm-analytics`, `internal/service`, `internal/store`), the simulator (`internal/sim`, `processor`, `pipeline`, `score`), `cmd/simrun` and `tools/`
+- The collections `pointSuppressions`, `suppressionLog`, `alarmPolicies` and `alarmIncidents` (contract in `docs/schema.md`), written also by [server_realtime_auth](../server_realtime_auth/AGENTS.md)
 - The driver gate is `jsscan` of [go-common](../go-common/README.md)
 - The scripted outstation is `iec104loadgen` of [iec60870-5](../iec60870-5/AGENTS.md)
 
 ## Local Contracts
 
 - The feature must never add load to the data processors or MongoDB change streams, and a suppressed point must reduce it: detection reads PostgreSQL, throttling happens in the driver. Do not add detection of frozen sensors
-- The service may write `realtimeData` only to set or clear `alarmDisabled` and to check a released point, and never reads it periodically. No new index there
+- The service may write `realtimeData` only to set or clear `alarmDisabled` and to check a released point, and never reads it periodically. No new index there. The attributes of the points with alarms are read by `_id` and kept for an hour
+- Incidents: a poll of `alarmsData` every 2 s over its `timeTag` index, never a change stream, and never a write to `alarmsData`. The two loops (incidents, chatter) are separate: one that fails or waits must not stop the other
+- The memory of the correlator is rebuilt at start by replaying the last 40 minutes, so a restart gives the same incidents. `_id` of an incident is that of its first alarm; stored incidents are recognised by shared alarms. An alarm that an operator took out (`removed`) never comes back
+- The alarm of a connection status tag (`_System.Conn.<name>.Status`, `alarmState` 1) is active while the connection is **online**, and its end writes no new alarm. A link loss is known from the value of the tag, read only when alarms without a trusted source time arrive
+- Causes, reasons and kinds are stored as codes. Texts belong to the user interfaces
 - `alarmDisabled` is never set without an entry in `pointSuppressions` written before it. Every step of a shelving and of a release can be repeated after an interruption (`internal/store/release.go`; `server_realtime_auth` has the same steps: change both)
 - Never act on an entry of a person (`by` not `auto`) before its end, and never touch `alarmDisabled` again when an operator changed it (`operatorSet`)
 - The built-in policy is `observe`
@@ -28,6 +31,7 @@ the simulator that scores both. `README.md` is the user reference.
 - Tune on the `demo` site without the scenarios marked `HeldOut`, and never with the default seeds of `report`. After looking into a run of those seeds to change the logic, move the default to new seeds
 - Report targets that fail as they are. Do not weaken a scenario or a target to make one pass
 - `tools/` only uses containers with its own label, on loopback ports, and takes no server address. Never add one. Everything it writes goes under `work/` (gitignored)
+- `internal/sim/demo-network.json` must stay outside a folder named `data`, which the root `.gitignore` ignores
 - Svedala data comes from the committed demo seed (ReliCapGrid, CC BY-SA 4.0): keep the attribution in the README
 
 ## Work Guidance
@@ -39,7 +43,7 @@ the simulator that scores both. `README.md` is the user reference.
 - `go vet ./... && go test ./...` (about 25 s)
 - With `JS_TEST_MONGO_URI` and `JS_TEST_PG_URI` (a disposable MongoDB and TimescaleDB) the store and the service are tested too, about 1 minute. Every test makes and drops a database of its own
 - `go run ./cmd/simrun report`
-- `node tools/run-chain.js --scenario trip-poor-times --seed 7` (real time, needs Docker)
+- `node tools/run-chain.js --scenario trip-poor-times --seed 7` (real time, needs Docker). With `--service` it also compares the incidents of the service with the memory model, with `--kill` after killing it in the storm. `JSALARM_SLOT` lets a few run at once
 - `node tools/run-load.js` after a change of the service, its store, the driver gate or the processors' latency path (about 13 minutes, `--parts` for less; idle machine; needs Docker). `tools/chain.js` is the chain shared with `run-chain.js`
 - `node tools/load-signals.js`
 

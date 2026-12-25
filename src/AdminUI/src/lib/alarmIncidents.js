@@ -52,16 +52,18 @@ export function collapseChattering(rows, throttled) {
  * incidents with at least an alarm that passes the filters, those with alarms
  * to acknowledge first. `ackIds` are the alarms that a card acknowledges:
  * those it was showing, without the ones of priority 0, which have their row.
+ * limited: the list does not hold every open alarm, so a card can have none.
  */
-export function splitIncidents(alarms, incidents, throttled, passes) {
+export function splitIncidents(alarms, incidents, throttled, passes, limited = false) {
   const critical = []
   const rows = []
-  const cards = new Map(incidents.map((i) => [i._id, { ...i, ackIds: [], critical: 0, shown: 0 }]))
+  const cards = new Map(incidents.map((i) => [i._id, { ...i, ackIds: [], critical: 0, shown: 0, loaded: 0 }]))
   for (const a of alarms) {
     const card = cards.get(a.incidentId)
     const ok = passes(a)
     if (ok && a.priority === 0) critical.push(a)
     else if (ok && !card) rows.push(a)
+    if (card) card.loaded++
     if (!card || !ok) continue
     card.shown++
     if (a.priority === 0) card.critical++
@@ -70,7 +72,7 @@ export function splitIncidents(alarms, incidents, throttled, passes) {
   return {
     rows: critical.concat(collapseChattering(rows, throttled)),
     cards: [...cards.values()]
-      .filter((c) => c.shown > 0)
+      .filter((c) => c.shown > 0 || (limited && !c.loaded))
       .sort((a, b) => (b.unacked > 0) - (a.unacked > 0) || String(b.timeBegin).localeCompare(String(a.timeBegin))),
   }
 }

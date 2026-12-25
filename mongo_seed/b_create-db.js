@@ -841,7 +841,7 @@ db.iec61131ProjectHistory.createIndex(
 );
 db.createCollection("iec61131Retain");
 
-// Alarm analytics (src/alarm-analytics, log indexes also created by the service at startup)
+// Alarm analytics (src/alarm-analytics, indexes also created by the service at startup)
 db.createCollection("pointSuppressions");
 db.createCollection("alarmPolicies");
 db.createCollection("suppressionLog");
@@ -850,6 +850,9 @@ db.suppressionLog.createIndex(
   { name: "suppressionLogTTLIndex", expireAfterSeconds: 7776000 }
 );
 db.suppressionLog.createIndex({ pointKey: 1, timeTag: -1 }, { name: "suppressionLogPointIndex" });
+db.createCollection("alarmIncidents");
+db.alarmIncidents.createIndex({ status: 1, timeBegin: -1 }, { name: "alarmIncidentsStatusIndex" });
+db.alarmIncidents.createIndex({ timeBegin: -1 }, { name: "alarmIncidentsTimeIndex" });
 
 // Upgrades: createCollection above is a no-op for existing collections, so refresh their validators
 // (for example new protocol driver names). collMod does not revalidate existing documents.

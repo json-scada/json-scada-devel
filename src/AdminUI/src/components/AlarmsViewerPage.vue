@@ -224,6 +224,7 @@ const histLimited = ref(false)
 // Incidents mode
 const incidents = shallowRef([])
 const throttled = shallowRef(new Set())
+const incidentsLimited = ref(false)
 const incidentService = shallowRef(null)
 const ackingCard = ref('')
 const actionError = ref('')
@@ -332,7 +333,7 @@ const split = computed(() => {
   const skip = excluded.value
   const onlyUnacked = unackedOnly.value
   return splitIncidents(rows.value, incidents.value, throttled.value, (r) =>
-    !skip.has(r.station) && !skip.has(String(r.priority)) && (!onlyUnacked || !r.acked))
+    !skip.has(r.station) && !skip.has(String(r.priority)) && (!onlyUnacked || !r.acked), incidentsLimited.value)
 })
 const shownCount = computed(() => split.value
   ? split.value.cards.reduce((n, c) => n + c.shown - c.critical, 0) +
@@ -462,6 +463,7 @@ async function pollTick() {
     if (withIncidents) {
       incidents.value = r.incidents
       throttled.value = new Set(r.throttled)
+      incidentsLimited.value = r.limited
       incidentService.value = r.service
     }
     const prev = rows.value

@@ -120,6 +120,13 @@ async function listIncidents(mdb, params, rights) {
   // after the incidents: an alarm that arrives in between is a row of its own
   const r = await listAlarms(mdb, { ...params, mode: 'realtime' }, stations, { existingPointsOnly: true })
   if (r.error) throw new IncidentError(r.error)
+  if (r.limited) {
+    // those of priority 0 must never be known by the card only
+    const top = await listAlarms(mdb, { ...params, mode: 'realtime', priorityMax: 0 }, stations, { existingPointsOnly: true })
+    const listed = new Set(r.alarms.map((a) => a._id))
+    // older than all the others: the order stays newest first
+    r.alarms.push(...top.alarms.filter((a) => !listed.has(a._id)))
+  }
 
   const incidentOf = new Map()
   const byId = new Map()
