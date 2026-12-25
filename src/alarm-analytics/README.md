@@ -157,6 +157,23 @@ latency with the service on and off, then lets 10 points change 50 times per sec
 then enforced. It kills the driver and the service on the way, and checks the values, the alarms and the
 release at the end. Run it on an idle machine: latency is part of the result.
 
+Results on one development machine, 10,000 points, everything on the same host:
+
+| Case | Latency p50 | p99 | mongod CPU |
+|---|---|---|---|
+| 1,000 values/s, service off / on (mean of 4) | 51 / 52 ms | 90 / 189 ms | 147 / 153% |
+| 2,500 values/s, service off / on (mean of 4) | 254 / 242 ms | 540 / 554 ms | 203 / 205% |
+| 2,000 values/s, nothing chattering | 134 ms | 420 ms | 191% |
+| The same with 10 points at 50 changes/s, only observed | 11.7 s | 15.5 s | not comparable: the chain is saturated |
+| The same, throttled | 93 ms | 171 ms | 220% |
+| The same, shelved | 86 ms | 181 ms | 222% |
+
+The differences between off and on are smaller than those between equal runs. The 1,000/s p99 with the
+service on is one run of 424 ms. While nothing is wrong the service uses about 0.05% of a CPU core in
+MongoDB, and it opens no change stream. About 12 s of the flood passed before the driver cut it. The
+processor then needed 74 s to work through what was already waiting, because 2,000 values/s leave it little
+spare capacity.
+
 ### Long histories
 
 ```bash
