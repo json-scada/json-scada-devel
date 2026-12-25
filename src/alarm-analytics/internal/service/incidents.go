@@ -209,9 +209,9 @@ func (s *Incidents) setConnections() {
 // while it is down.
 type linkState struct{ down, up time.Time }
 
-// link takes an alarm of a status tag. The data processor raises it when the
-// connection gets online, and ends it when the connection is lost; a site can
-// change its alarmState to the opposite or to both changes.
+// link takes an alarm of a status tag: its value tells the state. The one that
+// a connection raises when it gets online is active until it is lost, which
+// raises an inactive one. A site can change this with alarmState.
 func (s *Incidents) link(a store.Alarm) {
 	conn, ok := s.conns[store.LinkOf(a.Tag)]
 	if !ok {
@@ -219,7 +219,8 @@ func (s *Incidents) link(a store.Alarm) {
 	}
 	online := jsmongo.ToFloat(a.Value, 0) != 0
 	s.linkChange(conn, online, a.Time)
-	if end := jsmongo.ToTime(a.Normal); !a.Active && !end.IsZero() {
+	// an alarm written inactive has the same time twice
+	if end := jsmongo.ToTime(a.Normal); !a.Active && end.After(a.Time) {
 		s.linkChange(conn, !online, end)
 	}
 }
@@ -330,8 +331,8 @@ func (s *Incidents) readPoints(ctx context.Context, alarms []store.Alarm) error 
 }
 
 // checkLinks reads the state of the connections that sent alarms without a
-// trusted source time: only for these it matters. The loss of a connection does
-// not write a new alarm.
+// trusted source time: only for these it matters. After a start the alarm of
+// the loss can be older than those read again.
 func (s *Incidents) checkLinks(ctx context.Context, alarms []store.Alarm) error {
 	tags := map[string]int{}
 	for _, a := range alarms {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
 	"math"
 	"os"
 	"path/filepath"
@@ -277,7 +278,7 @@ func runCheck(args []string) error {
 			}
 		}
 	}
-	if err := checkService(*dir, sc, inReal, c); err != nil {
+	if err := checkService(*dir, sc, inReal, got, c); err != nil {
 		return err
 	}
 	if c.bad > 0 {
@@ -289,7 +290,7 @@ func runCheck(args []string) error {
 
 // checkService compares the incidents that the service wrote during the run
 // with those of the memory model on the same alarms (topology: groups).
-func checkService(dir string, sc *sim.Scenario, alarms []scada.Alarm, c *checker) error {
+func checkService(dir string, sc *sim.Scenario, alarms []scada.Alarm, got []exportedAlarm, c *checker) error {
 	if _, err := os.Stat(filepath.Join(dir, "real-incidents.jsonl")); err != nil {
 		return nil // run without the service
 	}
@@ -339,12 +340,25 @@ func checkService(dir string, sc *sim.Scenario, alarms []scada.Alarm, c *checker
 			alarms[i].Source = alarms[i].Source.Add(shift)
 		}
 	}
+	// The service also sees the alarms of system tags, which tell it since
+	// when it knows the alarm rate.
+	run := *sc
+	site := *sc.Site
+	run.Site, site.Points = &site, maps.Clone(sc.Site.Points)
+	all := slices.Clone(alarms)
+	for i, a := range got {
+		if c.tags[a.Point] == "" {
+			site.Points[a.Point] = &scada.Point{ID: a.Point, Group1: "_System", Digital: true}
+			all = append(all, scada.Alarm{ID: i + 1, Point: a.Point, Time: start[0].Start.Add(time.Duration(a.Ms) * time.Millisecond), Value: a.Value, Active: a.Active})
+		}
+	}
+	slices.SortStableFunc(all, func(a, b scada.Alarm) int { return a.Time.Compare(b.Time) })
 	topo, err := sim.Topology("groups", sim.DefaultWeights(), sc.Site, sc.Seed)
 	if err != nil {
 		return err
 	}
 	cfg := correlator.Default()
-	memory := pipeline.Correlate(sc, alarms, cfg, topo)
+	memory := pipeline.Correlate(&run, all, cfg, topo)
 	key := func(list []correlator.Incident) string {
 		var out []string
 		for _, in := range list {

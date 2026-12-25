@@ -233,10 +233,19 @@ address.
 
 ## Known limits
 
-- **Flood of unrelated alarms** (60 per minute): the trip is found, but unrelated alarms of the same
-  station enter its incident, and some false incidents appear.
-- **Groups alone** cannot join stations: a trip that affects four stations gives up to four incidents.
-- **Two trips less than about a second apart** on connected equipment can become one incident.
+`simrun report` passes all 14 chatter cases and 69 of 120 incident cases (30 scenarios and sites, each with
+four topology sources, 200 seeds). Where a target fails:
+
+- **Flood of unrelated alarms** (60 per minute): only 25 to 54% of the alarm pairs in a card belong
+  together, and false incidents appear. The cause is still among the three in 90 to 99% of the trips. The
+  card warns.
+- **Quiet operation** (4 unrelated alarms per minute): 2 or 3 false incidents in about 20 hours on one of the
+  two sites.
+- **Groups alone** cannot join stations: a trip that affects four stations gives up to four incidents. On the
+  CIM demo network they also leave 8 to 26% of the pairs of one station outside. With the CIM model it is 3 to
+  5% in ordinary trips, and up to 13% when the event times are poor.
+- **Two trips less than about 2 seconds apart** on connected equipment can become one incident: 3 to 5 times
+  in about 330 trips, with a CIM network only.
 - **A slow oscillation of an analog across a limit**, below 60 changes per minute, is not throttled.
 - `hist` keeps one row per tag and millisecond. When the processor is behind, fast changes of one tag can
   be processed in the same millisecond and only one row stays, so the count can be a little low.

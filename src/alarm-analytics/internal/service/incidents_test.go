@@ -346,8 +346,11 @@ func testReconnection(t *testing.T, restart bool) {
 	for s.now.Before(down) {
 		s.step()
 	}
-	// the processor ends the alarm of the online connection
+	// the processor ends the alarm of the online connection and writes an
+	// inactive one of the loss
 	s.set("alarmsData", bson.M{"tag": linkTag}, bson.M{"active": false, "timeTagNormal": down})
+	s.insert("alarmsData", bson.M{"tag": linkTag, "pointKey": -2000.0, "group1": "_System", "timeTag": down, "value": 0.0,
+		"active": false, "ack": int32(0), "timeTagNormal": down})
 	s.set("realtimeData", bson.M{"tag": linkTag}, bson.M{"value": 0.0, "timeTag": down})
 	if restart {
 		s.in = NewIncidents(s.m, s.pg)

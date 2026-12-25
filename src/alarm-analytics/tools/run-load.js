@@ -21,7 +21,7 @@
 // entries that expire, and the release. Uses only its own disposable
 // containers, on loopback ports. See ../README.md.
 //
-//   node run-load.js [--parts baseline,observe,enforce,expiry] [--points 10000] [--repeat 4] [--queue] [--keep]
+//   node run-load.js [--parts baseline,observe,enforce,expiry] [--points 10000] [--repeat 4] [--rates 1000,2500] [--queue] [--keep]
 
 'use strict'
 
@@ -35,6 +35,7 @@ const { values: opts } = parseArgs({
   options: {
     points: { type: 'string', default: '10000' },
     repeat: { type: 'string', default: '4' },
+    rates: { type: 'string', default: '1000,2500' },
     parts: { type: 'string', default: 'baseline,observe,enforce,expiry' },
     queue: { type: 'boolean', default: false },
     keep: { type: 'boolean', default: false },
@@ -201,7 +202,7 @@ async function nothingWrong() {
     for (const on of i % 2 ? [true, false] : [false, true]) {
       if (on) await startService('enforce')
       facts[on ? 'streamsOn' : 'streamsOff'] = await changeStreams()
-      for (const rate of [1000, 2500]) await measure(`service ${on ? 'on' : 'off'}, ${rate}/s`, rate)
+      for (const rate of opts.rates.split(',').map(Number)) await measure(`service ${on ? 'on' : 'off'}, ${rate}/s`, rate)
       if (on) await chain.stop(chain.service)
     }
   check('change streams with the service on = off', facts.streamsOn === facts.streamsOff, `${facts.streamsOn}, ${facts.streamsOff}`)
