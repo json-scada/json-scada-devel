@@ -218,6 +218,11 @@ MongoDB, and it opens no change stream. About 12 s of the flood passed before th
 processor then needed 74 s to work through what was already waiting, because 2,000 values/s leave it little
 spare capacity.
 
+With the incidents added, 8 runs each at 1,000 values/s (medians, service off / on, other programs busy on the
+machine): p50 54 / 53 ms, p99 106 / 140 ms, mongod CPU 132 / 128%. The p99 of single runs spread from 83 to
+371 ms with the service off and from 79 to 1,020 ms with it on, so a small effect on the p99 is not excluded.
+With 100,000 alarms in the database the idle service makes about 40 indexed reads and writes in 30 s.
+
 ### Long histories
 
 ```bash
