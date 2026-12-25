@@ -103,14 +103,14 @@ func runTune(args []string) error {
 		sums := make([]map[string]*score.Incidents, len(specs))
 		for i := range sums {
 			sums[i] = map[string]*score.Incidents{}
-			for _, k := range sim.TopologyKinds {
+			for _, k := range sim.TunedKinds {
 				sums[i][k] = &score.Incidents{}
 			}
 		}
 		var mu sync.Mutex
 		parallel(len(runs), func(i int) {
 			r := runs[i]
-			for _, k := range sim.TopologyKinds {
+			for _, k := range sim.TunedKinds {
 				topo, _ := sim.Topology(k, s.w, r.sc.Site, r.sc.Seed)
 				in := score.ScoreIncidents(r.sc, r.alarms, pipeline.Correlate(r.sc, r.alarms, s.cfg, topo), s.cfg.OpenAt)
 				mu.Lock()
@@ -124,11 +124,11 @@ func runTune(args []string) error {
 			if specs[i].Name == "trip-flood" {
 				w = 0.15 // groups cannot separate a flood: it must not decide alone
 			}
-			for _, k := range sim.TopologyKinds {
+			for _, k := range sim.TunedKinds {
 				v += w * value(*sums[i][k], k)
 			}
 		}
-		return v / float64(len(specs)*len(sim.TopologyKinds))
+		return v / float64(len(specs)*len(sim.TunedKinds))
 	}
 
 	rng := rand.New(rand.NewPCG(*first, 5))

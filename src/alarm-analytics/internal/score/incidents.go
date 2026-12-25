@@ -25,6 +25,7 @@ type Incidents struct {
 	Top1, Top3              int
 	High, HighWrong         int
 	LargestTrip             int
+	Incidents, Warned       int // all, and those that warn of unrelated alarms
 }
 
 func pairs(n int) int { return n * (n - 1) / 2 }
@@ -48,6 +49,8 @@ func (s *Incidents) Add(o Incidents) {
 	s.Causes += o.Causes
 	s.Top1 += o.Top1
 	s.Top3 += o.Top3
+	s.Incidents += o.Incidents
+	s.Warned += o.Warned
 	s.High += o.High
 	s.HighWrong += o.HighWrong
 	s.LargestTrip = max(s.LargestTrip, o.LargestTrip)
@@ -90,6 +93,10 @@ func ScoreIncidents(sc *sim.Scenario, alarms []scada.Alarm, incidents []correlat
 	points := map[int]map[int]bool{}
 	incidentOf := map[int]int{} // alarm ID -> index + 1
 	for i, in := range incidents {
+		s.Incidents++
+		if in.Flood {
+			s.Warned++
+		}
 		for _, id := range in.Alarms {
 			incidentOf[id] = i + 1
 		}

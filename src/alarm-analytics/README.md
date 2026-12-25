@@ -112,7 +112,7 @@ loses supply when breakers open), never from the links the correlator uses.
 Two sites are used, both read from the demo seed files in `demo-docker/`:
 
 - `demo`: the points of the demo database with a small network written by hand, partly invented
-  (`internal/sim/data/demo-network.json`).
+  (`internal/sim/demo-network.json`).
 - `svedala`: the CIM network of the CIM-EMS demo, with simulated protection, supply and communication
   points. The model is from the ReliCapGrid project, under CC BY-SA 4.0.
 

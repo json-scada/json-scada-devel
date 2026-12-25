@@ -25,6 +25,8 @@ type CIM struct {
 	W     CIMWeights
 	Net   *network.Network
 	Spots map[int]Spot
+	// Areas places the points without a spot by their group1 and group2.
+	Areas map[Area]Spot
 
 	dist map[int][]int8 // by node
 	fed  map[int][]bool // nodes without supply when an equipment is out
@@ -34,6 +36,17 @@ type CIM struct {
 // NewCIM creates the topology of a network.
 func NewCIM(w CIMWeights, net *network.Network, spots map[int]Spot) *CIM {
 	return &CIM{W: w, Net: net, Spots: spots, dist: map[int][]int8{}, fed: map[int][]bool{}, on: net.NewState().Energized()}
+}
+
+func (c *CIM) spot(p *scada.Point) (Spot, bool) {
+	if s, ok := c.Spots[p.ID]; ok {
+		return s, true
+	}
+	if a, ok := AreaOf(p); ok {
+		s, ok := c.Areas[a]
+		return s, ok
+	}
+	return Spot{}, false
 }
 
 func (c *CIM) hops(from, to int) int {
@@ -69,8 +82,8 @@ func (c *CIM) feeds(equip, node int) bool {
 
 // Between implements Topology.
 func (c *CIM) Between(a, b *scada.Point) Link {
-	x, ok1 := c.Spots[a.ID]
-	y, ok2 := c.Spots[b.ID]
+	x, ok1 := c.spot(a)
+	y, ok2 := c.spot(b)
 	if !ok1 || !ok2 {
 		return Link{}
 	}
@@ -90,10 +103,10 @@ func (c *CIM) Between(a, b *scada.Point) Link {
 
 // Above implements Topology.
 func (c *CIM) Above(a, b *scada.Point) bool {
-	x, ok1 := c.Spots[a.ID]
-	y, ok2 := c.Spots[b.ID]
+	x, ok1 := c.spot(a)
+	y, ok2 := c.spot(b)
 	return ok1 && ok2 && x.Equip >= 0 && x.Equip != y.Equip && c.feeds(x.Equip, y.Node)
 }
 
 // Trusted implements Topology.
-func (c *CIM) Trusted(p *scada.Point) bool { _, ok := c.Spots[p.ID]; return ok }
+func (c *CIM) Trusted(p *scada.Point) bool { _, ok := c.spot(p); return ok }

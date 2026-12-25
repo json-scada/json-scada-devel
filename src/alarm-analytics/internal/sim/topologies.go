@@ -9,11 +9,7 @@ import (
 )
 
 // Weights are all the topology weights, together to be tuned.
-type Weights struct {
-	Groups topology.GroupWeights
-	Model  topology.ModelWeights
-	CIM    topology.CIMWeights
-}
+type Weights = topology.Weights
 
 // PlanWeights are the first proposal of the plan.
 func PlanWeights() Weights {
@@ -25,20 +21,19 @@ func PlanWeights() Weights {
 }
 
 // DefaultWeights are the weights found by simulation (simrun tune).
-func DefaultWeights() Weights {
-	return Weights{
-		Groups: topology.GroupWeights{Station: 0.4, Bay: 0.8, Device: 0.9},
-		Model:  topology.ModelWeights{Asset: 0.7, Sibling: 0},
-		CIM:    topology.CIMWeights{Near: 0.7, Decay: 0.6, Hops: 1, Fed: 0.5},
-	}
-}
+func DefaultWeights() Weights { return topology.DefaultWeights() }
 
 // unmodelled is the share of the points missing in the equipment models and
 // in the CIM bindings: real models are never complete.
 const unmodelled = 0.1
 
-// TopologyKinds are the topologies every trip runs with.
-var TopologyKinds = []string{"groups", "model", "cim"}
+// TunedKinds are the topologies the thresholds were tuned with.
+var TunedKinds = []string{"groups", "model", "cim"}
+
+// TopologyKinds are the topologies every trip runs with. In "bindings" only
+// the points that CIM-EMS binds are placed, as in the service: switches and
+// measurements. The others follow from their groups.
+var TopologyKinds = append(TunedKinds[:3:3], "bindings")
 
 // Topology builds what the correlator knows about a site. The points of
 // the scenario carry the groups, which can be damaged.
@@ -86,6 +81,19 @@ func Topology(kind string, w Weights, s *Site, seed uint64) (topology.Topology, 
 			m.Asset[id] = asset(key, level)
 		}
 		return topology.Combined{m, groups}, nil
+	case "bindings":
+		spots := map[int]topology.Spot{}
+		for _, id := range s.IDs {
+			pl := s.Places[id]
+			bound := pl.Role == RoleBreaker || pl.Role == RoleVoltage || pl.Role == RoleFlow ||
+				pl.Equip >= 0 && s.Net.Equipment[pl.Equip].Kind == network.Switch
+			if bound && pl.Node >= 0 {
+				spots[id] = topology.Spot{Equip: pl.Equip, Node: pl.Node}
+			}
+		}
+		c := topology.NewCIM(w.CIM, s.Net, spots)
+		c.Areas = topology.Areas(s.Net, spots, s.Points)
+		return topology.Combined{c, groups}, nil
 	case "cim":
 		spots := map[int]topology.Spot{}
 		for _, id := range s.IDs {

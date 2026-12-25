@@ -4,7 +4,9 @@
 package correlator
 
 import (
+	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"time"
 
@@ -43,6 +45,11 @@ type Config struct {
 	// incident needs more points. 0 turns this off.
 	Noise float64
 	Late  time.Duration // late alarms still join by source time
+	// Flood is the share of the points that may be unrelated alarms from which
+	// an incident warns of it. FloodRate does the same for the alarms of the
+	// whole site before the event, per minute.
+	Flood     float64
+	FloodRate float64
 	// Burst is how long after a reconnection the alarms without a trusted
 	// source time are taken as changes found late.
 	Burst time.Duration
@@ -53,7 +60,7 @@ func Default() Config {
 	return Config{
 		Tau: 5 * time.Second, Effect: 45 * time.Second, Instant: time.Second, Before: 2 * time.Second,
 		MinLink: 0.25, OpenAt: 5, OpenPlain: 15, Core: 3, CoreTime: 4 * time.Second, Chatter: 5, Noise: 1,
-		Quiet: 30 * time.Second, MaxAge: 2 * time.Minute, Late: 15 * time.Minute, Burst: time.Minute,
+		Quiet: 30 * time.Second, MaxAge: 2 * time.Minute, Late: 15 * time.Minute, Burst: time.Minute, Flood: 0.08, FloodRate: 20,
 	}
 }
 
@@ -62,7 +69,30 @@ type Cause struct {
 	Point      int
 	Confidence string // high, medium or low
 	Score      float64
-	Reasons    []string
+	Above      int // members it feeds or contains
+	Reasons    []Reason
+}
+
+// Reason is why a cause is proposed. The codes are part of the contract of
+// alarmIncidents: the viewer translates them.
+type Reason struct {
+	Code string // a kind of KindOf, or first, after, above
+	N    int    // first, after: ms to the next or from the first; above: members
+	Of   int    // above: other members
+}
+
+func (r Reason) String() string {
+	switch r.Code {
+	case "first":
+		if r.N > 0 {
+			return fmt.Sprintf("first by %d ms", r.N)
+		}
+	case "after":
+		return fmt.Sprintf("%d ms after the first", r.N)
+	case "above":
+		return fmt.Sprintf("above %d of %d", r.N, r.Of)
+	}
+	return r.Code
 }
 
 // Incident is a group of alarms with a common origin.
@@ -75,7 +105,11 @@ type Incident struct {
 	Opened    time.Time
 	Burst     bool // changes found after a reconnection
 	Connected int  // connection of a burst
-	Causes    []Cause
+	Closed    bool // takes no new alarm, except late ones; set by Changes
+	// Flood tells that the stations had so many alarms before the event that
+	// some of these may be unrelated.
+	Flood  bool
+	Causes []Cause
 }
 
 type member struct {
@@ -83,7 +117,8 @@ type member struct {
 	alarms []int
 	first  time.Time // event time of the first alarm
 	last   time.Time
-	exact  bool // first is a trusted source time
+	exact  bool        // first is a trusted source time
+	acts   []time.Time // of a protection operation or breaker change
 }
 
 type group struct {
@@ -97,7 +132,12 @@ type group struct {
 	acts    []time.Time // event times of protection operations and breaker changes
 	burst   int         // connection + 1, 0 for a normal incident
 	alarms  int
+	dirty   bool // changed since the last Changes
+	shut    bool // told as closed
 }
+
+// link is the last time a connection was lost.
+type link struct{ down, up time.Time }
 
 // Correlator is not safe for concurrent use.
 type Correlator struct {
@@ -107,28 +147,44 @@ type Correlator struct {
 	groups []*group
 	done   []*group
 	nextID int
-	online map[int]time.Time // last reconnection by connection
-	seen   map[int]bool
+	links  map[int]link
+	seen   map[int]time.Time // arrival of the known alarms
+	merged [][2]int
 	noise  noise
 }
 
 // New creates a correlator. points must hold every point of the alarms.
 func New(cfg Config, topo topology.Topology, points map[int]*scada.Point) *Correlator {
 	return &Correlator{cfg: cfg, topo: topo, points: points, nextID: 1,
-		online: map[int]time.Time{}, seen: map[int]bool{}}
+		links: map[int]link{}, seen: map[int]time.Time{}}
 }
 
 // Reconnected tells that a connection returned online.
-func (c *Correlator) Reconnected(conn int, at time.Time) { c.online[conn] = at }
+func (c *Correlator) Reconnected(conn int, at time.Time) { c.Link(conn, at, at) }
+
+// Link tells when a connection was lost, and when it returned: zero while it
+// is still down. Its state is published some seconds late, so the values of
+// the interrogation can come before it.
+func (c *Correlator) Link(conn int, down, up time.Time) { c.links[conn] = link{down, up} }
+
+// changedOffline tells whether an alarm without a source time is a change that
+// happened while its connection was down.
+func (c *Correlator) changedOffline(conn int, at time.Time) bool {
+	l, ok := c.links[conn]
+	return ok && !at.Before(l.down) && (l.up.IsZero() || at.Sub(l.up) <= c.cfg.Burst)
+}
+
+// SetTopology changes the links used for the next alarms.
+func (c *Correlator) SetTopology(t topology.Topology) { c.topo = t }
 
 // Add processes new alarms, in arrival order. Known alarms are skipped.
 func (c *Correlator) Add(alarms []scada.Alarm) {
 	for i := range alarms {
 		a := &alarms[i]
-		if c.seen[a.ID] {
+		if _, ok := c.seen[a.ID]; ok {
 			continue
 		}
-		c.seen[a.ID] = true
+		c.seen[a.ID] = a.Time
 		if p := c.points[a.Point]; p != nil {
 			c.add(a, p)
 		}
@@ -139,7 +195,7 @@ func (c *Correlator) add(a *scada.Alarm, p *scada.Point) {
 	c.expire(a.Time)
 	at, exact := c.eventTime(a)
 	defer c.noise.add(p, a.Time)
-	if on, ok := c.online[p.Connection]; ok && !exact && !a.Time.Before(on) && a.Time.Sub(on) <= c.cfg.Burst {
+	if !exact && c.changedOffline(p.Connection, a.Time) {
 		c.addBurst(a, p, at)
 		return
 	}
@@ -222,8 +278,10 @@ func (c *Correlator) put(g *group, a *scada.Alarm, p *scada.Point, at time.Time,
 	m.alarms = append(m.alarms, a.ID)
 	if isAct(p) {
 		g.acts = append(g.acts, at)
+		m.acts = append(m.acts, at)
 	}
 	g.alarms++
+	g.dirty = true
 	if g.begin.IsZero() || at.Before(g.begin) {
 		g.begin = at
 	}
@@ -310,6 +368,7 @@ func (c *Correlator) merge(into, from *group) {
 		m := from.members[id]
 		if t := into.members[id]; t != nil {
 			t.alarms = append(t.alarms, m.alarms...)
+			t.acts = append(t.acts, m.acts...)
 			if m.first.Before(t.first) {
 				t.first, t.exact = m.first, m.exact
 			}
@@ -322,6 +381,8 @@ func (c *Correlator) merge(into, from *group) {
 		into.order = append(into.order, id)
 	}
 	into.alarms += from.alarms
+	into.dirty = true
+	c.merged = append(c.merged, [2]int{from.id, into.id})
 	into.acts = append(into.acts, from.acts...)
 	if from.begin.Before(into.begin) {
 		into.begin = from.begin
@@ -439,21 +500,110 @@ func (c *Correlator) Incidents() []Incident {
 	var out []Incident
 	for _, gs := range [][]*group{c.done, c.groups} {
 		for _, g := range gs {
-			if g.opened.IsZero() {
-				continue
+			if !g.opened.IsZero() {
+				out = append(out, c.incident(g))
 			}
-			in := Incident{ID: g.id, Points: c.steady(g, c.relevant(g)), Begin: g.begin, Last: g.joined, Opened: g.opened}
-			for _, id := range in.Points {
-				in.Alarms = append(in.Alarms, g.members[id].alarms...)
-			}
-			if g.burst != 0 {
-				in.Burst, in.Connected = true, g.burst-1
-			} else {
-				in.Causes = c.causes(g)
-			}
-			out = append(out, in)
 		}
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+func (c *Correlator) incident(g *group) Incident {
+	in := Incident{ID: g.id, Points: c.steady(g, c.relevant(g)), Begin: g.begin, Last: g.joined, Opened: g.opened}
+	for _, id := range in.Points {
+		in.Alarms = append(in.Alarms, g.members[id].alarms...)
+	}
+	if g.burst != 0 {
+		in.Burst, in.Connected = true, g.burst-1
+	} else {
+		in.Causes = c.causes(g)
+		in.Flood = c.usual(g, g.joined, c.noise.mean) > c.cfg.Flood*float64(len(in.Points)) ||
+			60*c.noise.mean(site, g.begin) >= c.cfg.FloodRate
+	}
+	return in
+}
+
+// Changes returns the incidents that changed since the last call, and the
+// merges since then, as pairs of IDs: the second one took the alarms of the
+// first one, which can be unknown to the caller.
+func (c *Correlator) Changes(now time.Time) ([]Incident, [][2]int) {
+	var out []Incident
+	for _, g := range c.groups {
+		if g.opened.IsZero() {
+			continue
+		}
+		if shut := c.closed(g, now); g.dirty || shut != g.shut {
+			g.dirty, g.shut = false, shut
+			in := c.incident(g)
+			in.Closed = shut
+			out = append(out, in)
+		}
+	}
+	merged := c.merged
+	c.merged = nil
+	return out, merged
+}
+
+// Prune forgets what no later alarm needs. Alarms that arrived before the
+// given time must not be added again.
+func (c *Correlator) Prune(now, before time.Time) {
+	c.expire(now)
+	c.done = nil
+	for id, t := range c.seen {
+		if t.Before(before) {
+			delete(c.seen, id)
+		}
+	}
+}
+
+// Groups is the number of groups in memory, candidates included.
+func (c *Correlator) Groups() int { return len(c.groups) }
+
+// Live returns the IDs of the groups in memory.
+func (c *Correlator) Live() map[int]bool {
+	out := make(map[int]bool, len(c.groups))
+	for _, g := range c.groups {
+		out[g.id] = true
+	}
+	return out
+}
+
+// Holds returns the alarms of the groups in memory.
+func (c *Correlator) Holds() map[int]bool {
+	out := map[int]bool{}
+	for _, g := range c.groups {
+		for _, m := range g.members {
+			for _, a := range m.alarms {
+				out[a] = true
+			}
+		}
+	}
+	return out
+}
+
+// Remove takes an alarm out of its incident, as an operator asked. It never
+// joins another one.
+func (c *Correlator) Remove(alarm int) {
+	for _, g := range c.groups {
+		for i, id := range g.order {
+			m := g.members[id]
+			k := slices.Index(m.alarms, alarm)
+			if k < 0 {
+				continue
+			}
+			m.alarms = slices.Delete(m.alarms, k, k+1)
+			g.alarms--
+			g.dirty = true
+			if len(m.alarms) == 0 {
+				delete(g.members, id)
+				g.order = slices.Delete(g.order, i, i+1)
+				g.acts = nil
+				for _, id := range g.order {
+					g.acts = append(g.acts, g.members[id].acts...)
+				}
+			}
+			return
+		}
+	}
 }

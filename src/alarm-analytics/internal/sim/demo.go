@@ -13,7 +13,7 @@ import (
 	"alarm-analytics/internal/scada"
 )
 
-//go:embed data/demo-network.json
+//go:embed demo-network.json
 var demoNetwork []byte
 
 type demoFile struct {

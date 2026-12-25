@@ -90,8 +90,8 @@ func runScore(args []string) error {
 		return err
 	}
 	w, cfg := sim.DefaultWeights(), correlator.Default()
-	fmt.Printf("| Scenario | Site | Topology | Trips | Largest | Right pairs | Found pairs | In the station | Fragments | Missed | False | Merged | Cause 1st | Cause in 3 | High, wrong |\n")
-	fmt.Printf("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|\n")
+	fmt.Printf("| Scenario | Site | Topology | Trips | Largest | Right pairs | Found pairs | In the station | Fragments | Missed | False | Merged | Cause 1st | Cause in 3 | High, wrong | Warned |\n")
+	fmt.Printf("|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|---|\n")
 	for _, spec := range specs {
 		for _, sn := range strings.Split(*sites, ",") {
 			site, err := loadSite(sn)
@@ -103,9 +103,9 @@ func runScore(args []string) error {
 				if err != nil {
 					return err
 				}
-				fmt.Printf("| %s | %s | %s | %d | %d | %.1f%% | %.1f%% | %.1f%% | %d | %d | %d | %d | %.1f%% | %.1f%% | %d, %d |\n", spec.Name, sn, kind,
+				fmt.Printf("| %s | %s | %s | %d | %d | %.1f%% | %.1f%% | %.1f%% | %d | %d | %d | %d | %.1f%% | %.1f%% | %d, %d | %d of %d |\n", spec.Name, sn, kind,
 					total.Trips, total.LargestTrip, 100*total.Precision(), 100*total.Recall(), 100*total.StationRecall(), total.Fragments, total.Missed, total.False,
-					total.Merged, 100*total.Top1Rate(), 100*total.Top3Rate(), total.High, total.HighWrong)
+					total.Merged, 100*total.Top1Rate(), 100*total.Top3Rate(), total.High, total.HighWrong, total.Warned, total.Incidents)
 			}
 		}
 	}

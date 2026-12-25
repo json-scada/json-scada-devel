@@ -114,3 +114,138 @@ func TestRepeatingPointLeavesTheIncident(t *testing.T) {
 		t.Fatalf("%+v", in)
 	}
 }
+
+func trip(a func(int, int) scada.Alarm, first, points int) []scada.Alarm {
+	var out []scada.Alarm
+	for i := range points {
+		out = append(out, a(first+i, i*100))
+	}
+	return out
+}
+
+func TestChanges(t *testing.T) {
+	c, a := setup(t)
+	alarms := trip(a, 100, 8)
+	c.Add(alarms[:4])
+	if in, _ := c.Changes(t0.Add(time.Second)); len(in) != 0 {
+		t.Fatalf("a candidate was told: %+v", in)
+	}
+	c.Add(alarms[4:])
+	in, _ := c.Changes(t0.Add(time.Second))
+	if len(in) != 1 || in[0].Closed || len(in[0].Alarms) != 8 {
+		t.Fatalf("%+v", in)
+	}
+	if in, _ := c.Changes(t0.Add(2 * time.Second)); len(in) != 0 {
+		t.Fatalf("told again without a change: %+v", in)
+	}
+	in, _ = c.Changes(t0.Add(time.Minute))
+	if len(in) != 1 || !in[0].Closed {
+		t.Fatalf("want the incident closed: %+v", in)
+	}
+	c.Prune(t0.Add(time.Hour), t0.Add(30*time.Minute))
+	if c.Groups() != 0 || len(c.seen) != 0 || len(c.Incidents()) != 0 {
+		t.Fatal("old memory is kept")
+	}
+}
+
+func TestMergeIsTold(t *testing.T) {
+	points := map[int]*scada.Point{}
+	station(100, "A", points)
+	for i := 110; i < 130; i++ {
+		points[i].Group2 = "BAY2"
+	}
+	// only the point 110 relates to both bays
+	c := New(Default(), topology.Combined{bays{points[110]}}, points)
+	id := 0
+	a := func(p, ms int) scada.Alarm {
+		id++
+		at := t0.Add(time.Duration(ms) * time.Millisecond)
+		return scada.Alarm{ID: id, Point: p, Time: at, Source: at, SourceOK: true}
+	}
+	c.Add(trip(a, 100, 8))
+	c.Add(trip(a, 111, 19))
+	in, _ := c.Changes(t0.Add(3 * time.Second))
+	if len(in) != 2 {
+		t.Fatalf("%+v", in)
+	}
+	c.Add([]scada.Alarm{a(110, 1000)})
+	after, merged := c.Changes(t0.Add(3 * time.Second))
+	if len(after) != 1 || len(merged) != 1 || merged[0] != [2]int{in[1].ID, in[0].ID} || len(after[0].Points) != 28 {
+		t.Fatalf("merged %v, incidents %+v", merged, after)
+	}
+}
+
+// bays joins the points of a bay, and one point with all.
+type bays struct{ both *scada.Point }
+
+func (b bays) Between(x, y *scada.Point) topology.Link {
+	if x == b.both || y == b.both || x.Group2 == y.Group2 {
+		return topology.Link{Weight: 0.9}
+	}
+	return topology.Link{}
+}
+func (bays) Above(_, _ *scada.Point) bool { return false }
+func (bays) Trusted(*scada.Point) bool    { return false }
+
+func TestRemovedAlarmStaysOut(t *testing.T) {
+	c, a := setup(t)
+	alarms := trip(a, 100, 8)
+	c.Add(alarms)
+	c.Changes(t0)
+	c.Remove(alarms[0].ID)
+	c.Add(alarms)
+	in, _ := c.Changes(t0.Add(time.Second))
+	if len(in) != 1 || len(in[0].Alarms) != 7 || len(in[0].Causes) == 0 || in[0].Causes[0].Point != 101 {
+		t.Fatalf("%+v", in)
+	}
+	c.Remove(12345) // unknown: no effect
+}
+
+func TestChangesFoundBeforeTheLinkIsTold(t *testing.T) {
+	c, a := setup(t)
+	c.Link(0, t0.Add(-time.Minute), time.Time{}) // still told as down
+	for i := range 10 {
+		x := a(100+i, 1000+i)
+		x.SourceOK = false
+		c.Add([]scada.Alarm{x})
+	}
+	if in := c.Incidents(); len(in) != 1 || !in[0].Burst {
+		t.Fatalf("%+v", in)
+	}
+}
+
+func TestFirstTellsItsMargin(t *testing.T) {
+	points := map[int]*scada.Point{}
+	station(100, "A", points)
+	points[102].StateOn, points[102].IsEvent, points[102].Group2 = "OPERATED", true, "BAY2"
+	c := New(Default(), topology.Groups{W: topology.GroupWeights{Station: 0.4, Bay: 0.8, Device: 0.9}}, points)
+	for i, ms := range []int{0, 60, 38, 500, 600, 700} {
+		at := t0.Add(time.Duration(ms) * time.Millisecond)
+		c.Add([]scada.Alarm{{ID: i, Point: 100 + i, Time: at, Source: at, SourceOK: true}})
+	}
+	in := c.Incidents()
+	if len(in) != 1 || len(in[0].Causes) < 2 {
+		t.Fatalf("%+v", in)
+	}
+	r := in[0].Causes[0].Reasons
+	if len(r) != 2 || r[0].Code != "protectionOperated" || r[1] != (Reason{Code: "first", N: 38}) {
+		t.Fatalf("reasons %v", r)
+	}
+}
+
+// A storm of a whole site: every alarm looks at the members of its incident.
+func BenchmarkStorm(b *testing.B) {
+	points := map[int]*scada.Point{}
+	for i := range 10000 {
+		points[i] = &scada.Point{ID: i, Group1: "A", Group2: string(rune('a' + i%20)), Digital: true, StateOn: "FAILURE"}
+	}
+	points[0].StateOn, points[0].IsEvent = "OPERATED", true
+	for b.Loop() {
+		c := New(Default(), topology.Groups{W: topology.DefaultWeights().Groups}, points)
+		for i := range 10000 {
+			at := t0.Add(time.Duration(i) * 2 * time.Millisecond)
+			c.Add([]scada.Alarm{{ID: i, Point: i, Time: at, Source: at, SourceOK: true}})
+		}
+		c.Changes(t0.Add(time.Minute))
+	}
+}

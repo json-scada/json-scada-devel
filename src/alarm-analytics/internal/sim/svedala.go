@@ -5,16 +5,14 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
-	"encoding/xml"
-	"errors"
 	"fmt"
-	"io"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"sync"
 
+	"alarm-analytics/internal/cgmes"
 	"alarm-analytics/internal/network"
 	"alarm-analytics/internal/scada"
 )
@@ -29,63 +27,6 @@ const (
 	svedalaConnection = 91
 	svedalaExtraID    = 95000001 // first added point
 )
-
-type cimObject struct {
-	class string
-	props map[string]string
-}
-
-// parseCIM reads the objects of a CIM/XML profile into objs.
-func parseCIM(r io.Reader, objs map[string]*cimObject) error {
-	dec := xml.NewDecoder(r)
-	var obj *cimObject
-	var prop string
-	var val strings.Builder
-	depth := 0
-	for {
-		tok, err := dec.Token()
-		if errors.Is(err, io.EOF) {
-			return nil
-		}
-		if err != nil {
-			return err
-		}
-		switch e := tok.(type) {
-		case xml.StartElement:
-			depth++
-			switch depth {
-			case 2:
-				id := ""
-				for _, a := range e.Attr {
-					if a.Name.Local == "ID" || a.Name.Local == "about" {
-						id = strings.TrimLeft(a.Value, "#_")
-					}
-				}
-				if obj = objs[id]; obj == nil {
-					obj = &cimObject{class: e.Name.Local, props: map[string]string{}}
-					objs[id] = obj
-				}
-			case 3:
-				prop = e.Name.Local
-				val.Reset()
-				for _, a := range e.Attr {
-					if a.Name.Local == "resource" {
-						val.WriteString(strings.TrimLeft(a.Value, "#_"))
-					}
-				}
-			}
-		case xml.CharData:
-			if depth == 3 {
-				val.Write(e)
-			}
-		case xml.EndElement:
-			if depth == 3 {
-				obj.props[prop] = strings.TrimSpace(val.String())
-			}
-			depth--
-		}
-	}
-}
 
 func svedalaPackage(root string) (*zip.Reader, error) {
 	docs, err := readDocs(filepath.Join(root, "demo-docker", "mongo_seed", "files", "demo_cim_artifacts_chunks.json"))
@@ -135,109 +76,12 @@ func loadSvedala() (*Site, error) {
 	if err != nil {
 		return nil, err
 	}
-	objs := map[string]*cimObject{}
-	for _, part := range []string{"_EQ_", "_SSH_"} {
-		for _, f := range zr.File {
-			if !strings.Contains(f.Name, part) {
-				continue
-			}
-			r, err := f.Open()
-			if err != nil {
-				return nil, err
-			}
-			err = parseCIM(r, objs)
-			r.Close()
-			if err != nil {
-				return nil, fmt.Errorf("%s: %w", f.Name, err)
-			}
-		}
+	m, err := cgmes.Read(zr)
+	if err != nil {
+		return nil, err
 	}
-	ids := make([]string, 0, len(objs))
-	for id := range objs {
-		ids = append(ids, id)
-	}
-	sort.Strings(ids)
-
-	type term struct {
-		seq  int
-		node string
-	}
-	terms := map[string][]term{}
-	for _, id := range ids {
-		if o := objs[id]; o.class == "Terminal" {
-			seq, _ := strconv.Atoi(o.props["ACDCTerminal.sequenceNumber"])
-			ce := o.props["Terminal.ConductingEquipment"]
-			terms[ce] = append(terms[ce], term{seq, o.props["Terminal.ConnectivityNode"]})
-		}
-	}
-	name := func(id string) string {
-		if o := objs[id]; o != nil {
-			return o.props["IdentifiedObject.name"]
-		}
-		return ""
-	}
-	// levelOf returns the voltage level that holds a connectivity node
-	levelOf := func(node string) string {
-		if o := objs[node]; o != nil {
-			return o.props["ConnectivityNode.ConnectivityNodeContainer"]
-		}
-		return ""
-	}
-	level := func(vl string) (station, lev string, kv float64) {
-		o := objs[vl]
-		if o == nil || o.class != "VoltageLevel" {
-			return "", "", 0
-		}
-		if b := objs[o.props["VoltageLevel.BaseVoltage"]]; b != nil {
-			kv, _ = strconv.ParseFloat(b.props["BaseVoltage.nominalVoltage"], 64)
-		}
-		return name(o.props["VoltageLevel.Substation"]), o.props["IdentifiedObject.name"], kv
-	}
-
-	kinds := map[string]network.Kind{
-		"Breaker": network.Breaker, "Disconnector": network.Switch, "BusbarSection": network.Busbar,
-		"ACLineSegment": network.Line, "PowerTransformer": network.Transformer, "ConformLoad": network.Load,
-		"LinearShuntCompensator": network.Capacitor, "NonlinearShuntCompensator": network.Capacitor,
-		"SynchronousMachine": network.Source, "EquivalentInjection": network.Source,
-	}
-	s := &Site{Name: "svedala", Points: map[int]*scada.Point{}, Net: network.New(), Places: map[int]Place{}}
-	n := s.Net
-	for _, id := range ids {
-		o := objs[id]
-		kind, ok := kinds[o.class]
-		if !ok || len(terms[id]) == 0 {
-			continue
-		}
-		ts := terms[id]
-		sort.Slice(ts, func(i, j int) bool { return ts[i].seq < ts[j].seq })
-		var nodes []int
-		for _, t := range ts {
-			nodes = append(nodes, n.Node(t.node))
-		}
-		st, lev, kv := level(levelOf(ts[0].node))
-		if kind == network.Transformer && st == "" && len(ts) > 1 {
-			st, lev, kv = level(levelOf(ts[1].node))
-		}
-		closed := o.props["Switch.open"] != "true"
-		if kind != network.Breaker && kind != network.Switch {
-			closed = o.props["Equipment.inService"] != "false"
-		}
-		n.Add(network.Equipment{Key: id, Kind: kind, Name: o.props["IdentifiedObject.name"],
-			Station: st, Level: lev, KV: kv, Nodes: nodes, Closed: closed})
-	}
-
-	// a busbar node of every voltage level, for its voltage point
-	levelNode := map[string]int{}
-	for _, id := range ids {
-		if objs[id].class == "BusbarSection" && len(terms[id]) > 0 {
-			nd := terms[id][0].node
-			if vl := levelOf(nd); vl != "" {
-				if _, ok := levelNode[vl]; !ok {
-					levelNode[vl] = n.Node(nd)
-				}
-			}
-		}
-	}
+	n := m.Net
+	s := &Site{Name: "svedala", Points: map[int]*scada.Point{}, Net: n, Places: map[int]Place{}}
 
 	docs, err := readDocs(filepath.Join(root, "demo-docker", "mongo_seed", "files", "demo_cim_data.json"))
 	if err != nil {
@@ -265,13 +109,12 @@ func loadSvedala() (*Site, error) {
 				pl.Role = RoleBreaker
 			}
 		} else if len(addr) == 3 && addr[2] == "V" {
-			nd, ok := levelNode[addr[0]]
+			nd, ok := m.Busbar[addr[0]]
 			if !ok {
 				continue
 			}
-			_, _, kv := level(addr[0])
 			pl.Role, pl.Node = RoleVoltage, nd
-			setUndervoltage(p, kv)
+			setUndervoltage(p, m.Level(addr[0]).KV)
 		} else if len(addr) == 3 {
 			eq := n.Find(addr[0])
 			side, _ := strconv.Atoi(addr[1])
@@ -303,7 +146,8 @@ func loadSvedala() (*Site, error) {
 			functions = []string{"87", "50"}
 		}
 		for side, nd := range e.Nodes {
-			st, lev, _ := level(levelOf(terms[e.Key][side].node))
+			l := m.Side(e.Key, side)
+			st, lev := l.Station, l.Name
 			if st == "" {
 				continue
 			}
@@ -320,16 +164,11 @@ func loadSvedala() (*Site, error) {
 			add(RoleComm, i, nd, base+";COMM", "Relay communication "+e.Name, "NO_COMMS", st, lev, 1, 3, false)
 		}
 	}
-	vls := make([]string, 0, len(levelNode))
-	for vl := range levelNode {
-		vls = append(vls, vl)
-	}
-	sort.Strings(vls)
-	for _, vl := range vls {
-		st, lev, _ := level(vl)
-		add(RoleSupply, -1, levelNode[vl], st+";"+lev+";AUXAC", "Auxiliary AC supply lost", "ALARMED", st, "Auxiliary", 1, 1, false)
-		add(RoleSupply, -1, levelNode[vl], st+";"+lev+";CHARGER", "Battery charger fault", "ALARMED", st, "Auxiliary", 1, 1, false)
-		add(RoleComm, -1, levelNode[vl], st+";"+lev+";GATEWAY", "Bay controller communication", "NO_COMMS", st, "Auxiliary", 1, 2, false)
+	for _, vl := range m.Levels() {
+		st, lev := m.Level(vl).Station, m.Level(vl).Name
+		add(RoleSupply, -1, m.Busbar[vl], st+";"+lev+";AUXAC", "Auxiliary AC supply lost", "ALARMED", st, "Auxiliary", 1, 1, false)
+		add(RoleSupply, -1, m.Busbar[vl], st+";"+lev+";CHARGER", "Battery charger fault", "ALARMED", st, "Auxiliary", 1, 1, false)
+		add(RoleComm, -1, m.Busbar[vl], st+";"+lev+";GATEWAY", "Bay controller communication", "NO_COMMS", st, "Auxiliary", 1, 2, false)
 	}
 	s.index()
 	return s, nil

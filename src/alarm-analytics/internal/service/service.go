@@ -28,7 +28,7 @@ import (
 // Identity of the service in protocolDriverInstances.
 const (
 	DriverName = "ALARM-ANALYTICS"
-	Version    = "0.1.0"
+	Version    = "0.2.0"
 )
 
 // Service is one instance.
@@ -40,6 +40,7 @@ type Service struct {
 	enabled    atomic.Bool
 	mu         sync.Mutex
 	status     Status
+	incidents  IncidentStatus
 }
 
 // Run works until the context ends or the instance is disabled.
@@ -56,6 +57,9 @@ func (s *Service) Run(ctx context.Context) error {
 		return err
 	}
 	if err := m.EnsureIndexes(ctx); err != nil {
+		jslog.Log(jslog.LevelBasic, "Error creating the indexes: %v", err)
+	}
+	if err := m.EnsureIncidentIndexes(ctx); err != nil {
 		jslog.Log(jslog.LevelBasic, "Error creating the indexes: %v", err)
 	}
 	if err := m.CreateSystemPoint(ctx, budgetKey, BudgetTag, "Too Many Chattering Points", "TOO MANY", "NORMAL"); err != nil {
@@ -79,41 +83,65 @@ func (s *Service) Run(ctx context.Context) error {
 	}
 	go s.redundancy.Run(ctx)
 
+	var wg sync.WaitGroup
+	// on its own: the incidents do not wait for the historian
+	wg.Go(func() {
+		var in *Incidents
+		s.loop(ctx, "Incidents", PollPeriod, func() { in = nil }, func(ctx context.Context, now time.Time) error {
+			if in == nil {
+				in = NewIncidents(m, pg)
+			}
+			err := in.Tick(ctx, now)
+			in.Status.Error = errorText(err)
+			s.mu.Lock()
+			s.incidents = in.Status
+			s.mu.Unlock()
+			return err
+		})
+	})
 	var c *Chatter
+	s.loop(ctx, "Chatter control", TickPeriod, func() { c = nil }, func(ctx context.Context, now time.Time) error {
+		if c == nil {
+			c = NewChatter(m, pg)
+		}
+		err := c.Tick(ctx, now)
+		c.Status.Error = errorText(err)
+		s.mu.Lock()
+		s.status = c.Status
+		s.mu.Unlock()
+		return err
+	})
+	wg.Wait()
+	return nil
+}
+
+// loop calls work in a period while this node is the active one, and logs
+// each error once. reset drops the memory: work starts again from the
+// database.
+func (s *Service) loop(ctx context.Context, name string, period time.Duration, reset func(), work func(context.Context, time.Time) error) {
 	last := ""
-	t := time.NewTicker(TickPeriod)
+	t := time.NewTicker(period)
 	defer t.Stop()
 	for {
 		select {
 		case <-ctx.Done():
-			return nil
+			return
 		case now := <-t.C:
 			if !s.redundancy.Active() {
-				c = nil // starts again from the database
+				reset()
 				continue
 			}
-			if c == nil {
-				c = NewChatter(m, pg)
-			}
 			tctx, cancel := context.WithTimeout(ctx, 30*time.Second)
-			err := c.Tick(tctx, now)
+			text := errorText(work(tctx, now))
 			cancel()
-			text := ""
-			if err != nil && ctx.Err() == nil {
-				text = err.Error()
-			}
-			if text != last {
+			if text != last && ctx.Err() == nil {
 				if text == "" {
-					jslog.Log(jslog.LevelBasic, "Working normally again")
+					jslog.Log(jslog.LevelBasic, "%s: working normally again", name)
 				} else {
-					jslog.Log(jslog.LevelBasic, "Error: %s", text)
+					jslog.Log(jslog.LevelBasic, "%s: %s", name, text)
 				}
 				last = text
 			}
-			c.Status.Error = text
-			s.mu.Lock()
-			s.status = c.Status
-			s.mu.Unlock()
 		}
 	}
 }
@@ -121,7 +149,7 @@ func (s *Service) Run(ctx context.Context) error {
 // writeStats publishes the state of the service with its keep-alive.
 func (s *Service) writeStats(db *mongo.Database) {
 	s.mu.Lock()
-	st := s.status
+	st, in := s.status, s.incidents
 	s.mu.Unlock()
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -131,7 +159,9 @@ func (s *Service) writeStats(db *mongo.Database) {
 			"stats": bson.M{"nodeName": s.Config.NodeName, "timeTag": time.Now(),
 				"historianLagSeconds": math.Round(st.Lag.Seconds()), "throttled": float64(st.Throttled),
 				"shelved": float64(st.Shelved), "manual": float64(st.Manual), "needsReview": float64(st.NeedsReview),
-				"error": st.Error}}})
+				"error": st.Error, "incidents": float64(in.Active), "incidentsBehindSeconds": math.Round(in.Behind.Seconds()),
+				"incidentsError": in.Error, "topologyError": in.TopologyText,
+				"pointsInModels": float64(in.Models), "pointsInCIM": float64(in.CIM)}}})
 	if err != nil {
 		jslog.Log(jslog.LevelDetailed, "Error writing the statistics: %v", err)
 	}
