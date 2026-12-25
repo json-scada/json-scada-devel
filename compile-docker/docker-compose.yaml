@@ -42,6 +42,8 @@ services:
                     go build -ldflags='-s -w' -o /publish_bin/bacnet-client ./cmd/bacnetclient &&
                     cd /src/iec61131-go &&
                     go build -ldflags='-s -w' -o /publish_bin/iec61131-runtime ./cmd/iec61131runtime &&
+                    cd /src/alarm-analytics &&
+                    go build -ldflags='-s -w' -o /publish_bin/alarm-analytics ./cmd/alarm-analytics &&
                     cp /src/iccp/iccp-client/iccp-client-linux-$${ARCH} /publish_bin/iccp-client &&
                     cp /src/iccp/iccp-server/iccp-server-linux-$${ARCH} /publish_bin/iccp-server &&
                     chmod +x /publish_bin/* &&

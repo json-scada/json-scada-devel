@@ -23,6 +23,7 @@ export const navGroups = [
       { id: 'alarms', titleKey: 'dashboard.alarmsViewer', route: '/alarms-viewer', page: '/#/alarms-viewer' },
       { id: 'tabular', titleKey: 'dashboard.tabularViewer', route: '/tabular-viewer', page: '/#/tabular-viewer' },
       { id: 'events', titleKey: 'dashboard.eventsViewer', route: '/events-viewer', page: '/#/events-viewer' },
+      { id: 'suppressed', titleKey: 'suppression.title', route: '/suppressed-points', page: '/#/suppressed-points' },
     ],
   },
   {

@@ -136,6 +136,11 @@ RUN cd src/iec61131-go && \
     go mod tidy && \
     go build -ldflags="-s -w" -o /app/json-scada/bin/iec61131-runtime ./cmd/iec61131runtime
 
+# Build the alarm analytics service in Go (service alarm_analytics)
+RUN cd src/alarm-analytics && \
+    go mod tidy && \
+    go build -ldflags="-s -w" -o /app/json-scada/bin/alarm-analytics ./cmd/alarm-analytics
+
 # Copy ICCP client and server to bin
 RUN ARCH=${TARGETARCH:-$(dpkg --print-architecture)} && \
     cd src/iccp/iccp-server && \
@@ -429,6 +434,7 @@ COPY ./platform-ubuntu/telegraf-input-mqtt.conf /etc/telegraf/telegraf.d/telegra
 COPY ./platform-ubuntu/telegraf-input-mongodb.conf /etc/telegraf/telegraf.d/telegraf-input-mongodb.conf
 COPY ./platform-ubuntu/telegraf-output-json-scada.conf /etc/telegraf/telegraf.d/telegraf-output-json-scada.conf
 
+COPY ./platform-ubuntu/alarm_analytics.ini /etc/supervisor/conf.d/alarm_analytics.ini
 COPY ./platform-ubuntu/calculations.ini /etc/supervisor/conf.d/calculations.ini
 COPY ./platform-ubuntu/cim_ems.ini /etc/supervisor/conf.d/cim_ems.ini
 COPY ./platform-ubuntu/cim_ems_demo_field.ini /etc/supervisor/conf.d/cim_ems_demo_field.ini

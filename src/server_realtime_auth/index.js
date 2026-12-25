@@ -161,6 +161,7 @@ const UserRights = require('./app/services/user-rights')
 const { clientAddress } = require('./app/services/client-address')
 const { propertyProblem, finiteNumber } = require('./app/services/point-properties')
 const { requestRangeCheck } = require('./app/services/source-resend')
+const { operatorChangesAlarms } = require('./app/services/point-suppression')
 const {
   SUBSTITUTION_FIELDS,
   planSubstitution,
@@ -1665,6 +1666,12 @@ function maskConnectionString(cs) {
                         },
                       }
 
+                      if ('alarmDisabled' in alarmDisableNew)
+                        await operatorChangesAlarms(
+                          db,
+                          prevData._id,
+                          alarmDisableNew.alarmDisabled
+                        )
                       let result = await db
                         .collection(COLL_REALTIME)
                         .updateOne(findPoint, set)

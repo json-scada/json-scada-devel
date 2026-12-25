@@ -5,6 +5,7 @@ const processController = require('../controllers/processManagement.controller')
 const cimEmsController = require('../controllers/cimEms.controller')
 const alarmsController = require('../controllers/alarms.controller')
 const secEventsController = require('../controllers/secEvents.controller')
+const suppressionController = require('../controllers/suppression.controller')
 const iec61131Controller = require('../controllers/iec61131.controller')
 const equipmentModelsController = require('../controllers/equipmentModels.controller')
 
@@ -160,6 +161,18 @@ module.exports = function (app, accessPoint) {
     ['rollbackProject', authJwt.isIec61131Deployer, iec61131Controller.rollbackProject],
   ])
     app.post(accessPoint + 'auth/iec61131/' + route, [guard], handler)
+  // suppressed points and alarm policies (alarm-analytics)
+  for (const [route, guard] of [
+    ['listSuppressedPoints', authJwt.isUser],
+    ['listSuppressionLog', authJwt.isUser],
+    ['suppressPoint', authJwt.isPointSuppressor],
+    ['releasePoint', authJwt.isPointSuppressor],
+    ['listAlarmPolicies', authJwt.isAdmin],
+    ['saveAlarmPolicy', authJwt.isAdmin],
+    ['deleteAlarmPolicy', authJwt.isAdmin],
+    ['saveAlarmPolicySettings', authJwt.isAdmin],
+  ])
+    app.post(accessPoint + 'auth/' + route, [guard], suppressionController[route])
   // security events (secEvents); a role with viewSecEvents
   app.post(
     accessPoint + 'auth/listSecEvents',

@@ -280,7 +280,7 @@ const isCimEngineer = async (req, res, next) => {
 // checks, saves, deletes, deploys and rolls them back; isAdmin may also read,
 // edit, check, save and delete them, but deploying needs iec61131Deploy
 // (isAdmin alone is not enough)
-const iec61131Guard = (allowed, message) => async (req, res, next) => {
+const rightsGuard = (allowed, message) => async (req, res, next) => {
   const tok = checkToken(req)
   if (tok === false) {
     res.status(403).send({ error: 'Require sign-in!' })
@@ -300,17 +300,24 @@ const iec61131Guard = (allowed, message) => async (req, res, next) => {
     sendLookupError(res, err)
   }
 }
-const isIec61131Reader = iec61131Guard(
+const isIec61131Reader = rightsGuard(
   (r) => r.isAdmin || r.iec61131Deploy,
   'Require admin or the iec61131Deploy right!'
 )
-const isIec61131Editor = iec61131Guard(
+const isIec61131Editor = rightsGuard(
   (r) => r.isAdmin || r.iec61131Deploy,
   'Require admin or the iec61131Deploy right!'
 )
-const isIec61131Deployer = iec61131Guard(
+const isIec61131Deployer = rightsGuard(
   (r) => r.iec61131Deploy,
   'Require the iec61131Deploy right!'
+)
+
+// suppress or release a point (pointSuppressions): the service checks which of
+// the two rights the level needs
+const isPointSuppressor = rightsGuard(
+  (r) => r.disableAlarms || r.controlScan,
+  'Require the disableAlarms or the controlScan right!'
 )
 
 const authJwt = {
@@ -327,5 +334,6 @@ const authJwt = {
   isIec61131Reader,
   isIec61131Editor,
   isIec61131Deployer,
+  isPointSuppressor,
 }
 module.exports = authJwt

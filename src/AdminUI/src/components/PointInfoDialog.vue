@@ -67,6 +67,7 @@
           >
             {{ $t('tabularViewer.dlg.command') }}
           </v-btn>
+          <v-btn v-if="canSuppressPoint" variant="text" @click="suppressOpen = true">{{ $t('suppression.shelve') }}</v-btn>
           <v-btn variant="text" @click="openTrend(info.point)">{{ $t('tabularViewer.dlg.trend') }}</v-btn>
           <v-btn variant="text" @click="openCurves(info.point)">{{ $t('tabularViewer.dlg.curves') }}</v-btn>
           <v-spacer></v-spacer>
@@ -75,6 +76,9 @@
         </v-card-actions>
       </v-card>
     </v-dialog>
+
+    <SuppressPointDialog v-if="suppressOpen" v-model="suppressOpen" :point-key="Number(info.point.key)" :tag="info.point.tag"
+      @saved="onSuppressed" />
 
     <!-- Command dialog -->
     <v-dialog v-model="command.open" max-width="440" scrollable :content-class="cmdContentClass" :persistent="anchor !== null" no-click-animation @click:outside="closeCommand">
@@ -110,12 +114,15 @@
 </template>
 
 <script setup>
-import { reactive, ref, computed, watch, onUnmounted } from 'vue'
+import { reactive, ref, computed, watch, onUnmounted, defineAsyncComponent } from 'vue'
 import { useI18n } from 'vue-i18n'
 import * as opc from '../lib/opcClient'
 import { getViewersConfig } from '../lib/viewersConfig'
 import { Flags } from '../lib/opcCodes'
 import { userHasRight, storageAvailable, decodeQuality } from '../lib/viewerHelpers'
+import { canSuppress } from '../lib/suppression'
+
+const SuppressPointDialog = defineAsyncComponent(() => import('./SuppressPointDialog.vue'))
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -166,7 +173,7 @@ let cmdActiveUntil = 0
 const open = computed({
   get: () => props.modelValue,
   set: (v) => {
-    if (!v && (command.open || Date.now() < cmdActiveUntil)) return
+    if (!v && (command.open || suppressOpen.value || Date.now() < cmdActiveUntil)) return
     emit('update:modelValue', v)
   },
 })
@@ -241,6 +248,20 @@ const command = reactive({
   handle: null,
 })
 const commandOnly = ref(false)
+const suppressOpen = ref(false)
+const canSuppressPoint = computed(
+  () =>
+    ['digital', 'analog'].includes(info.point?.type) &&
+    info.point.origin !== 'command' &&
+    !String(info.point.tag).startsWith('_System.') &&
+    (canSuppress(1) || canSuppress(2))
+)
+// the alarms may have been disabled: do not save the old state over it
+function onSuppressed(key) {
+  suppressOpen.value = false
+  emit('saved', key)
+  emit('update:modelValue', false)
+}
 const commandCooldown = ref(false)
 let cooldownTimer = null
 
@@ -316,11 +337,12 @@ async function saveProperties() {
   const p = info.point
   const hs = parseFloat(info.hysteresis)
   const propsToWrite = {
-    alarmDisabled: !!info.alarmDisabled,
     annotation: info.annotation,
     hysteresis: isNaN(hs) ? 0 : hs,
     notes: info.notes,
   }
+  // only when changed here: it can have changed meanwhile
+  if (!!info.alarmDisabled !== !!p.alarmDisabled) propsToWrite.alarmDisabled = !!info.alarmDisabled
   // only an analog has limits; an empty limit is written as null (no limit)
   if (info.isAnalog)
     for (const k of Object.keys(info.limits)) {

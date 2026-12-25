@@ -763,3 +763,8 @@ db.iec61131ProjectHistory.createIndex(
   { name: 'iec61131ProjectHistoryIndex' }
 )
 db.createCollection('iec61131Retain')
+db.createCollection('pointSuppressions')
+db.createCollection('alarmPolicies')
+db.createCollection('suppressionLog')
+db.suppressionLog.createIndex({ timeTag: 1 }, { name: 'suppressionLogTTLIndex', expireAfterSeconds: 7776000 })
+db.suppressionLog.createIndex({ pointKey: 1, timeTag: -1 }, { name: 'suppressionLogPointIndex' })

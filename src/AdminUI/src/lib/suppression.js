@@ -1,0 +1,37 @@
+// Points with their traffic or alarms suppressed (pointSuppressions), through
+// the auth routes of server_realtime_auth (app/services/point-suppression.js).
+import { userHasRight } from './viewerHelpers'
+
+export async function call(route, body = {}) {
+  const resp = await fetch('/Invoke/auth/' + route, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+    body: JSON.stringify(body),
+  })
+  const json = await resp.json().catch(() => null)
+  if (!json || json.error || !resp.ok)
+    throw new Error(json?.error || json?.message || 'HTTP ' + resp.status)
+  return json
+}
+
+// level 2 also disables the alarms, level 1 only limits the traffic
+export const canSuppress = (level) => userHasRight(level === 2 ? 'disableAlarms' : 'controlScan')
+export const canRelease = (level) =>
+  userHasRight('disableAlarms') || (level < 2 && userHasRight('controlScan'))
+
+/** Number of suppressed points the user may see, or null when unknown. */
+export async function countSuppressed() {
+  try {
+    return (await call('listSuppressedPoints', { countOnly: true })).count
+  } catch {
+    return null
+  }
+}
+
+/** "2 h 05 min" until a date; '' when it is over. */
+export function timeLeft(until, now = Date.now()) {
+  const min = Math.ceil((new Date(until).getTime() - now) / 60000)
+  if (!(min > 0)) return ''
+  if (min < 60) return min + ' min'
+  return Math.floor(min / 60) + ' h ' + String(min % 60).padStart(2, '0') + ' min'
+}

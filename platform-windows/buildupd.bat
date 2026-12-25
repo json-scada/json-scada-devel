@@ -115,6 +115,11 @@ cd %SRCPATH%\iec61131-go
 go mod tidy
 go build -ldflags="-s -w" -o %BINPATH%\iec61131-runtime.exe .\cmd\iec61131runtime
 
+rem Alarm analytics: chatter control (service alarm_analytics).
+cd %SRCPATH%\alarm-analytics
+go mod tidy
+go build -ldflags="-s -w" -o %BINPATH%\alarm-analytics.exe .\cmd\alarm-analytics
+
 rem cd %SRCPATH%\i104m
 rem go get -u ./...
 rem go mod tidy 

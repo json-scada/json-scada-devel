@@ -237,4 +237,50 @@ export function registerOperatorTools(server: McpServer, api: AdminApiClient, mg
       }
     }
   )
+
+  server.registerTool(
+    'suppress_point',
+    {
+      title: 'Suppress Point',
+      description:
+        'Shelve a point for some time (level 2: no alarms and fewer values, needs disableAlarms), or only limit its ' +
+        'traffic in the protocol driver (level 1, needs controlScan). It ends by itself after the minutes given. ' +
+        'Repeat the call to change the level or the end. A protected point (priority 0, protection event, with a ' +
+        'command, used by calculations) answers with "confirm": ask the user before repeating with confirmed true.',
+      inputSchema: z.object({
+        tag: z.string(),
+        level: z.union([z.literal(1), z.literal(2)]).default(2),
+        minutes: z.number().min(1).max(10080),
+        reason: z.string().trim().min(1).max(200),
+        confirmed: z.boolean().default(false).describe('Only after the user agreed to suppress a protected point'),
+      }),
+      annotations: { readOnlyHint: false, destructiveHint: true },
+    },
+    async (args) => {
+      try {
+        return jsonResult(await api.call('suppressPoint', args))
+      } catch (e) {
+        return errorResult('Error suppressing the point', e)
+      }
+    }
+  )
+
+  server.registerTool(
+    'release_point',
+    {
+      title: 'Release Point',
+      description:
+        'End the suppression of a point: its values and alarms work again at once, and a point in alarm raises its ' +
+        'alarm. The automatic chatter control leaves the point alone for one hour.',
+      inputSchema: z.object({ tag: z.string() }),
+      annotations: { readOnlyHint: false, destructiveHint: false },
+    },
+    async (args) => {
+      try {
+        return jsonResult(await api.call('releasePoint', args))
+      } catch (e) {
+        return errorResult('Error releasing the point', e)
+      }
+    }
+  )
 }

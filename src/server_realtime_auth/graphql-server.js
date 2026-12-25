@@ -32,6 +32,7 @@ const { getPgPool } = require('./pg-pool') // historian pool shared with /Invoke
 const { authJwt } = require('./app/middlewares')
 const { propertyProblem } = require('./app/services/point-properties')
 const { requestRangeCheck } = require('./app/services/source-resend')
+const { operatorChangesAlarms } = require('./app/services/point-suppression')
 const {
   planSubstitution,
   applySubstitution,
@@ -531,6 +532,7 @@ const typeDefs = `#graphql
     iec61131Deploy: Boolean
     viewSecEvents: Boolean
     editDisplays: Boolean
+    controlScan: Boolean
     group1List: [String]
     group1CommandList: [String]
     displayList: [String]
@@ -757,6 +759,7 @@ const typeDefs = `#graphql
     iec61131Deploy: Boolean
     viewSecEvents: Boolean
     editDisplays: Boolean
+    controlScan: Boolean
     group1List: [String]
     group1CommandList: [String]
     displayList: [String]
@@ -1919,6 +1922,8 @@ const resolvers = {
         return { ok: true, matchedCount: 0 }
 
       let matchedCount = 1
+      if ('alarmDisabled' in set)
+        await operatorChangesAlarms(mdb, prevData._id, set.alarmDisabled)
       if (Object.keys(set).length > 0) {
         const result = await mdb.collection(COLL_REALTIME).updateOne(findPoint, { $set: set })
         if (!result.acknowledged) throw gqlError('Could not update point!')

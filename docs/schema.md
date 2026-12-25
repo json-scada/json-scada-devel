@@ -5,6 +5,7 @@ The JSON-SCADA MongoDB database is comprised of the following collections.
 * _realtimeData_ - This is the table that contains point information, tag names, point attributes and realtime values.
 * _protocolDriverInstances_ - Configuration of protocol drivers instances. See specific protocol for documentation.
 * _protocolConnections_ - Configuration of protocol connections. See specific protocol for documentation.
+* _pointSuppressions_, _suppressionLog_ and _alarmPolicies_ - Points with their traffic or alarms suppressed, the log of it and the policies of the chatter control. See [Suppressed points](#suppressed-points).
 * _commandsQueue_ - Queue for commands.
 * _soeData_ - Sequence of Events data. Normal collection; events older than the SOE retention are removed once a day. See [_soeData_ collection](#soedata-collection).
 * _alarmsData_ - Alarm list: one document per alarm occurrence, acknowledged by the operators. See [_alarmsData_ collection](#alarmsdata-collection).
@@ -43,6 +44,9 @@ Collections, validation and indexes are created by [mongo_seed/b_create-db.js](.
 | iec61131Projects | normal | none | `name` (unique, `iec61131ProjectsNameIndex`) |
 | iec61131ProjectHistory | normal | none | `projectName + version` (`iec61131ProjectHistoryIndex`) |
 | iec61131Retain | normal | none | none (`_id` is the connection number) |
+| pointSuppressions | normal | none | none (`_id` is the point key) |
+| alarmPolicies | normal | none | none |
+| suppressionLog | normal, TTL 90 days on `timeTag` (`suppressionLogTTLIndex`) | none | `pointKey + timeTag` (`suppressionLogPointIndex`) |
 | systemSettings | normal | none | none created by the seed (created on demand by _server_realtime_auth_) |
 | replicationPointRevisions, replicationUdpReceipts, replicationSourcePoints, backfillData | normal (`replicationUdpReceipts` has a TTL index; `backfillData` is a time series collection) | none | created by _mongowr_ / _mongofw_ at startup, not by the seed |
 
@@ -554,6 +558,75 @@ The IEC61850, IEC61850_SERVER, SUNSPEC, BACNET, MODBUS, MODBUS_SERVER, IEC60870-
 * DNP3 client: the device attributes of IEEE 1815 set 0 (group 0) the outstation reports: `vendor`, `model`, `hardwareVersion`, `softwareVersion`, `serialNumber`, `dnp3Subset`, `deviceName`, `deviceId`, `location`, `configId`, `configVersion`, `configSignature`, `attributes` (every one read: `variation`, `name`, `value`, at most 64), `method` (`attributes`; `unsupported` for an outstation without attributes, asked again on every connection; `error`, with `error`), `address`, `ip`, `mac`, `macSource`, `tls`, `linkAddress`, `connectedAt`, `collectedAt`, `keys`. The MAC, link address and certificate are compared by go-dnp3, its peer history seeded from this document.
 * DNP3 server: `clients` (the master connected now: `address`, `ip`, `mac`, `macSource`, `tls`, `linkAddress`, `connectedAt`) and `known` (up to 64 master IPs: `ip`, `linkAddress`, `mac`, `macSource`, `tlsSha256`, `tlsSubject`, `lastSeen`). Masters cannot be asked for an identification.
 
+## Suppressed points
+
+Points whose traffic is limited in the protocol driver, and whose alarms may be disabled, because they chatter (service [alarm-analytics](../src/alarm-analytics/README.md)) or because an operator shelved them (`auth/suppressPoint` of _server_realtime_auth_). Nothing is stored in _realtimeData_ except `alarmDisabled`.
+
+### _pointSuppressions_ collection
+
+One document per suppressed point, deleted at the release.
+
+```json
+{
+  "_id": 2742,
+  "tag": "KAW2AUX1-bDOOR",
+  "description": "KAW2~Auxiliary~Door",
+  "type": "digital",
+  "group1": "KAW2",
+  "protocolSourceConnectionNumber": 61,
+  "protocolSourceCommonAddress": 1,
+  "protocolSourceObjectAddress": 2742,
+  "level": 2,
+  "scanMode": "throttled",
+  "intervalSeconds": 60,
+  "setAlarmDisabled": true,
+  "operatorSet": false,
+  "by": "auto",
+  "reason": "chattering",
+  "policy": "aux-digitals",
+  "changes": 412,
+  "since": { "$date": "2026-12-25T17:31:03.702Z" },
+  "until": { "$date": "2026-12-25T18:01:03.702Z" },
+  "needsReview": false
+}
+```
+
+* _**__id_**_ [Double] - Point key.
+* _**_tag_**_, _**_description_**_, _**_type_**_, _**_group1_**_, _**_protocolSource..._**_ - Copied from the point, so that the driver finds it without reading _realtimeData_.
+* _**_level_**_ [Double] - 1: traffic limited. 2: shelved, the alarms are disabled too.
+* _**_scanMode_**_ [String] - `"throttled"`: the driver sends at most one value per interval, always the newest.
+* _**_intervalSeconds_**_ [Double] - The interval, at most a third of `invalidDetectTimeout`.
+* _**_setAlarmDisabled_**_ [Boolean] - `alarmDisabled` was set for this entry and is cleared at the release. It is false when the alarms were already disabled.
+* _**_operatorSet_**_ [Boolean] - An operator changed `alarmDisabled` meanwhile: neither the service nor the release touches it again.
+* _**_by_**_ [String] - `"auto"` (the service) or the user name.
+* _**_reason_**_, _**_policy_**_ [String] - Why, and the policy that decided.
+* _**_changes_**_ [Double] - Changes in the detection window when it was suppressed.
+* _**_since_**_, _**_until_**_ [Date] - Start and end. The driver drops the entry at _until_ by itself. The service renews the automatic ones.
+* _**_needsReview_**_ [Boolean] - Shelved automatically for more than 24 hours.
+* _**_applying_**_ [Boolean] - Only while `alarmDisabled` is being set.
+* _**_releasing_**_ [Object] - Only during a release: `id` (also the `_id` of the alarm it raises), `at`, `by`, `reason`. A release older than 30 s was interrupted and is taken over.
+
+**Driver side.** After a change the writer increments `scanRevision` [Double] in the _protocolDriverInstances_ document of the driver. A driver that supports it (package `src/go-common/jsscan`) sees this in the read it already does every few seconds, and reads its entries only then. It publishes in `protocolConnections.stats`:
+
+* _**_stats.scanRevision_**_ [Double] - The revision applied. The field tells that the driver can limit traffic.
+* _**_stats.suppressedPoints_**_ [Array of Object] - `pointKey`, `changes` (received), `discarded` and `since` (start of the count) of each suppressed point. Only present when there are some.
+
+### _suppressionLog_ collection
+
+One document per action: _pointKey_, _tag_, _group1_, _protocolSourceConnectionNumber_, _level_, _reason_, _policy_, _by_, _timeTag_ and:
+
+* _**_action_**_ [String] - `throttle`, `shelve`, `release`, `report` (a protected point chatters, or a limit was reached: nothing was done) or `review` (shelved for more than a day).
+* _**_observed_**_ [Boolean] - The policy only observes: nothing was applied.
+* _**_since_**_, _**_until_**_, _**_changes_**_, _**_discarded_**_, _**_alarmRaised_**_ - Where they apply. _alarmRaised_: the point was in alarm at its release and the alarm was raised.
+
+### _alarmPolicies_ collection
+
+Policies of the automatic control, and the document with `"_id": "settings"` for the site settings. Fields and examples in the [alarm-analytics README](../src/alarm-analytics/README.md#policies). Edited in the AdminUI (Suppressed Points, Policies).
+
+### Service instance
+
+The service has a _protocolDriverInstances_ document with _protocolDriver_ `ALARM-ANALYTICS`, and so an `Alive` tag as the drivers. Its `stats` are _nodeName_, _timeTag_, _historianLagSeconds_, _throttled_, _shelved_, _manual_, _needsReview_ and _error_. The digital tag `_System.AlarmAnalytics.ChatterBudget` (key -100) alarms when a connection has too many chattering points.
+
 ## Data retention
 
 Instance 1 of _cs_data_processor_ (or _cs_data_processor-go_), on the active node, runs the retention once a day (first run 1 minute after start, then it checks every hour whether 24 h have passed since the last successful run). The retentions are whole days read from the _systemSettings_ document `{ "key": "global" }` (`soeRetentionDays`, `alarmsRetentionDays`, `secEventsRetentionDays`, `histRetentionDays`; 60 when absent or invalid, at most 36500):
@@ -703,6 +776,7 @@ RBAC roles (model `app/models/role.model.js`); seed in `mongo_seed/roles.json`. 
 * _**_iec61131Deploy_**_ [Boolean] - Full rights on IEC61131 soft-PLC projects: read, edit, check, save, delete, deploy and roll back (`auth/iec61131/*`). _isAdmin_ alone can do all but deploy and roll back; the deploy right is not implied by _isAdmin_. Default false; the seeded `admin` role grants it.
 * _**_viewSecEvents_**_ [Boolean] - May open the Security Events viewer (_secEvents_). Not implied by _isAdmin_. Default false; the seeded `admin` and `security` roles grant it.
 * _**_editDisplays_**_ [Boolean] - May list, open and save the SVG displays (SVG Editor, `auth/listDisplays`, `auth/openDisplay`, `auth/saveDisplay`); limited to the _displayList_ when it is not empty. _isAdmin_ also allows it. Default false; the seeded `admin` role grants it.
+* _**_controlScan_**_ [Boolean] - May limit the traffic of a point in its driver (`auth/suppressPoint`, level 1). Shelving (level 2) needs _disableAlarms_. Not implied by _isAdmin_. Default false; the seeded `admin` role grants it.
 * _**_maxSessionDays_**_ [Double] - Session (JWT) lifetime in days. Default 3.
 
 ## _userActions_ collection

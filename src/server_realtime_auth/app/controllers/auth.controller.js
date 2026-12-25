@@ -32,6 +32,7 @@ const Ldap = require('../services/ldap')
 const { checkToken } = require('../middlewares/authJwt')
 const { clientAddress } = require('../services/client-address')
 const { requestRangeCheck } = require('../services/source-resend')
+const { operatorChangesAlarms } = require('../services/point-suppression')
 const { stripSessionToken } = require('../../proxy-utils')
 const crypto = require('node:crypto')
 const UserRights = require('../services/user-rights')
@@ -112,6 +113,7 @@ const ROLE_UPDATE_FIELDS = [
   'iec61131Deploy',
   'viewSecEvents',
   'editDisplays',
+  'controlScan',
   'group1List',
   'group1CommandList',
   'displayList',
@@ -387,6 +389,11 @@ exports.updateTag = async (req, res) => {
       if (IsNumberVal(req.body.protocolSourceASDU))
         req.body.protocolSourceASDU = parseFloat(req.body.protocolSourceASDU)
 
+      if (typeof req.body.alarmDisabled === 'boolean') {
+        const now = await Tag.findOne({ _id }, { alarmDisabled: 1 }).lean()
+        if (now && !!now.alarmDisabled !== req.body.alarmDisabled)
+          await operatorChangesAlarms(db.mongoose.connection.db, now._id, req.body.alarmDisabled)
+      }
       const before = await Tag.findOneAndUpdate({ _id: _id }, req.body).lean()
       res.status(200).send({ error: false })
       if (before?.type === 'analog' && changesAlarmCheck(before, req.body))

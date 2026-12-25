@@ -106,6 +106,11 @@ cd ../iec61131-go
 go mod tidy
 go build -ldflags="-s -w" -o ../../bin/iec61131-runtime ./cmd/iec61131runtime
 
+# Alarm analytics: chatter control (service alarm_analytics).
+cd ../alarm-analytics
+go mod tidy
+go build -ldflags="-s -w" -o ../../bin/alarm-analytics ./cmd/alarm-analytics
+
 cd ../iec60870-5
 go mod tidy
 go build -o ../../bin/iec104client ./cmd/iec104client

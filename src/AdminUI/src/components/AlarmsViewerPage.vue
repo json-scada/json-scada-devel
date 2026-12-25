@@ -45,6 +45,11 @@
       </template>
       <template #status>
         <v-spacer></v-spacer>
+        <!-- always visible: what is suppressed does not show as an alarm -->
+        <router-link v-if="suppressedCount" to="/suppressed-points" class="suppressed-link text-body-small mr-3">
+          <v-icon size="small">mdi-bell-sleep-outline</v-icon>
+          {{ $t('suppression.counter', { n: suppressedCount }) }}
+        </router-link>
         <span class="text-body-small mr-2">
           <b>{{ visibleRows.length }}</b> / {{ modeRows.length }} {{ $t('alarmsViewer.alarms') }}
           <template v-if="lastUpdate"> — {{ lastUpdate }}</template>
@@ -162,6 +167,8 @@ import {
   withKey,
 } from '../lib/viewerHelpers'
 
+import { countSuppressed } from '../lib/suppression'
+
 const PointInfoDialog = defineAsyncComponent(() => import('./PointInfoDialog.vue'))
 const { t } = useI18n()
 const activeLabel = computed(() => t('alarmsViewer.state.active'))
@@ -189,6 +196,7 @@ const alarmBeepType = ref(0)
 const lastUpdate = ref('')
 const fanState = ref('(!)')
 const failed = ref(false)
+const suppressedCount = ref(0)
 const histFrom = ref('')
 const histTo = ref('')
 const histText = ref('')
@@ -202,6 +210,7 @@ const nonCriticalSound = ref(null)
 
 let pollTimer = null
 let beepTimer = null
+let suppressedTimer = null
 // set on unmount: async work still running then must not start timers again
 let disposed = false
 let lastSuccess = Date.now()
@@ -632,6 +641,11 @@ function setBeforeUnload(on) {
 }
 
 // --- lifecycle ---------------------------------------------------------------
+async function pollSuppressed() {
+  const n = await countSuppressed()
+  if (n !== null) suppressedCount.value = n // unknown: keep the last one
+}
+
 onMounted(async () => {
   onAccessDenied(() => router.push('/login'))
   const [config, stations] = await Promise.all([loadViewersConfig(), opc.getGroup1List()])
@@ -651,6 +665,8 @@ onMounted(async () => {
   setBeforeUnload(isRealtime.value)
   if (isRealtime.value) pollTick()
   else histSearch()
+  pollSuppressed()
+  suppressedTimer = setInterval(pollSuppressed, 30000)
 })
 
 watch([beepOn, alarmBeep, isRealtime], () => {
@@ -668,6 +684,7 @@ onUnmounted(() => {
   disposed = true
   clearTimeout(pollTimer)
   clearInterval(beepTimer)
+  clearInterval(suppressedTimer)
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('beforeunload', beforeUnloadGuard)
 })
@@ -681,6 +698,10 @@ onUnmounted(() => {
   flex-direction: column;
   font-size: var(--alm-font-size, 13px);
   user-select: none;
+}
+.suppressed-link {
+  color: inherit;
+  white-space: nowrap;
 }
 .alarms-root > :not(.alarms-grid) {
   flex: 0 0 auto;

@@ -44,9 +44,16 @@ nothing. To let it act, create a policy with `"mode": "enforce"`.
 with a command, system points, inputs of calculations, soft-PLC projects and CIM-EMS bindings, and the
 site's own list.
 
+### Operators
+
+The page **Suppressed Points** of the AdminUI shows every suppressed point with its current state, and the
+log. The point dialog of the viewers can shelve a point for a limited time, with a reason (right
+`disableAlarms`; `controlScan` to limit only its traffic). A point can be released there also when the
+service is stopped.
+
 ### Policies
 
-Documents of the collection `alarmPolicies`. The first enabled one, by `order`, whose `match` accepts the
+Edited by admins in the same page. They are documents of the collection `alarmPolicies`. The first enabled one, by `order`, whose `match` accepts the
 point applies. The service reads them every 30 s.
 
 ```json
@@ -78,7 +85,8 @@ cd src/alarm-analytics && go build -o ../../bin/alarm-analytics ./cmd/alarm-anal
 ../../bin/alarm-analytics 1 1 ../../conf/json-scada.json
 ```
 
-The arguments are the instance number, the log level (0 to 3) and the configuration file. The PostgreSQL
+The installers register it as `alarm_analytics` (Windows: `JSON_SCADA_alarm_analytics`), not started by
+default. The arguments are the instance number, the log level (0 to 3) and the configuration file. The PostgreSQL
 server is given by the usual `PG*` variables (default: `json_scada` at `127.0.0.1`). The service creates
 its `protocolDriverInstances` document (`ALARM-ANALYTICS`), where its state is under `stats`: the delay of the
 historian, the suppressed points and the last error.
