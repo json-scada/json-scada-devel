@@ -12,15 +12,15 @@ import (
 	"alarm-analytics/internal/topology"
 )
 
-// processing is the time from the driver to alarmsData.
-const processing = 20 * time.Millisecond
+// Processing is the time from the driver to alarmsData.
+const Processing = 20 * time.Millisecond
 
 // Alarms runs the samples through the processor model.
 func Alarms(sc *sim.Scenario) ([]scada.Alarm, *processor.Model) {
 	m := processor.New(sc.Site.Points)
 	var made []*scada.Alarm
 	for _, s := range sc.Samples {
-		if r := m.Process(sc.Site.Points[s.Point], s, s.Time.Add(processing)); r.Alarm != nil {
+		if r := m.Process(sc.Site.Points[s.Point], s, s.Time.Add(Processing)); r.Alarm != nil {
 			made = append(made, r.Alarm)
 		}
 	}

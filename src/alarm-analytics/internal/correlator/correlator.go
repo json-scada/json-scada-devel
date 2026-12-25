@@ -391,6 +391,9 @@ func (c *Correlator) strength(g *group, p *scada.Point, at time.Time) float64 {
 		if l.Weight <= best {
 			continue
 		}
+		if l.Kind == "feeds" && !c.lostSupply(p, m.point) {
+			l.Instant = true
+		}
 		tau := short
 		switch {
 		case l.Instant:
@@ -406,6 +409,16 @@ func (c *Correlator) strength(g *group, p *scada.Point, at time.Time) float64 {
 		}
 	}
 	return best
+}
+
+// lostSupply tells whether the alarm of the fed equipment can be an effect of
+// the other one. A relay that only started did not switch anything off, and a
+// protection does not operate because its supply went away.
+func (c *Correlator) lostSupply(a, b *scada.Point) bool {
+	if c.topo.Above(b, a) {
+		a, b = b, a
+	}
+	return kindOf(a) != kindStarted && !isAct(b)
 }
 
 // eventTime is the best known time of the event, and whether it is a trusted

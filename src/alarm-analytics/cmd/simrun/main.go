@@ -14,10 +14,13 @@ var commands = map[string]struct {
 	run   func(args []string) error
 }{
 	"list":    {"list the scenarios", runList},
+	"signals": {"write long analog histories with sensor faults, for PostgreSQL (see tools/load-signals.js)", runSignals},
+	"check":   {"compare what the real chain wrote with the memory model (see tools/run-chain.js)", runCheck},
 	"score":   {"run scenarios in memory and print the score report", runScore},
 	"report":  {"run every scenario and compare the scores with the targets", runReport},
 	"chatter": {"run the chatter scenarios in memory and print the score report", runChatter},
 	"show":    {"show one run of a trip scenario: the truth and the incidents found", runShow},
+	"export":  {"write a scenario as files, with the alarms and hist rows the memory model expects", runExport},
 	"tune":    {"search better correlator weights, on the demo site and without the scenarios kept aside", runTune},
 }
 

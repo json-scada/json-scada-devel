@@ -7,7 +7,10 @@
 // state always arrives, at most one interval late.
 package gate
 
-import "time"
+import (
+	"slices"
+	"time"
+)
 
 // Entry is a suppressed point, as read from pointSuppressions.
 type Entry struct {
@@ -26,6 +29,7 @@ type item[T any] struct {
 	lastSent time.Time
 	held     T
 	holding  bool
+	seq      int // order in which the values were held
 	last     float64
 	hasLast  bool
 	count    Count
@@ -34,6 +38,7 @@ type item[T any] struct {
 // Gate is not safe for concurrent use.
 type Gate[T any] struct {
 	items map[int]*item[T]
+	seq   int
 }
 
 // New returns a gate that lets everything pass.
@@ -42,7 +47,7 @@ func New[T any]() *Gate[T] { return &Gate[T]{} }
 // Set replaces the suppressed points. Held values of the points that are no
 // longer in the list are returned, to be sent at once.
 func (g *Gate[T]) Set(entries map[int]Entry) []T {
-	var out []T
+	var out []*item[T]
 	next := make(map[int]*item[T], len(entries))
 	for id, e := range entries {
 		it := g.items[id]
@@ -54,11 +59,11 @@ func (g *Gate[T]) Set(entries map[int]Entry) []T {
 	}
 	for id, it := range g.items {
 		if next[id] == nil && it.holding {
-			out = append(out, it.held)
+			out = append(out, it)
 		}
 	}
 	g.items = next
-	return out
+	return values(out)
 }
 
 // Offer reports whether the value must be sent now. When false the gate
@@ -68,7 +73,13 @@ func (g *Gate[T]) Offer(now time.Time, id int, value float64, v T) bool {
 		return true
 	}
 	it := g.items[id]
-	if it == nil || !now.Before(it.Until) {
+	if it == nil {
+		return true
+	}
+	if !now.Before(it.Until) {
+		// the entry ended: a value still held is older than this one and
+		// must not be sent after it
+		it.holding = false
 		return true
 	}
 	if !it.hasLast || it.last != value {
@@ -84,24 +95,35 @@ func (g *Gate[T]) Offer(now time.Time, id int, value float64, v T) bool {
 	if it.holding {
 		it.count.Discarded++
 	}
-	it.held, it.holding = v, true
+	g.seq++
+	it.held, it.holding, it.seq = v, true, g.seq
 	return false
 }
 
 // Due returns the held values whose interval ended, and those of expired
 // entries, which it forgets.
 func (g *Gate[T]) Due(now time.Time) []T {
-	var out []T
+	var out []*item[T]
 	for id, it := range g.items {
 		expired := !now.Before(it.Until)
 		if it.holding && (expired || now.Sub(it.lastSent) >= it.Interval) {
-			out = append(out, it.held)
+			out = append(out, it)
 			it.holding = false
 			it.lastSent = now
 		}
 		if expired {
 			delete(g.items, id)
 		}
+	}
+	return values(out)
+}
+
+// values lists the held values, oldest first.
+func values[T any](items []*item[T]) []T {
+	slices.SortFunc(items, func(a, b *item[T]) int { return a.seq - b.seq })
+	out := make([]T, len(items))
+	for i, it := range items {
+		out[i] = it.held
 	}
 	return out
 }

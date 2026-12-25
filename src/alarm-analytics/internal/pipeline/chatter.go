@@ -78,7 +78,7 @@ func Chatter(sc *sim.Scenario, cfg chatter.Config, rule chatter.Rule, tm Timing)
 	process := func(s scada.Sample, now time.Time) {
 		r.Sent++
 		s.Time = maxTime(s.Time, now)
-		res := r.Model.Process(sc.Site.Points[s.Point], s, now.Add(processing))
+		res := r.Model.Process(sc.Site.Points[s.Point], s, now.Add(Processing))
 		if res.Alarm != nil {
 			made = append(made, res.Alarm)
 		}
