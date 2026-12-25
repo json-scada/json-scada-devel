@@ -198,6 +198,7 @@
     "unackedOnly": "Solo no reconocidas",
     "modes": {
       "normal": "Normal",
+      "incidents": "Incidentes",
       "aggregated": "Agregado",
       "historical": "Histórico"
     },
@@ -221,6 +222,49 @@
       "filterHint": "tag, descripción, texto",
       "find": "Buscar",
       "limited": "Mostrando solo las primeras {n} alarmas: reduzca el período o el filtro."
+    },
+    "incidents": {
+      "count": "incidentes: {n}",
+      "cause": "Causa probable",
+      "noCause": "causa desconocida",
+      "causeOutside": "causa fuera de su área",
+      "alarms": "{n} alarmas",
+      "active": "{n} activas",
+      "unacked": "{n} no reconocidas",
+      "why": "Por qué",
+      "also": "También posible",
+      "critical": "{n} de prioridad 0, en la lista superior",
+      "flood": "Demasiadas alarmas a la vez: este incidente puede contener alarmas no relacionadas.",
+      "reconnection": "Cambios encontrados tras la reconexión de {name}",
+      "ack": "Reconocer {n}",
+      "remove": "Sacar del incidente",
+      "removeAsk": "¿Sacar {tag} de este incidente? Pasa a tener su propia fila.",
+      "chattering": "INTERMITENTE",
+      "stopped": "El servicio alarm-analytics no está en ejecución. Las alarmas se muestran sin incidentes.",
+      "missing": "El servicio alarm-analytics no está instalado o está deshabilitado. Las alarmas se muestran sin incidentes.",
+      "none": "No hay incidentes abiertos",
+      "confidence": {
+        "high": "alta",
+        "medium": "media",
+        "low": "baja"
+      },
+      "kinds": {
+        "protection": "Protección",
+        "breakers": "Interruptores",
+        "limits": "Límites",
+        "others": "Otros"
+      },
+      "reasons": {
+        "protectionOperated": "actuó la protección",
+        "breakerChange": "el interruptor cambió de estado",
+        "protectionStarted": "arrancó la protección",
+        "limitAlarm": "límite excedido",
+        "stateChange": "cambio de estado",
+        "first": "primera alarma",
+        "firstBy": "primera por {n} ms",
+        "after": "{n} ms después de la primera",
+        "above": "aguas arriba de {n} de {of} alarmas"
+      }
     }
   },
   "suppression": {

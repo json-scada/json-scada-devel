@@ -198,6 +198,7 @@
     "unackedOnly": "Unacked only",
     "modes": {
       "normal": "Normal",
+      "incidents": "Incidents",
       "aggregated": "Aggregated",
       "historical": "Historical"
     },
@@ -221,6 +222,49 @@
       "filterHint": "tag, description, text",
       "find": "Find",
       "limited": "Showing the first {n} alarms only: narrow the period or the filter."
+    },
+    "incidents": {
+      "count": "incidents: {n}",
+      "cause": "Probable cause",
+      "noCause": "cause not known",
+      "causeOutside": "cause outside your area",
+      "alarms": "{n} alarms",
+      "active": "{n} active",
+      "unacked": "{n} not acknowledged",
+      "why": "Why",
+      "also": "Also possible",
+      "critical": "{n} of priority 0, listed above",
+      "flood": "Too many alarms at once: this incident may hold unrelated alarms.",
+      "reconnection": "Changes found after reconnection of {name}",
+      "ack": "Acknowledge {n}",
+      "remove": "Take out of the incident",
+      "removeAsk": "Take {tag} out of this incident? It becomes a row of its own.",
+      "chattering": "CHATTERING",
+      "stopped": "The alarm-analytics service is not running. Alarms are listed without incidents.",
+      "missing": "The alarm-analytics service is not installed or is disabled. Alarms are listed without incidents.",
+      "none": "No open incidents",
+      "confidence": {
+        "high": "high",
+        "medium": "medium",
+        "low": "low"
+      },
+      "kinds": {
+        "protection": "Protection",
+        "breakers": "Breakers",
+        "limits": "Limits",
+        "others": "Others"
+      },
+      "reasons": {
+        "protectionOperated": "protection operated",
+        "breakerChange": "breaker changed state",
+        "protectionStarted": "protection started",
+        "limitAlarm": "limit exceeded",
+        "stateChange": "state change",
+        "first": "first alarm",
+        "firstBy": "first by {n} ms",
+        "after": "{n} ms after the first",
+        "above": "upstream of {n} of {of} alarms"
+      }
     }
   },
   "suppression": {

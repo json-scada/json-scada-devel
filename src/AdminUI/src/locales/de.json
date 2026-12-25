@@ -198,6 +198,7 @@
     "unackedOnly": "Nur unquittierte",
     "modes": {
       "normal": "Normal",
+      "incidents": "Vorfälle",
       "aggregated": "Aggregiert",
       "historical": "Historisch"
     },
@@ -221,6 +222,49 @@
       "filterHint": "Tag, Beschreibung, Text",
       "find": "Suchen",
       "limited": "Nur die ersten {n} Alarme werden angezeigt: Zeitraum oder Filter eingrenzen."
+    },
+    "incidents": {
+      "count": "Vorfälle: {n}",
+      "cause": "Wahrscheinliche Ursache",
+      "noCause": "Ursache unbekannt",
+      "causeOutside": "Ursache außerhalb Ihres Bereichs",
+      "alarms": "{n} Alarme",
+      "active": "{n} aktiv",
+      "unacked": "{n} nicht quittiert",
+      "why": "Warum",
+      "also": "Auch möglich",
+      "critical": "{n} mit Priorität 0, oben aufgeführt",
+      "flood": "Zu viele Alarme auf einmal: Dieser Vorfall kann fremde Alarme enthalten.",
+      "reconnection": "Änderungen nach Wiederverbindung von {name}",
+      "ack": "{n} quittieren",
+      "remove": "Aus dem Vorfall nehmen",
+      "removeAsk": "{tag} aus diesem Vorfall nehmen? Der Alarm erhält eine eigene Zeile.",
+      "chattering": "FLATTERT",
+      "stopped": "Der Dienst alarm-analytics läuft nicht. Die Alarme werden ohne Vorfälle aufgelistet.",
+      "missing": "Der Dienst alarm-analytics ist nicht installiert oder deaktiviert. Die Alarme werden ohne Vorfälle aufgelistet.",
+      "none": "Keine offenen Vorfälle",
+      "confidence": {
+        "high": "hoch",
+        "medium": "mittel",
+        "low": "niedrig"
+      },
+      "kinds": {
+        "protection": "Schutz",
+        "breakers": "Leistungsschalter",
+        "limits": "Grenzwerte",
+        "others": "Sonstige"
+      },
+      "reasons": {
+        "protectionOperated": "Schutz hat ausgelöst",
+        "breakerChange": "Leistungsschalter hat geschaltet",
+        "protectionStarted": "Schutz angeregt",
+        "limitAlarm": "Grenzwert überschritten",
+        "stateChange": "Zustandsänderung",
+        "first": "erster Alarm",
+        "firstBy": "{n} ms vor allen anderen",
+        "after": "{n} ms nach dem ersten",
+        "above": "{n} von {of} Alarmen vorgelagert"
+      }
     }
   },
   "suppression": {

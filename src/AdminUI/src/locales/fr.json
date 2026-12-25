@@ -198,6 +198,7 @@
     "unackedOnly": "Non acquittées uniquement",
     "modes": {
       "normal": "Normale",
+      "incidents": "Incidents",
       "aggregated": "Agrégué",
       "historical": "Historique"
     },
@@ -221,6 +222,49 @@
       "filterHint": "tag, description, texte",
       "find": "Rechercher",
       "limited": "Seules les {n} premières alarmes sont affichées : réduisez la période ou le filtre."
+    },
+    "incidents": {
+      "count": "incidents: {n}",
+      "cause": "Cause probable",
+      "noCause": "cause inconnue",
+      "causeOutside": "cause hors de votre zone",
+      "alarms": "{n} alarmes",
+      "active": "{n} actives",
+      "unacked": "{n} non acquittées",
+      "why": "Pourquoi",
+      "also": "Aussi possible",
+      "critical": "{n} de priorité 0, listées ci-dessus",
+      "flood": "Trop d'alarmes à la fois : cet incident peut contenir des alarmes sans rapport.",
+      "reconnection": "Changements constatés après la reconnexion de {name}",
+      "ack": "Acquitter {n}",
+      "remove": "Retirer de l'incident",
+      "removeAsk": "Retirer {tag} de cet incident ? L'alarme aura sa propre ligne.",
+      "chattering": "INSTABLE",
+      "stopped": "Le service alarm-analytics est arrêté. Les alarmes sont affichées sans incidents.",
+      "missing": "Le service alarm-analytics n'est pas installé ou est désactivé. Les alarmes sont affichées sans incidents.",
+      "none": "Aucun incident ouvert",
+      "confidence": {
+        "high": "élevée",
+        "medium": "moyenne",
+        "low": "faible"
+      },
+      "kinds": {
+        "protection": "Protection",
+        "breakers": "Disjoncteurs",
+        "limits": "Limites",
+        "others": "Autres"
+      },
+      "reasons": {
+        "protectionOperated": "la protection a fonctionné",
+        "breakerChange": "le disjoncteur a changé d'état",
+        "protectionStarted": "la protection a démarré",
+        "limitAlarm": "limite dépassée",
+        "stateChange": "changement d'état",
+        "first": "première alarme",
+        "firstBy": "première de {n} ms",
+        "after": "{n} ms après la première",
+        "above": "en amont de {n} alarmes sur {of}"
+      }
     }
   },
   "suppression": {

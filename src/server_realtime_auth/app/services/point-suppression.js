@@ -277,6 +277,7 @@ async function serviceState(mdb) {
     running: alive && !alive.invalid ? num(alive.value) === 1 : fresh,
     historianLagSeconds: num(inst.stats?.historianLagSeconds),
     error: String(inst.stats?.error || ''),
+    incidentsError: String(inst.stats?.incidentsError || ''),
   }
 }
 

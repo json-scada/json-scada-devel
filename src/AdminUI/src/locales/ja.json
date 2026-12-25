@@ -198,6 +198,7 @@
     "unackedOnly": "未確認のみ",
     "modes": {
       "normal": "正常",
+      "incidents": "インシデント",
       "aggregated": "集計",
       "historical": "履歴"
     },
@@ -221,6 +222,49 @@
       "filterHint": "タグ、説明、テキスト",
       "find": "検索",
       "limited": "最初の {n} 件のみ表示：期間またはフィルターを絞ってください。"
+    },
+    "incidents": {
+      "count": "インシデント {n} 件",
+      "cause": "推定原因",
+      "noCause": "原因不明",
+      "causeOutside": "原因は担当エリア外",
+      "alarms": "アラーム {n} 件",
+      "active": "発生中 {n} 件",
+      "unacked": "未確認 {n} 件",
+      "why": "根拠",
+      "also": "他の可能性",
+      "critical": "優先度 0 が {n} 件（上の一覧に表示）",
+      "flood": "アラームが多すぎます。このインシデントには無関係なアラームが含まれる可能性があります。",
+      "reconnection": "{name} の再接続後に見つかった変化",
+      "ack": "{n} 件を確認",
+      "remove": "インシデントから外す",
+      "removeAsk": "{tag} をこのインシデントから外しますか？単独の行になります。",
+      "chattering": "チャタリング",
+      "stopped": "alarm-analytics サービスが停止しています。アラームはインシデントなしで表示されます。",
+      "missing": "alarm-analytics サービスがインストールされていないか、無効です。アラームはインシデントなしで表示されます。",
+      "none": "未解決のインシデントはありません",
+      "confidence": {
+        "high": "高",
+        "medium": "中",
+        "low": "低"
+      },
+      "kinds": {
+        "protection": "保護",
+        "breakers": "遮断器",
+        "limits": "限界値",
+        "others": "その他"
+      },
+      "reasons": {
+        "protectionOperated": "保護動作",
+        "breakerChange": "遮断器の状態変化",
+        "protectionStarted": "保護始動",
+        "limitAlarm": "限界値超過",
+        "stateChange": "状態変化",
+        "first": "最初のアラーム",
+        "firstBy": "{n} ms 先行",
+        "after": "最初から {n} ms 後",
+        "above": "{of} 件中 {n} 件の上流"
+      }
     }
   },
   "suppression": {

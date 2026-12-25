@@ -198,6 +198,7 @@
     "unackedOnly": "仅未确认",
     "modes": {
       "normal": "正常",
+      "incidents": "事件",
       "aggregated": "汇总",
       "historical": "历史"
     },
@@ -221,6 +222,49 @@
       "filterHint": "标签、描述、文本",
       "find": "查找",
       "limited": "仅显示前 {n} 条报警：请缩小时间段或过滤条件。"
+    },
+    "incidents": {
+      "count": "{n} 个事件",
+      "cause": "可能原因",
+      "noCause": "原因未知",
+      "causeOutside": "原因在您的区域之外",
+      "alarms": "{n} 条报警",
+      "active": "{n} 条活动",
+      "unacked": "{n} 条未确认",
+      "why": "依据",
+      "also": "其他可能",
+      "critical": "{n} 条优先级 0，列于上方",
+      "flood": "报警同时过多：此事件可能包含无关报警。",
+      "reconnection": "{name} 重新连接后发现的变化",
+      "ack": "确认 {n} 条",
+      "remove": "移出事件",
+      "removeAsk": "将 {tag} 移出此事件？它将单独成行。",
+      "chattering": "抖动",
+      "stopped": "alarm-analytics 服务未运行。报警不按事件分组显示。",
+      "missing": "alarm-analytics 服务未安装或已禁用。报警不按事件分组显示。",
+      "none": "没有未结束的事件",
+      "confidence": {
+        "high": "高",
+        "medium": "中",
+        "low": "低"
+      },
+      "kinds": {
+        "protection": "保护",
+        "breakers": "断路器",
+        "limits": "限值",
+        "others": "其他"
+      },
+      "reasons": {
+        "protectionOperated": "保护动作",
+        "breakerChange": "断路器变位",
+        "protectionStarted": "保护启动",
+        "limitAlarm": "越限",
+        "stateChange": "状态变化",
+        "first": "首个报警",
+        "firstBy": "领先 {n} 毫秒",
+        "after": "首个报警后 {n} 毫秒",
+        "above": "位于 {of} 条报警中 {n} 条的上游"
+      }
     }
   },
   "suppression": {

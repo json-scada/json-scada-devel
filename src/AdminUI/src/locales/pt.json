@@ -198,6 +198,7 @@
     "unackedOnly": "Só não reconhecidos",
     "modes": {
       "normal": "Normal",
+      "incidents": "Incidentes",
       "aggregated": "Agregado",
       "historical": "Histórico"
     },
@@ -221,6 +222,49 @@
       "filterHint": "tag, descrição, texto",
       "find": "Buscar",
       "limited": "Mostrando só os primeiros {n} alarmes: reduza o período ou o filtro."
+    },
+    "incidents": {
+      "count": "incidentes: {n}",
+      "cause": "Causa provável",
+      "noCause": "causa desconhecida",
+      "causeOutside": "causa fora da sua área",
+      "alarms": "{n} alarmes",
+      "active": "{n} ativos",
+      "unacked": "{n} não reconhecidos",
+      "why": "Por quê",
+      "also": "Também possível",
+      "critical": "{n} de prioridade 0, listados acima",
+      "flood": "Alarmes demais ao mesmo tempo: este incidente pode conter alarmes sem relação.",
+      "reconnection": "Mudanças encontradas após a reconexão de {name}",
+      "ack": "Reconhecer {n}",
+      "remove": "Retirar do incidente",
+      "removeAsk": "Retirar {tag} deste incidente? Passa a ter linha própria.",
+      "chattering": "REPIQUE",
+      "stopped": "O serviço alarm-analytics não está em execução. Os alarmes são listados sem incidentes.",
+      "missing": "O serviço alarm-analytics não está instalado ou está desabilitado. Os alarmes são listados sem incidentes.",
+      "none": "Nenhum incidente aberto",
+      "confidence": {
+        "high": "alta",
+        "medium": "média",
+        "low": "baixa"
+      },
+      "kinds": {
+        "protection": "Proteção",
+        "breakers": "Disjuntores",
+        "limits": "Limites",
+        "others": "Outros"
+      },
+      "reasons": {
+        "protectionOperated": "proteção atuou",
+        "breakerChange": "disjuntor mudou de estado",
+        "protectionStarted": "proteção partiu",
+        "limitAlarm": "limite excedido",
+        "stateChange": "mudança de estado",
+        "first": "primeiro alarme",
+        "firstBy": "primeiro por {n} ms",
+        "after": "{n} ms após o primeiro",
+        "above": "a montante de {n} de {of} alarmes"
+      }
     }
   },
   "suppression": {
