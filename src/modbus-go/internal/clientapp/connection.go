@@ -16,6 +16,7 @@ import (
 	"crypto/tls"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"net"
 	"slices"
@@ -31,6 +32,7 @@ import (
 
 	"github.com/otfabric/go-modbus"
 	"github.com/riclolsen/json-scada/src/go-common/jslog"
+	"github.com/riclolsen/json-scada/src/go-common/jsmongo"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
@@ -70,9 +72,13 @@ type Connection struct {
 
 	scan *ScanGate // the suppressed points (scangate.go)
 
+	// LoadBindings, when set, reads the tags again at every start.
+	LoadBindings func(ctx context.Context)
+
 	mu       sync.Mutex
 	tags     []*Binding // all the tags; bindings leaves out those with their scan off
 	bindings []*Binding
+	last     map[string]bson.M // last sourceDataUpdate by _id, for the invalidations
 	byID     map[string]*Binding
 	blocks   []*Block
 
@@ -113,7 +119,7 @@ type queuedCommand struct {
 
 // NewConnection prepares a connection; Start runs it.
 func NewConnection(cfg Config, sink Sink) *Connection {
-	c := &Connection{Cfg: cfg, log: drv.ConnLogger{Prefix: cfg.Name}, sink: sink, byID: map[string]*Binding{},
+	c := &Connection{Cfg: cfg, log: drv.ConnLogger{Prefix: cfg.Name}, sink: sink, byID: map[string]*Binding{}, last: map[string]bson.M{},
 		scan: NewScanGate(cfg.ProtocolConnectionNumber)}
 	c.gate.cond = sync.NewCond(&c.gate.mu)
 	c.sec.repeat.Every = repeatEvery
@@ -166,6 +172,14 @@ func (c *Connection) SetBindings(docs []bson.M) {
 	}
 	c.mu.Lock()
 	c.tags, c.byID = bindings, byID
+	for _, doc := range docs {
+		key := drv.AnyString(doc["_id"])
+		if sdu := jsmongo.GetDoc(doc, "sourceDataUpdate"); sdu != nil && (c.last[key] == nil ||
+			jsmongo.GetTime(sdu, "timeTag").After(jsmongo.GetTime(c.last[key], "timeTag"))) {
+			c.last[key] = sdu
+		}
+	}
+	maps.DeleteFunc(c.last, func(key string, _ bson.M) bool { return byID[key] == nil })
 	c.mu.Unlock()
 	c.plan()
 }
@@ -242,6 +256,10 @@ func (c *Connection) Start() {
 				defer wg.Done()
 				c.runCommands(ctx, queue)
 			}()
+		}
+		if c.LoadBindings != nil {
+			// Another node may have written the tags since they were loaded.
+			c.LoadBindings(ctx)
 		}
 		c.run(ctx)
 		wg.Wait()
@@ -390,20 +408,19 @@ func (c *Connection) publishAllInvalid(ctx context.Context) bool {
 		c.plan()
 	}
 	c.scan.Reset(func(string) bool { return true })
-	c.mu.Lock()
-	ids := make([]any, 0, len(c.bindings))
-	for _, b := range c.bindings {
-		ids = append(ids, b.ID)
-	}
-	c.mu.Unlock()
 	if c.standby() {
 		return false // only the active node writes; try again later
 	}
-	if len(ids) == 0 {
+	c.mu.Lock()
+	bindings := c.bindings
+	c.mu.Unlock()
+	if len(bindings) == 0 {
 		return true
 	}
 	u := NewUpdater(c.Cfg.ProtocolConnectionNumber)
-	u.QueueInvalid(ids)
+	for _, b := range bindings {
+		c.invalidate(u, b)
+	}
 	wctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
 	if err := u.Flush(wctx, c.sink); err != nil {
@@ -411,6 +428,14 @@ func (c *Connection) publishAllInvalid(ctx context.Context) bool {
 		return false
 	}
 	return true
+}
+
+// invalidate queues a tag as invalid with its last value.
+func (c *Connection) invalidate(u *Updater, b *Binding) {
+	c.mu.Lock()
+	last := c.last[b.key]
+	c.mu.Unlock()
+	u.QueueInvalid(b.ID, last)
 }
 
 // Endpoint describes where the next connection attempt goes.
@@ -875,11 +900,9 @@ func (c *Connection) readBlock(ctx context.Context, cl *modbus.Client, b *Block,
 		jslog.Log(jslog.LevelDetailed, "%s: read failed unit=%d %s:%d x%d - %s", c.Cfg.Name, b.Unit, b.Area, b.Start, b.Count, msg)
 		c.secReadError(b, err)
 		if !b.invalidPublished {
-			ids := make([]any, len(b.Slices))
-			for i, s := range b.Slices {
-				ids[i] = s.B.ID
+			for _, s := range b.Slices {
+				c.invalidate(u, s.B)
 			}
-			u.QueueInvalid(ids)
 			c.scan.Reset(func(key string) bool {
 				return slices.ContainsFunc(b.Slices, func(s Slice) bool { return s.B.key == key })
 			})
@@ -982,7 +1005,7 @@ func (c *Connection) decodeAndQueue(b *Block, raw []byte, u *Updater, isGi bool)
 		}
 		if err != nil {
 			jslog.Log(jslog.LevelDetailed, "%s: decode error tag %s: %v", c.Cfg.Name, bd.Tag, err)
-			u.QueueInvalid([]any{bd.ID})
+			c.invalidate(u, bd)
 			continue
 		}
 		if !c.scan.Pass(now, bd.key, number(v, invalid)) {
@@ -1007,6 +1030,9 @@ func (c *Connection) decodeAndQueue(b *Block, raw []byte, u *Updater, isGi bool)
 			}
 			c.log.Debug(fmt.Sprintf("  %s [%s:%d%s %s] = %s%s", bd.Tag, bd.Area, bd.Offset, bitS, bd.Asdu.Label(), val, inv))
 		}
-		u.Queue(TagUpdate{ID: bd.ID, Value: v, JSON: js, AsduLabel: bd.Asdu.Label(), Invalid: invalid, Cot: cot})
+		sdu := u.Queue(TagUpdate{ID: bd.ID, Value: v, JSON: js, AsduLabel: bd.Asdu.Label(), Invalid: invalid, Cot: cot})
+		c.mu.Lock()
+		c.last[bd.key] = sdu
+		c.mu.Unlock()
 	}
 }

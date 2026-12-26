@@ -72,9 +72,12 @@ func newManagedConnection(ctx context.Context, d bson.M, rtColl, cmdColl *mongo.
 			jslog.Log(jslog.LevelNoLog, "%s: auto-tag error: %v", cfg.Name, err)
 		}
 	}
-	if err := loadBindings(ctx, conn, rtColl); err != nil {
-		jslog.Log(jslog.LevelNoLog, "%s: bindings load error: %v", cfg.Name, err)
+	conn.LoadBindings = func(ctx context.Context) {
+		if err := loadBindings(ctx, conn, rtColl); err != nil {
+			jslog.Log(jslog.LevelNoLog, "%s: bindings load error: %v", cfg.Name, err)
+		}
 	}
+	conn.LoadBindings(ctx)
 	return conn
 }
 

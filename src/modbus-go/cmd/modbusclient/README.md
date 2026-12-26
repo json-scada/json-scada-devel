@@ -223,7 +223,7 @@ block whose tags and decoding did not change. When writing to `realtimeData` fai
 cycle writes every value, and every invalidation, again.
 
 A block that fails (timeout, exception, transport error) marks its tags invalid
-(`sourceDataUpdate.invalidAtSource: true`) once, and they become valid again with the next good
+(`invalidAtSource: true` in `sourceDataUpdate`, with the last value) once, and they become valid again with the next good
 read. An exception does not drop the connection: the device answered.
 
 ## Connection handling
