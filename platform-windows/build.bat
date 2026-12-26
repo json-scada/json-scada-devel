@@ -320,6 +320,10 @@ cd %SRCPATH%\custom-developments\substation-3d-kor1
 call %NPM% install
 call %NPM% run build
 
+cd %SRCPATH%\custom-developments\level-control-3d
+call %NPM% install
+call %NPM% run build
+
 cd %SRCPATH%\custom-developments\transformer_with_command
 call %NPM% install
 call %NPM% run build

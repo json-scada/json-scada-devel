@@ -16,7 +16,7 @@ Web apps (dashboards, equipment faceplates, special views) served by `server_rea
 - Data goes only through `src/lib/scadaOpcApi.ts` (same-origin `fetch('/Invoke/')` with the login cookie; the user's role rights apply). Every app holds an identical copy: change it in all shipped apps at once. The MCP server parses its exported functions, JSDoc, data interfaces, `OpcStatusCodes` and `OpcAcknowledge` at request time and compares each app's copy with the templates'
 - The AdminUI lists each app with the `<title>` and `<meta name="description">` of its built `index.html`: give every app a real title and description (the Astro placeholder `Astro description` is not shown)
 - Astro template components that call the API mount with `client:only="react"`
-- The installers ship the templates and KOR1 app without `node_modules` (built `dist` included)
+- The installers ship the templates and the KOR1 and level control 3D apps without `node_modules` (built `dist` included)
 
 ## Work Guidance
 
@@ -32,3 +32,4 @@ Web apps (dashboards, equipment faceplates, special views) served by `server_rea
 ## Child DOX Index
 
 - `substation-3d-kor1/AGENTS.md` — read-only Three.js yard, KOR1 diagram mapping and live overlays.
+- `level-control-3d/AGENTS.md` — Three.js plant room of the LIC-101 soft-PLC demo with working panel controls and an explanation of the loop.

@@ -291,6 +291,11 @@ call %NPM% i --package-lock-only
 call %NPM% update
 call %NPM% run build
 
+cd %SRCPATH%\custom-developments\level-control-3d
+call %NPM% i --package-lock-only
+call %NPM% update
+call %NPM% run build
+
 cd %SRCPATH%\custom-developments\transformer_with_command
 call %NPM% i --package-lock-only
 call %NPM% update
