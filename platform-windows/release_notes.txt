@@ -168,6 +168,8 @@ Notes for version 0.80:
 * The Sensor Health page also shows drift: a measurement that moves away from the value of the CIM-EMS state estimator, or from a second sensor. For the latter, mark a derived attribute of an equipment model as a difference that must stay constant.
 * The scan of a point can be stopped for up to 90 days in the same drivers, for example while equipment is out of service. The point becomes invalid, sends nothing to the database, and returns with its current value. The Suppressed Points page also lists the points that the drivers write most often.
 * Fixed the Modbus client not marking the points as invalid after a lost connection or a failed read.
+* The PostgreSQL connection is now set in one place, "postgresqlConnectionString" in conf/json-scada.json, used by the web server, SQL loader, UNS publisher, OPC UA server historian, alarm analytics and MCP server. PG* environment variables still override it, and without it the programs connect to the local database as before. Grafana and Metabase keep their own settings. See docs/postgresql_connection.md.
+* The all-in-one Docker images no longer set PG* environment variables; inside the container use "psql -h 127.0.0.1 -U postgres json_scada". The GF_DATABASE_* and MB_DB_* variables of Grafana and Metabase can now be changed with "docker run --env".
 
 -------------------------------------------------------------------
 

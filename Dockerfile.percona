@@ -468,6 +468,12 @@ COPY ./platform-ubuntu/iec61850server.ini /etc/supervisor/conf.d/iec61850server.
 COPY ./platform-ubuntu/onvif.ini /etc/supervisor/conf.d/onvif.ini
 COPY ./platform-ubuntu/metabase.ini /etc/supervisor/conf.d/metabase.ini
 COPY ./platform-ubuntu/grafana_server.ini /etc/supervisor/conf.d/grafana_server.ini
+# The database settings of Grafana and Metabase are image variables (see the
+# final stage): a supervisor environment= line would win over docker run --env.
+RUN cd /etc/supervisor/conf.d \
+    && sed -i 's/,GF_DATABASE_[A-Z_]*="[^"]*"//g' grafana_server.ini \
+    && sed -i 's/MB_DB_[A-Z_]*=[^,]*,//g' metabase.ini \
+    && ! grep -E 'GF_DATABASE_|MB_DB_' grafana_server.ini metabase.ini
 COPY ./platform-ubuntu/dnp3_client.ini /etc/supervisor/conf.d/dnp3_client.ini
 COPY ./platform-ubuntu/dnp3_server.ini /etc/supervisor/conf.d/dnp3_server.ini
 COPY ./platform-ubuntu/mcp_server.ini /etc/supervisor/conf.d/mcp_server.ini
@@ -612,6 +618,9 @@ LABEL org.opencontainers.image.version="24.04"
 # Keep Grafana from downloading the omitted plugins at startup.
 ENV GF_PLUGINS_PREINSTALL_DISABLED=true
 ENV DEBIAN_FRONTEND=noninteractive TZ=UTC NODE_OPTIONS=--max-old-space-size=10000
+# Application databases of Grafana and Metabase (docs/postgresql_connection.md)
+ENV GF_DATABASE_TYPE=postgres GF_DATABASE_NAME=grafanaappdb GF_DATABASE_HOST=127.0.0.1:5432 GF_DATABASE_USER=postgres
+ENV MB_DB_TYPE=postgres MB_DB_DBNAME=metabaseappdb MB_DB_HOST=localhost MB_DB_PORT=5432 MB_DB_USER=postgres MB_DB_PASS=""
 # No PG* variables here: they would override postgresqlConnectionString of
 # json-scada.json (docs/postgresql_connection.md).
 ENV MONGO_INITDB_DATABASE=json_scada

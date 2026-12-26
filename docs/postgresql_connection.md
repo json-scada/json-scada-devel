@@ -57,10 +57,102 @@ and the MCP server send `json_scada`, the password of a standard installation.
 
 Set these separately when the database moves:
 
-* Grafana: the historian data source (in Grafana's settings) and its application database (`grafana.ini` or `GF_DATABASE_*`).
-* Metabase: the `json_scada` database connection (in Metabase's settings) and its application database (`MB_DB_*`).
+* [Grafana](#grafana) and [Metabase](#metabase), as described below.
 * `psql`, the schema scripts, the installers and the shell SQL loaders of the Docker Compose demo: `PG*` variables or command options.
 * DBX Web of the all-in-one Docker image, which has a local profile.
+
+## Grafana and Metabase
+
+Each has two PostgreSQL connections, set in different places:
+
+| | Application database (its own settings) | Historian (`json_scada`) |
+|---|---|---|
+| Grafana | `grafanaappdb`: `GF_DATABASE_*` or `grafana.ini` | data source `PostgreSQL-JSON_SCADA` |
+| Metabase | `metabaseappdb`: `MB_DB_*` | database connection `jsonscada_pg` |
+
+None of these read the `PG*` variables or `json-scada.json`. On a new server,
+first create or restore `grafanaappdb` and `metabaseappdb`
+(`sql/grafanaappdb.sql`, `sql/metabaseappdb.sql`, or a dump of the old ones) and
+allow the Grafana and Metabase hosts in `pg_hba.conf`. The historian data source
+and connection are stored inside those application databases.
+
+### Grafana
+
+Application database:
+
+| Variable | Key of `[database]` in `grafana.ini` | Standard installation |
+|---|---|---|
+| `GF_DATABASE_TYPE` | `type` | `postgres` |
+| `GF_DATABASE_HOST` (`host:port`) | `host` | `127.0.0.1:5432` |
+| `GF_DATABASE_NAME` | `name` | `grafanaappdb` |
+| `GF_DATABASE_USER` | `user` | `postgres` |
+| `GF_DATABASE_PASSWORD` | `password` | empty |
+| `GF_DATABASE_SSL_MODE` | `ssl_mode` | `disable`; else `require` or `verify-full` |
+| `GF_DATABASE_CA_CERT_PATH` | `ca_cert_path` | unset |
+| `GF_DATABASE_CLIENT_CERT_PATH`, `GF_DATABASE_CLIENT_KEY_PATH` | `client_cert_path`, `client_key_path` | unset |
+
+A `GF_*` variable wins over `grafana.ini`.
+
+Historian data source: change it in **Connections > Data sources >
+PostgreSQL-JSON_SCADA** (host, database `json_scada`, user `grafana`, password,
+TLS mode). It has no variables of its own. To set it from the environment, add a
+provisioning file, which overrides the stored record at each Grafana start:
+
+```yaml
+apiVersion: 1
+datasources:
+  - name: PostgreSQL-JSON_SCADA
+    uid: f4dfcd5e-956e-4186-b0ed-abc6496b08b0
+    type: grafana-postgresql-datasource
+    access: proxy
+    url: $JS_GRAFANA_PG_HOST
+    user: $JS_GRAFANA_PG_USER
+    isDefault: true
+    jsonData:
+      database: json_scada
+      sslmode: disable
+      timescaledb: true
+    secureJsonData:
+      password: $JS_GRAFANA_PG_PASSWORD
+```
+
+Set the three variables in the Grafana service, for example
+`JS_GRAFANA_PG_HOST=dbhost:5432` and `JS_GRAFANA_PG_USER=grafana`. Keep the
+`uid`: the dashboards refer to it. The names `JS_GRAFANA_PG_*` are only those
+used by this example.
+
+### Metabase
+
+Application database:
+
+| Variable | Standard installation |
+|---|---|
+| `MB_DB_TYPE` | `postgres` |
+| `MB_DB_HOST` | `localhost` |
+| `MB_DB_PORT` | `5432` |
+| `MB_DB_DBNAME` | `metabaseappdb` |
+| `MB_DB_USER` | `postgres` |
+| `MB_DB_PASS` | empty |
+| `MB_DB_CONNECTION_URI` | unset. A JDBC URI replacing the variables above, for TLS options: `jdbc:postgresql://dbhost:5432/metabaseappdb?user=postgres&password=secret&sslmode=verify-full` |
+
+Historian connection: change it in **Admin settings > Databases >
+jsonscada_pg** (host, port, database `json_scada`, user, password, SSL). No
+environment variable sets it.
+
+### Where to set the variables
+
+| Installation | Grafana | Metabase | Apply with |
+|---|---|---|---|
+| Windows | `<env>` elements of `platform-windows\services\JSON_SCADA_grafana.xml` | the same in `JSON_SCADA_metabase.xml` | restart the service |
+| Ubuntu | `/etc/grafana/grafana.ini` | `environment=` in `/etc/supervisor/conf.d/metabase.ini` | `systemctl restart grafana-server`; `supervisorctl update` |
+| RHEL and compatibles | `/etc/grafana/grafana.ini` | `environment=` in `/etc/supervisord.d/metabase.ini` | `systemctl restart grafana-server`; `supervisorctl update` |
+| All-in-one Docker image | `docker run --env GF_DATABASE_HOST=dbhost:5432` | `docker run --env MB_DB_HOST=dbhost` | recreate the container |
+| Docker Compose demo | `environment:` of `grafana` and `conf/grafana-provisioning` | `environment:` of `metabase` | `docker compose up -d` |
+
+* In a supervisor `environment=` line, quote values and write `%` as `%%`.
+* Running the Linux installer again replaces `metabase.ini` with the new version (the old file is backed up): apply the change again. A changed `grafana.ini` is kept.
+* The all-in-one image defines the standard values of the tables above as image variables, so `--env` replaces them. It still creates its own local databases, which are then unused.
+* Grafana provisioning files go in `/etc/grafana/provisioning/datasources`, or `platform-windows\grafana-runtime\conf\provisioning\datasources` on Windows.
 
 ## Docker
 
