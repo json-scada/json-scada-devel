@@ -25,6 +25,7 @@ The `alarm-analytics` service (chatter control, alarm incidents and sensor healt
 - Scan off (level 3) is only set by a person. The service ends it at `until` and never changes it before
 - Never act on an entry of a person (`by` not `auto`) before its end, and never touch `alarmDisabled` again when an operator changed it (`operatorSet`)
 - Sensor health: at most 1 s of work in every 5 s, on its own connection, 200 points in a query. `hour.sql` and `Summarize` must give the same result (`TestHealthOfAMonth` compares them). `hour.sql` stays a single pass over `hist` without a join
+- Drift: `internal/service/drift.go` samples the references once an hour (last `se-residuals` report of each [CIM-EMS](../cim-ems/AGENTS.md) connection, and the attributes with `residual` of the deployed equipment models) and judges them at 00:00 UTC only. A reference that fails goes to `stats.referenceError` and must not stop the rest. The other hours must not resolve a drift
 - A person's decision on a finding (`status` accepted or ignored, `ignoredUntil`, `by`, `note`) is written by `server_realtime_auth` only. The service updates a finding field by field and never replaces one that is not resolved, except an ignored one after its end
 - Each rule against false findings (share of the day, peers of the group, spread of the clock, ratio of the spikes) was needed by a trap of `internal/sim/signals.go`. Run `simrun health` with a seed other than 9001 while tuning
 - The built-in policy is `observe`
@@ -47,8 +48,9 @@ The `alarm-analytics` service (chatter control, alarm incidents and sensor healt
 ## Verification
 
 - `go vet ./... && go test ./...` (about 25 s)
-- With `JS_TEST_MONGO_URI` and `JS_TEST_PG_URI` (a disposable MongoDB and TimescaleDB) the store and the service are tested too, about 3 minutes. Every test makes and drops a database of its own
+- With `JS_TEST_MONGO_URI` and `JS_TEST_PG_URI` (a disposable MongoDB and TimescaleDB) the store and the service are tested too, about 4 minutes. Every test makes and drops a database of its own
 - `go run ./cmd/simrun report` and `go run ./cmd/simrun health`
+- After a change of `internal/health/drift.go`: `go run ./cmd/simrun drift -expect <tags> <file>` on the reports of [drift_history.py](../cim-ems/tools/drift_history.py), with new seeds
 - `node tools/run-chain.js --scenario trip-poor-times --seed 7` (real time, needs Docker). With `--service` it also compares the incidents of the service with the memory model, with `--kill` after killing it in the storm. `JSALARM_SLOT` lets a few run at once
 - `node tools/run-load.js` after a change of the service, its store, the driver gate or the processors' latency path (about 13 minutes, `--parts` for less; idle machine; needs Docker). `tools/chain.js` is the chain shared with `run-chain.js`
 - `node tools/run-scanoff.js` after a change of the scan off in the driver gate or the server (about 3 minutes, needs Docker)

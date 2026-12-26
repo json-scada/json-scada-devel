@@ -16,6 +16,7 @@ var commands = map[string]struct {
 	"list":    {"list the scenarios", runList},
 	"health":  {"score the detectors of the sensor health in memory", runHealth},
 	"signals": {"write long analog histories with sensor faults, for PostgreSQL (see tools/load-signals.js)", runSignals},
+	"drift":   {"find drifting meters in the residual reports of src/cim-ems/tools/drift_history.py", runDrift},
 	"check":   {"compare what the real chain wrote with the memory model (see tools/run-chain.js)", runCheck},
 	"score":   {"run scenarios in memory and print the score report", runScore},
 	"report":  {"run every scenario and compare the scores with the targets", runReport},

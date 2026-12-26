@@ -14,9 +14,10 @@ const (
 	Noise  Kind = "noise"
 	Spikes Kind = "spikes"
 	Clock  Kind = "clock"
+	Drift  Kind = "drift" // against a reference, see drift.go
 )
 
-// Kinds lists them.
+// Kinds lists those that a signal shows alone.
 var Kinds = []Kind{Noise, Spikes, Clock}
 
 // Config holds the thresholds of section 8.2 of the plan.

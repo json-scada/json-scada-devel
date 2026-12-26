@@ -148,17 +148,47 @@ Once an hour the service calculates statistics of every supervised analog point 
 | **Noise** | Values lie more than 4 times farther from their neighbours than usual at that hour and level, for most of a day | Sensor, wiring, earthing |
 | **Spikes** | More than 5 single values a day far from both neighbours, and 3 times the usual | Contacts, interference |
 | **Clock** | Source time wrong by more than 2 s, always by about the same amount, for 2 hours | Clock and time synchronization of the device. One finding for a whole device |
+| **Drift** | The difference to a reference moved and stays moved for 3 days. Needs a reference, see [Drift](#drift) | Calibration of the sensor and of its reference |
 
 - A point needs 14 days with values before noise and spikes can be judged. A clock is judged at once.
 - Noise that starts in several points of the same `group1` and `group2` together is taken for the process or the
   weather, and not reported.
 - Hours in which a point was suppressed are left out.
 - A finding never changes the quality or the alarms of a point.
-- Sensors that stop changing and slow drifts are not looked for.
+- Sensors that stop changing are not looked for.
 
 The **Sensor Health** page of AdminUI lists the findings with the trend behind each. Users with the right
 _ackAlarms_ can accept a finding (known, waiting for repair) or ignore it, for some days or for ever, with a
-note. A finding ends by itself a day after the fault is gone.
+note. A finding ends by itself a day after the fault is gone, a drift after two or three days.
+
+#### Drift
+
+A sensor that slowly loses its calibration cannot be told from a changing process by its own values. The
+service compares it with a reference, stores the difference once an hour in `analytics.reference_stats`, and
+judges the daily medians once a day. There are two kinds of references:
+
+| Reference | How to get it | What is compared |
+|---|---|---|
+| State estimator | Nothing more when [CIM-EMS](../cim-ems/README.md) runs with its estimator | Every measurement with its estimated value |
+| Second sensor | An [equipment model](../../.agents/skills/json-scada-data-modelling/SKILL.md) with a derived attribute marked `"residual": true` | Two sensors of the same quantity, or any expression that must stay constant |
+
+```json
+{ "name": "oil_difference", "unit": "°C", "expression": "oil_a - oil_b", "residual": true }
+```
+
+The checkbox for `residual` is in the attribute dialog of the Equipment Models page of AdminUI.
+
+- It needs 14 days of differences. For the state estimator they start when the service starts. For an equipment
+  model they are read from the history when the service starts for the first time, and otherwise from the
+  day the model is deployed.
+- **A drift points at the pair, not at one sensor:** the reference can be the wrong one.
+- The state estimator takes part of an error for true, so the finding shows less than the real error. It also
+  spreads the error to the measurements beside it. Only the strongest finding of a station is reported when
+  several start in the same week.
+- The smallest drift that counts is 0.5% of the usual value of the first attribute in the expression, or half
+  of the declared deviation of the measurement, and 5 times the usual scatter of the days.
+- When more than 5 differences (or 5% of them) move together, nothing is reported: the network model or the
+  plant changed.
 
 The first start works through the last 42 days of `hist`, at most one second in every five: minutes for a
 small system, a few hours with 10,000 points. It also finds the faults of these weeks that began after the first
@@ -196,7 +226,7 @@ the last errors.
 | [`jsscan`](../go-common/README.md) | The gate of the protocol drivers. The first change passes at once, the newest value is held and always sent when the interval ends. |
 | `internal/correlator` | Groups alarms by closeness in time and in the topology, and proposes up to three causes with their reasons. |
 | `internal/topology` | How close two points are: from `group1/2/3`, from an equipment model, or from a CIM network. |
-| `internal/health` | The statistics of an hour (`hour.sql`, and the same in Go), what is usual for a point, and the three detectors. |
+| `internal/health` | The statistics of an hour (`hour.sql`, and the same in Go), what is usual for a point, and the detectors. `drift.go` judges the differences to a reference. |
 | `internal/service`, `internal/store` | The three loops of the service and its reads and writes. After a restart the incidents are made again from the last 40 minutes of alarms, and the sensor health continues after its last complete hour. |
 
 A point is protected when it has priority 0, is a protection event (`isEvent`), has a command, or is the
@@ -224,6 +254,7 @@ go run ./cmd/simrun chatter --mode observe
 go run ./cmd/simrun show --scenario trip-supply --topology cim --seed 3 --alarms
 go run ./cmd/simrun tune                     # search better correlator weights
 go run ./cmd/simrun health                   # sensor faults in 4,000 signals of 30 days, seconds
+go run ./cmd/simrun drift reports.jsonl      # drift in the reports of the real state estimator
 ```
 
 `report` ends with an error when a target fails. Some do, see [Known limits](#known-limits).
@@ -316,6 +347,31 @@ There was no false finding in 2,133 healthy signal months. An earlier run with a
 With 10,000 points of 60 values an hour, the statistics of an hour take about 3 s of queries in PostgreSQL,
 spread over 15 to 20 s.
 
+### Drift
+
+`simrun health` also compares the two signals of each pair, as a residual attribute does:
+
+| Drift | Found in 5 days | Median time |
+|---|---|---|
+| 1% of the value or more, growing slowly | 157 of 157 | 5 h after reaching 1% |
+| Smaller at the end of the 30 days | 93 of 93 | |
+
+The time counts from the moment the offset reaches 1%. There was no false drift among the healthy pairs.
+
+For the state estimator, `drift_history.py` runs the real estimator of CIM-EMS on the Svedala network for
+weeks, with changing loads, meter errors and chosen drifts, and `simrun drift` judges its reports:
+
+```bash
+cd src/cim-ems
+python tools/drift_history.py reports.jsonl --days 50 --drift "STUPET CT12;STUPET_1_CT12;AL6;P=4@20"
+cd ../alarm-analytics
+go run ./cmd/simrun drift ../cim-ems/reports.jsonl
+```
+
+Result with 11 seeds, 5 random drifts of 2 to 4 times the declared deviation in each, 616 measurements and 50
+days: 53 of 55 found, 4 to 9 days after their start, and 4 healthy measurements named wrongly. The two missed
+ones were in a station with another drift. Weeks without a drift gave no finding.
+
 The tools need Docker and Go. They use only their own containers, on loopback ports, and accept no server
 address.
 
@@ -336,6 +392,8 @@ four topology sources, 200 seeds). Where a target fails:
   trips, and 2 in 497 with the tuning seeds.
 - **Noise below 6 times the usual** is mostly not found, and neither are faults without 14 good
   days before them in the history.
+- **Several drifts at once in the same station** hide each other in the state estimator: one of them is
+  reported, and sometimes a healthy neighbour.
 - **A single point in gusty weather** can look like a noisy sensor when no other point of its group shows it.
 - **A slow oscillation of an analog across a limit**, below 60 changes per minute, is not throttled.
 - `hist` keeps one row per tag and millisecond. When the processor is behind, fast changes of one tag can

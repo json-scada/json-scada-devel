@@ -37,7 +37,7 @@ var analyticsSQL string
 func (p *PG) EnsureStats(ctx context.Context) error {
 	var schema, table bool
 	if err := p.own.QueryRow(ctx, `SELECT to_regnamespace('analytics') IS NOT NULL,
-		to_regclass('analytics.signal_hours') IS NOT NULL`).Scan(&schema, &table); err != nil || table {
+		to_regclass('analytics.reference_stats') IS NOT NULL`).Scan(&schema, &table); err != nil || table {
 		return err
 	}
 	if !schema {
@@ -121,8 +121,12 @@ func (p *PG) FinishHour(ctx context.Context, hour time.Time, points int) error {
 	if _, err := p.own.Exec(ctx, "DELETE FROM analytics.signal_hours WHERE hour < $1", old); err != nil {
 		return err
 	}
-	_, err := p.own.Exec(ctx, "SELECT drop_chunks('analytics.signal_stats', older_than => $1::timestamptz)", old)
-	return err
+	for _, table := range []string{"signal_stats", "reference_stats"} {
+		if _, err := p.own.Exec(ctx, "SELECT drop_chunks('analytics."+table+"', older_than => $1::timestamptz)", old); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // Hours reads the statistics of some points from a time, before another one.
@@ -169,6 +173,10 @@ type Finding struct {
 	Usual       float64   `bson:"usual"`
 	Since       time.Time `bson:"since"`
 	LastSeen    time.Time `bson:"lastSeen"`
+	// Reference is what a drift was found against.
+	Reference *FindingReference `bson:"reference,omitempty"`
+	// Strength is how many times the limit a drift is.
+	Strength float64 `bson:"-"`
 
 	Status       string     `bson:"status"`
 	IgnoredUntil *time.Time `bson:"ignoredUntil"`
@@ -176,6 +184,14 @@ type Finding struct {
 	By           string     `bson:"by"`
 	Note         string     `bson:"note"`
 	ByTime       *time.Time `bson:"byTime"`
+}
+
+// FindingReference is a series of analytics.reference_stats.
+type FindingReference struct {
+	Source string `bson:"source"`
+	Item   string `bson:"item"`
+	Name   string `bson:"name"` // for persons
+	Unit   string `bson:"unit"`
 }
 
 func (m Mongo) findings() *mongo.Collection { return m.DB.Collection(FindingsCollection) }
@@ -213,9 +229,13 @@ func (m Mongo) OpenFinding(ctx context.Context, f Finding) error {
 
 // UpdateFinding stores what was seen now, and nothing that a person sets.
 func (m Mongo) UpdateFinding(ctx context.Context, f Finding) error {
-	_, err := m.findings().UpdateOne(ctx, bson.M{"_id": f.ID}, bson.M{"$set": bson.M{"value": f.Value, "usual": f.Usual,
+	set := bson.M{"value": f.Value, "usual": f.Usual,
 		"lastSeen": f.LastSeen, "points": f.Points, "group1List": f.Group1List, "pointKey": f.PointKey, "tag": f.Tag,
-		"description": f.Description}})
+		"description": f.Description}
+	if f.Reference != nil {
+		set["reference"] = f.Reference
+	}
+	_, err := m.findings().UpdateOne(ctx, bson.M{"_id": f.ID}, bson.M{"$set": set})
 	return err
 }
 

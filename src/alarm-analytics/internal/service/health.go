@@ -45,6 +45,8 @@ type HealthStatus struct {
 	Points   int
 	Findings int // open or accepted
 	Hidden   int // above the limit
+	// Reference tells why the drifts are not looked for in all the references.
+	Reference string
 }
 
 type baseline struct {
@@ -71,13 +73,15 @@ type Health struct {
 	known    map[string]store.Finding
 	bases    map[string]baseline
 	verdicts []health.Verdict
+	refs     references
 
 	Status HealthStatus
 }
 
 // NewHealth creates the sensor health.
 func NewHealth(db store.Mongo, pg *store.PG) *Health {
-	return &Health{DB: db, PG: pg, cfg: health.Default(), bases: map[string]baseline{}}
+	return &Health{DB: db, PG: pg, cfg: health.Default(), bases: map[string]baseline{},
+		refs: references{cfg: health.DefaultDrift(), failed: map[string]string{}}}
 }
 
 // Tick works for a short time. It returns when nothing is left to do.
@@ -109,6 +113,9 @@ func (h *Health) step(ctx context.Context, now time.Time) (bool, error) {
 	}
 	if h.next < len(h.points) {
 		return true, h.summarize(ctx)
+	}
+	if more, err := h.sampleReferences(ctx, now); more || err != nil {
+		return more, err
 	}
 	if h.judge && h.judged < len(h.points) {
 		return true, h.judgeSome(ctx)
@@ -162,7 +169,7 @@ func (h *Health) begin(ctx context.Context, now time.Time) (bool, error) {
 	}
 	h.points, h.next, h.judged, h.hour = points, 0, 0, hour
 	h.verdicts = make([]health.Verdict, len(points))
-	return true, nil
+	return true, h.beginReferences(ctx, now)
 }
 
 func (h *Health) summarize(ctx context.Context) error {
@@ -290,13 +297,18 @@ func (h *Health) write(ctx context.Context) error {
 		found[id] = f
 	}
 
+	if err := h.judgeDrift(ctx, now, found, good); err != nil {
+		return err
+	}
+
 	active := 0
 	for id, f := range h.known {
 		if f.Status != store.FindingOpen && f.Status != store.FindingAccepted {
 			continue
 		}
 		_, still := found[id]
-		if !still && (good[id] || !exists[f.Tag]) {
+		// the drifts are judged once a day, also without a point
+		if !still && (good[id] || !exists[f.Tag] && f.Kind != string(health.Drift)) {
 			if err := h.DB.ResolveFinding(ctx, id, now); err != nil {
 				return err
 			}
@@ -340,6 +352,9 @@ func (h *Health) write(ctx context.Context) error {
 
 // strength is how many times the usual a finding is.
 func strength(f store.Finding) float64 {
+	if f.Kind == string(health.Drift) {
+		return f.Strength
+	}
 	if f.Usual > 0 {
 		return f.Value / f.Usual
 	}

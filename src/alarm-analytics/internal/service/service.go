@@ -28,7 +28,7 @@ import (
 // Identity of the service in protocolDriverInstances.
 const (
 	DriverName = "ALARM-ANALYTICS"
-	Version    = "0.3.0"
+	Version    = "0.4.0"
 )
 
 // Service is one instance.
@@ -181,7 +181,8 @@ func (s *Service) writeStats(db *mongo.Database) {
 				"incidentsError": in.Error, "topologyError": in.TopologyText,
 				"pointsInModels": float64(in.Models), "pointsInCIM": float64(in.CIM),
 				"healthError": he.Error, "healthHour": he.Hour, "healthPoints": float64(he.Points),
-				"findings": float64(he.Findings), "findingsHidden": float64(he.Hidden)}}})
+				"findings": float64(he.Findings), "findingsHidden": float64(he.Hidden),
+				"referenceError": he.Reference}}})
 	if err != nil {
 		jslog.Log(jslog.LevelDetailed, "Error writing the statistics: %v", err)
 	}

@@ -34,3 +34,25 @@ CREATE TABLE IF NOT EXISTS analytics.signal_hours (
   points integer NOT NULL
 );
 COMMENT ON TABLE analytics.signal_hours IS 'Hours with complete statistics';
+CREATE TABLE IF NOT EXISTS analytics.reference_stats (
+  source text NOT NULL,
+  item text NOT NULL,
+  hour timestamptz NOT NULL,
+  value float8 NOT NULL,
+  tolerance float8 NOT NULL,
+  part text NOT NULL,
+  quantity text NOT NULL,
+  PRIMARY KEY (source, item, hour)
+);
+COMMENT ON TABLE analytics.reference_stats IS 'Hourly differences between measurements and their references, by the alarm-analytics service';
+COMMENT ON COLUMN analytics.reference_stats.source IS 'cim|<connection number>, or model|<schema>.<model>.<attribute>';
+COMMENT ON COLUMN analytics.reference_stats.item IS 'Tag of the measurement, or asset of the model';
+COMMENT ON COLUMN analytics.reference_stats.value IS 'Measured less estimated, or the attribute of the model';
+COMMENT ON COLUMN analytics.reference_stats.tolerance IS 'Difference that does not matter';
+COMMENT ON COLUMN analytics.reference_stats.part IS 'What is measured: several measurements can be of the same';
+SELECT create_hypertable('analytics.reference_stats', 'hour', chunk_time_interval => INTERVAL '7 days', if_not_exists => TRUE, create_default_indexes => FALSE);
+DO $$ BEGIN
+  IF EXISTS (SELECT FROM pg_roles WHERE rolname = 'grafana') THEN
+    GRANT SELECT ON analytics.reference_stats TO grafana;
+  END IF;
+END $$;

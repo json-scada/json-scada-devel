@@ -107,10 +107,17 @@ func (m Mongo) CIMBindings(ctx context.Context, c CIMModel) ([]CIMBinding, error
 }
 
 // EquipmentModel is the part of a deployed equipment model that relates
-// points.
+// points, or compares them.
 type EquipmentModel struct {
-	Format    string `json:"format"`
-	Name      string `json:"name"`
+	Schema     string `json:"-"` // of its views
+	Format     string `json:"format"`
+	Name       string `json:"name"`
+	Attributes []struct {
+		Name       string  `json:"name"`
+		Unit       string  `json:"unit"`
+		Expression *string `json:"expression"`
+		Residual   bool    `json:"residual"`
+	} `json:"attributes"`
 	Instances []struct {
 		AssetID  string            `json:"assetId"`
 		Parent   string            `json:"parent"`
@@ -154,6 +161,7 @@ func (p *PG) EquipmentModels(ctx context.Context) ([]EquipmentModel, error) {
 		}
 		var e EquipmentModel
 		if json.Unmarshal([]byte(text), &e) == nil && e.Format == equipmentFormat {
+			e.Schema = v[0]
 			out = append(out, e)
 		}
 	}
