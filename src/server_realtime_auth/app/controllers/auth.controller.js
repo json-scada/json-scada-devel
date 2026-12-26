@@ -274,6 +274,10 @@ function isValidTagName(name) {
   )
 }
 
+// alarmDisabled as mongoose casts it
+const alarmsOff = (v) => [true, 'true', 1, '1', 'yes'].includes(v)
+const disableAlarmsError = 'Require the disableAlarms right to disable or enable alarms!'
+
 exports.createTag = async (req, res) => {
   Log.log('createTag')
   try {
@@ -288,6 +292,10 @@ exports.createTag = async (req, res) => {
       !isValidTagName(req.body.tag)
     ) {
       res.status(200).send({ error: tagNameError })
+      return
+    }
+    if (alarmsOff(req.body?.alarmDisabled) && !req.rights?.disableAlarms) {
+      res.status(200).send({ error: disableAlarmsError })
       return
     }
     if (req.body?._id && req.body?._id != 0) {
@@ -389,10 +397,17 @@ exports.updateTag = async (req, res) => {
       if (IsNumberVal(req.body.protocolSourceASDU))
         req.body.protocolSourceASDU = parseFloat(req.body.protocolSourceASDU)
 
-      if (typeof req.body.alarmDisabled === 'boolean') {
+      if ('alarmDisabled' in req.body) {
+        // the whole tag is sent back by editors: only a change needs the right
         const now = await Tag.findOne({ _id }, { alarmDisabled: 1 }).lean()
-        if (now && !!now.alarmDisabled !== req.body.alarmDisabled)
-          await operatorChangesAlarms(db.mongoose.connection.db, now._id, req.body.alarmDisabled)
+        const off = alarmsOff(req.body.alarmDisabled)
+        if (now && !!now.alarmDisabled !== off) {
+          if (!req.rights?.disableAlarms) {
+            res.status(200).send({ error: disableAlarmsError })
+            return
+          }
+          await operatorChangesAlarms(db.mongoose.connection.db, now._id, off)
+        }
       }
       const before = await Tag.findOneAndUpdate({ _id: _id }, req.body).lean()
       res.status(200).send({ error: false })

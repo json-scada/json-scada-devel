@@ -313,9 +313,19 @@ const isIec61131Deployer = rightsGuard(
   'Require the iec61131Deploy right!'
 )
 
-// suppress or release a point (pointSuppressions): the service checks which of
-// the two rights the level needs
-const isPointSuppressor = rightsGuard(
+// suppress a point (pointSuppressions): the service checks whether the level
+// needs controlScan too
+const isAlarmSuppressor = rightsGuard(
+  (r) => r.disableAlarms,
+  'Require the disableAlarms right!'
+)
+// the alarm policies make the service suppress points by itself
+const isAlarmPolicyEditor = rightsGuard(
+  (r) => r.isAdmin && r.disableAlarms,
+  'Require admin and the disableAlarms right!'
+)
+// release a point: the service checks which rights the entry needs
+const isPointReleaser = rightsGuard(
   (r) => r.disableAlarms || r.controlScan,
   'Require the disableAlarms or the controlScan right!'
 )
@@ -336,7 +346,9 @@ const authJwt = {
   isIec61131Reader,
   isIec61131Editor,
   isIec61131Deployer,
-  isPointSuppressor,
+  isAlarmSuppressor,
+  isAlarmPolicyEditor,
+  isPointReleaser,
   isAlarmAcker,
 }
 module.exports = authJwt

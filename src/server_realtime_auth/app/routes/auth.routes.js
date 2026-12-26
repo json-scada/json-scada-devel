@@ -176,12 +176,12 @@ module.exports = function (app, accessPoint) {
     ['listSuppressedPoints', authJwt.isUser],
     ['listBusiestPoints', authJwt.isUser],
     ['listSuppressionLog', authJwt.isUser],
-    ['suppressPoint', authJwt.isPointSuppressor],
-    ['releasePoint', authJwt.isPointSuppressor],
+    ['suppressPoint', authJwt.isAlarmSuppressor],
+    ['releasePoint', authJwt.isPointReleaser],
     ['listAlarmPolicies', authJwt.isAdmin],
-    ['saveAlarmPolicy', authJwt.isAdmin],
-    ['deleteAlarmPolicy', authJwt.isAdmin],
-    ['saveAlarmPolicySettings', authJwt.isAdmin],
+    ['saveAlarmPolicy', authJwt.isAlarmPolicyEditor],
+    ['deleteAlarmPolicy', authJwt.isAlarmPolicyEditor],
+    ['saveAlarmPolicySettings', authJwt.isAlarmPolicyEditor],
   ])
     app.post(accessPoint + 'auth/' + route, [guard], suppressionController[route])
   // sensor findings (alarm-analytics)

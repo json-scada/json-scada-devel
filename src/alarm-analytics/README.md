@@ -52,10 +52,10 @@ site's own list.
 
 The page **Suppressed Points** of the AdminUI shows every suppressed point with its current state, and the
 log. The point dialog of the viewers can shelve a point for a limited time, with a reason (right
-`disableAlarms`; `controlScan` to limit only its traffic). A point can be released there also when the
+`disableAlarms`; limiting only its traffic needs `controlScan` too). A point can be released there also when the
 service is stopped.
 
-**Scan off** (right `controlScan`) is for a point that is useless for days, such as one of equipment out of
+**Scan off** (rights `disableAlarms` and `controlScan`) is for a point that is useless for days, such as one of equipment out of
 service. Only a person can set it, for up to 90 days. The driver then sends nothing for the point, which
 becomes invalid. It survives a restart of the driver and a takeover, and `autoCreateTags` creates no second
 tag. At its end the point gets its current value: the newest one received meanwhile, or one read from the
@@ -72,7 +72,7 @@ database: the drivers count and publish it with the state of their connection.
 
 #### Policies
 
-Edited by admins in the same page. They are documents of the collection `alarmPolicies`. The first enabled one, by `order`, whose `match` accepts the
+Edited in the same page by admins with the right `disableAlarms`. They are documents of the collection `alarmPolicies`. The first enabled one, by `order`, whose `match` accepts the
 point applies. The service reads them every 30 s.
 
 ```json

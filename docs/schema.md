@@ -892,7 +892,7 @@ RBAC roles (model `app/models/role.model.js`); seed in `mongo_seed/roles.json`. 
 * _**_sendCommands_**_ [Boolean] - May send commands.
 * _**_enterAnnotations_**_, _**_enterNotes_**_, _**_enterManuals_**_, _**_enterLimits_**_ [Boolean] - May edit annotations, notes, manual values and alarm limits.
 * _**_substituteValues_**_ [Boolean] - May substitute values.
-* _**_ackEvents_**_, _**_ackAlarms_**_, _**_disableAlarms_**_ [Boolean] - May acknowledge events, acknowledge alarms, disable alarms.
+* _**_ackEvents_**_, _**_ackAlarms_**_, _**_disableAlarms_**_ [Boolean] - May acknowledge events, acknowledge alarms, disable alarms. Without _disableAlarms_ a user (an admin too) can not change `alarmDisabled`, shelve, throttle or stop the scan of a point, or change the alarm policies.
 * _**_group1List_**_ [Array of String] - _group1_ values the role can see. Empty = all.
 * _**_group1CommandList_**_ [Array of String] - _group1_ values the role can command. Empty = all the stations the user can see: a user restricted by _group1List_ can only command those stations (when both lists are given, a station must be in both). Special `$$` commands (no point) are allowed to a user restricted by either list only when _group1CommandList_ contains `$$`.
 * _**_displayList_**_ [Array of String] - Display files (e.g. `kaw2.svg`) the role can open; enforced for the `.svg` files under `/svg` and for the display editing routes of a non-admin _editDisplays_ role. Empty = all; admins open any display.
@@ -900,7 +900,7 @@ RBAC roles (model `app/models/role.model.js`); seed in `mongo_seed/roles.json`. 
 * _**_iec61131Deploy_**_ [Boolean] - Full rights on IEC61131 soft-PLC projects: read, edit, check, save, delete, deploy and roll back (`auth/iec61131/*`). _isAdmin_ alone can do all but deploy and roll back; the deploy right is not implied by _isAdmin_. Default false; the seeded `admin` role grants it.
 * _**_viewSecEvents_**_ [Boolean] - May open the Security Events viewer (_secEvents_). Not implied by _isAdmin_. Default false; the seeded `admin` and `security` roles grant it.
 * _**_editDisplays_**_ [Boolean] - May list, open and save the SVG displays (SVG Editor, `auth/listDisplays`, `auth/openDisplay`, `auth/saveDisplay`); limited to the _displayList_ when it is not empty. _isAdmin_ also allows it. Default false; the seeded `admin` role grants it.
-* _**_controlScan_**_ [Boolean] - May limit the traffic of a point in its driver, or stop its scan (`auth/suppressPoint`, levels 1 and 3). Shelving (level 2) needs _disableAlarms_. Not implied by _isAdmin_. Default false; the seeded `admin` role grants it.
+* _**_controlScan_**_ [Boolean] - May limit the traffic of a point in its driver, or stop its scan (`auth/suppressPoint`, levels 1 and 3, which need _disableAlarms_ too). Shelving (level 2) needs only _disableAlarms_. Not implied by _isAdmin_. Default false; the seeded `admin` role grants it.
 * _**_maxSessionDays_**_ [Double] - Session (JWT) lifetime in days. Default 3.
 
 ## _userActions_ collection

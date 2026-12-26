@@ -340,7 +340,7 @@ function missingRight(rights, level, old) {
 
 /**
  * Throttles (level 1) or shelves (level 2) a point, or stops its scan (level
- * 3), for some time. A shelved point stays shelved with its scan off. Called again
+ * 3), for some time. All need disableAlarms; levels 1 and 3 need controlScan too. A shelved point stays shelved with its scan off. Called again
  * for a suppressed point it changes the level, the reason and the end.
  * @param {object} params { pointKey | tag, level, minutes, reason,
  *   intervalSeconds?, confirmed? }
@@ -362,6 +362,9 @@ async function suppressPoint(mdb, params, user, rights, onError) {
   const asked = params.intervalSeconds ?? (level === SHELVE ? 60 : 10)
   if (typeof asked !== 'number' || !(asked >= 1 && asked <= 3600))
     throw new SuppressionError('intervalSeconds must be from 1 to 3600')
+  // every level stops alarms from being raised: a shelving disables them, a
+  // throttled point loses changes and a point with its scan off has no values
+  if (!rights?.disableAlarms) throw new SuppressionError('Require the disableAlarms right!')
   const mayNot = (old) => {
     const right = missingRight(rights, level, old)
     if (right) throw new SuppressionError(`Require the ${right} right!`)

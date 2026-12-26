@@ -15,8 +15,9 @@ export async function call(route, body = {}) {
 }
 
 // level 1 limits the traffic, level 2 also disables the alarms, level 3 stops
-// the scan
-export const canSuppress = (level) => userHasRight(level === 2 ? 'disableAlarms' : 'controlScan')
+// the scan. All stop alarms from being raised
+export const canSuppress = (level) =>
+  userHasRight('disableAlarms') && (level === 2 || userHasRight('controlScan'))
 export const canSuppressAny = () => [1, 2, 3].some(canSuppress)
 /** As releasePoint of the server. An item of listSuppressedPoints. */
 export const canRelease = ({ level, shelved }) =>

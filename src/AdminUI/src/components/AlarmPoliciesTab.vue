@@ -7,7 +7,7 @@
       <v-card-title class="d-flex align-center text-title-medium">
         {{ $t('suppression.tabs.policies') }}
         <v-spacer></v-spacer>
-        <v-btn size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" @click="edit(null)">
+        <v-btn size="small" color="primary" variant="tonal" prepend-icon="mdi-plus" :disabled="!mayEdit" @click="edit(null)">
           {{ $t('suppression.policies.add') }}
         </v-btn>
       </v-card-title>
@@ -30,8 +30,8 @@
             <td>{{ matchText(p.match) }}</td>
             <td>{{ useText(p.name) }}</td>
             <td class="text-no-wrap text-right">
-              <v-btn icon size="x-small" variant="text" :title="$t('admin.common.edit')" :aria-label="$t('admin.common.edit')" @click="edit(p)"><v-icon>mdi-pencil</v-icon></v-btn>
-              <v-btn icon size="x-small" variant="text" :title="$t('common.delete')" :aria-label="$t('common.delete')" @click="deleting = p"><v-icon>mdi-delete</v-icon></v-btn>
+              <v-btn icon size="x-small" variant="text" :title="$t('admin.common.edit')" :aria-label="$t('admin.common.edit')" :disabled="!mayEdit" @click="edit(p)"><v-icon>mdi-pencil</v-icon></v-btn>
+              <v-btn icon size="x-small" variant="text" :title="$t('common.delete')" :aria-label="$t('common.delete')" :disabled="!mayEdit" @click="deleting = p"><v-icon>mdi-delete</v-icon></v-btn>
             </td>
           </tr>
           <!-- what applies when no policy matches -->
@@ -67,7 +67,7 @@
       <v-card-actions>
         <v-spacer></v-spacer>
         <span v-if="saved" class="text-success mr-2">{{ $t('admin.common.saved') }}</span>
-        <v-btn color="primary" variant="tonal" :loading="busy" @click="saveSettings">{{ $t('common.save') }}</v-btn>
+        <v-btn color="primary" variant="tonal" :loading="busy" :disabled="!mayEdit" @click="saveSettings">{{ $t('common.save') }}</v-btn>
       </v-card-actions>
     </v-card>
 
@@ -129,9 +129,13 @@
 <script setup>
 // Policies of the chatter control and its site settings (alarmPolicies), for
 // admins. The alarm-analytics service reads them every 30 s.
+import { userHasRight } from '../lib/viewerHelpers'
 import { computed, onMounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 import { call } from '../lib/suppression'
+
+// saving or deleting a policy needs the right to disable alarms
+const mayEdit = userHasRight('disableAlarms')
 
 const emit = defineEmits(['service'])
 const { t } = useI18n()

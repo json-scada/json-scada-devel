@@ -244,7 +244,7 @@ export function registerOperatorTools(server: McpServer, api: AdminApiClient, mg
       title: 'Suppress Point',
       description:
         'Shelve a point for some time (level 2: no alarms and fewer values, needs disableAlarms), only limit its ' +
-        'traffic in the protocol driver (level 1, needs controlScan), or stop its scan (level 3, needs controlScan: ' +
+        'traffic in the protocol driver (level 1), or stop its scan (level 3; levels 1 and 3 need controlScan and disableAlarms: ' +
         'the driver sends nothing and the point becomes invalid; only for a point that is known to be useless, e.g. ' +
         'equipment out of service, and when the user asks for it). It ends by itself after the minutes given. ' +
         'Repeat the call to change the level or the end. A protected point (priority 0, protection event, with a ' +
