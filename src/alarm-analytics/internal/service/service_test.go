@@ -48,7 +48,7 @@ func newSite(t *testing.T, mode string, gate bool) *site {
 	s.now = time.Now().Add(-6 * time.Hour).Truncate(time.Second)
 	s.start = s.now
 	var err error
-	s.pg, err = store.OpenPG(ctx)
+	s.pg, err = store.OpenPG(ctx, "")
 	s.ok(err)
 	t.Cleanup(s.pg.Close)
 	s.insert("protocolDriverInstances", bson.M{"protocolDriver": "D", "protocolDriverInstanceNumber": 1.0})

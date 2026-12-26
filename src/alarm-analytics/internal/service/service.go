@@ -69,7 +69,7 @@ func (s *Service) Run(ctx context.Context) error {
 	if err := m.CreateSystemPoint(ctx, budgetKey, BudgetTag, "Too Many Chattering Points", "TOO MANY", "NORMAL"); err != nil {
 		jslog.Log(jslog.LevelBasic, "Error creating the system point: %v", err)
 	}
-	pg, err := store.OpenPG(ctx)
+	pg, err := store.OpenPG(ctx, s.Config.PostgresqlConnectionString)
 	if err != nil {
 		return err
 	}

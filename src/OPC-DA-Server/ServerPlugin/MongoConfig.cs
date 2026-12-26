@@ -29,6 +29,7 @@ namespace ServerPlugin
     // -------------------------------------------------------------------------
     // JSON-SCADA system configuration (read from json-scada.json)
     // -------------------------------------------------------------------------
+    [BsonIgnoreExtraElements] // the file also has settings of other programs
     public class JSONSCADAConfig
     {
         public string nodeName { get; set; }

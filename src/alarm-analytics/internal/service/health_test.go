@@ -80,7 +80,7 @@ func TestHealthOfAMonth(t *testing.T) {
 		}
 	}
 
-	pg, err := store.OpenPG(ctx)
+	pg, err := store.OpenPG(ctx, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -211,7 +211,7 @@ func TestFindingsAndPeople(t *testing.T) {
 		'group1', 'S' || p, 'protocolSourceConnectionNumber', 7, 'protocolSourceCommonAddress', 4) FROM generate_series(1, 3) p`); err != nil {
 		t.Fatal(err)
 	}
-	pg, err := store.OpenPG(ctx)
+	pg, err := store.OpenPG(ctx, "")
 	if err != nil {
 		t.Fatal(err)
 	}

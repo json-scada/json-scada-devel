@@ -9,7 +9,6 @@
 package store
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"os"
@@ -31,19 +30,12 @@ type PG struct {
 // queryTimeout keeps a slow query from reaching the next one.
 const queryTimeout = 8 * time.Second
 
-// OpenPG prepares the connections, with the PG* environment variables. It
-// does not connect yet.
-func OpenPG(ctx context.Context) (*PG, error) {
-	// the same defaults as process_pg_sql
-	conn := ""
-	if os.Getenv("PGHOST") == "" {
-		conn = "host=" + cmp.Or(os.Getenv("PGHOSTADDR"), "127.0.0.1")
-	}
-	if os.Getenv("PGDATABASE") == "" {
-		conn += " dbname=json_scada"
-	}
-	if os.Getenv("PGUSER") == "" {
-		conn += " user=json_scada"
+// OpenPG prepares the connections, with the PG* environment variables over the
+// configured URI (see connString). It does not connect yet.
+func OpenPG(ctx context.Context, configured string) (*PG, error) {
+	conn, err := connString(configured, os.Getenv)
+	if err != nil {
+		return nil, err
 	}
 	cfg, err := pgxpool.ParseConfig(conn)
 	if err != nil {

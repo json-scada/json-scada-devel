@@ -514,7 +514,7 @@ Notes on how the login name is used:
 
 #### PostgreSQL Historian Environment Variables
 
-For connection to the PostgreSQL historian, it is possible to use the standard _Libpq_ environment variables.
+The historian connection is `postgresqlConnectionString` of `conf/json-scada.json`, and the standard _Libpq_ environment variables override its parts. See [PostgreSQL connection settings](../../docs/postgresql_connection.md).
 
 - https://www.postgresql.org/docs/current/libpq-envars.html
 

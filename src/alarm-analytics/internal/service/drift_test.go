@@ -78,7 +78,7 @@ func TestDriftAgainstReferences(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	pg, err := store.OpenPG(ctx)
+	pg, err := store.OpenPG(ctx, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -138,7 +138,7 @@ func TestDriftAgainstReferences(t *testing.T) {
 // are not what is usual.
 func TestRepairedAfterALongTime(t *testing.T) {
 	db, conn, ctx := store.Mongo{DB: testdb.Mongo(t)}, testdb.Postgres(t), context.Background()
-	pg, err := store.OpenPG(ctx)
+	pg, err := store.OpenPG(ctx, "")
 	if err != nil {
 		t.Fatal(err)
 	}

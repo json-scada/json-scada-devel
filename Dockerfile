@@ -502,6 +502,9 @@ COPY ./demo-docker/mongo_seed/files/ /docker-entrypoint-initdb.d/mongo/
 COPY ./mongo_seed/ /docker-entrypoint-initdb.d/mongo/
 COPY ./demo-docker/conf/ /app/json-scada/conf/
 COPY ./conf-templates/json-scada.json /app/json-scada/conf/json-scada.json
+# The all-in-one stack connects to its own PostgreSQL as the superuser.
+RUN sed -i 's#postgresql://json_scada@#postgresql://postgres@#' /app/json-scada/conf/json-scada.json \
+    && grep -q 'postgresql://postgres@127.0.0.1' /app/json-scada/conf/json-scada.json
 # Node-RED settings and user directory for the nodered_runtime program. userDir
 # holds flows/credentials, so it lives under conf/ (a volume) and must be
 # writable by the service user - the chown of conf/ further below covers it.
@@ -535,7 +538,7 @@ if [ -f /app/db_initialized ]; then\n\
   exit 0\n\
 fi\n\
 # Wait for PostgreSQL to be ready\n\
-until psql -h localhost -U "$POSTGRES_USER" -w -d template1 -c "select 1" > /dev/null 2>&1; do\n\
+until psql -h localhost -U postgres -w -d template1 -c "select 1" > /dev/null 2>&1; do\n\
   echo "Waiting for PostgreSQL..."\n\
   sleep 2\n\
 done\n\
@@ -595,7 +598,9 @@ LABEL org.opencontainers.image.version="24.04"
 # Keep Grafana from downloading the omitted plugins at startup.
 ENV GF_PLUGINS_PREINSTALL_DISABLED=true
 ENV DEBIAN_FRONTEND=noninteractive TZ=UTC NODE_OPTIONS=--max-old-space-size=10000
-ENV MONGO_INITDB_DATABASE=json_scada PGDATABASE=json_scada PGUSER=postgres PGHOST=localhost PGPORT=5432
+# No PG* variables here: they would override postgresqlConnectionString of
+# json-scada.json (docs/postgresql_connection.md).
+ENV MONGO_INITDB_DATABASE=json_scada
 
 # ==============================================================================
 # EXPOSE PORTS

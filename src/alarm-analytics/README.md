@@ -215,7 +215,8 @@ cd src/alarm-analytics && go build -o ../../bin/alarm-analytics ./cmd/alarm-anal
 
 The installers register it as `alarm_analytics` (Windows: `JSON_SCADA_alarm_analytics`), not started by
 default. The arguments are the instance number, the log level (0 to 3) and the configuration file. The PostgreSQL
-server is given by the usual `PG*` variables (default: `json_scada` at `127.0.0.1`). The service creates
+server is `postgresqlConnectionString` of the configuration file, overridden by the usual `PG*` variables
+([PostgreSQL connection settings](../../docs/postgresql_connection.md); default: `json_scada` at `127.0.0.1`). The service creates
 its `protocolDriverInstances` document (`ALARM-ANALYTICS`), where its state is under `stats`: the delay of the
 historian, the suppressed points, the incidents, the findings, how many points the topology sources know, and
 the last errors.

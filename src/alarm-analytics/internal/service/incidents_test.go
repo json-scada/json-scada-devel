@@ -52,7 +52,7 @@ func newStorm(t *testing.T) *storm {
 	s := &storm{T: t, hist: testdb.Postgres(t), m: store.Mongo{DB: testdb.Mongo(t)}, number: map[bson.ObjectID]int{},
 		late: map[int]time.Duration{}, done: map[int]bool{}}
 	var err error
-	s.pg, err = store.OpenPG(ctx)
+	s.pg, err = store.OpenPG(ctx, "")
 	s.ok(err)
 	t.Cleanup(s.pg.Close)
 	s.ok(s.m.EnsureIncidentIndexes(ctx))

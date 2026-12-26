@@ -1,6 +1,6 @@
 <service>
   <!-- Limits the traffic and the alarms of chattering points (src\alarm-analytics). By default it only observes. -->
-  <!-- PostgreSQL connection: <env name="PGHOST" value="127.0.0.1"/> and PGPORT, PGDATABASE, PGUSER, PGPASSWORD -->
+  <!-- PostgreSQL connection: postgresqlConnectionString of conf\json-scada.json. To override: <env name="PGHOST" value="127.0.0.1"/> and PGPORT, PGDATABASE, PGUSER, PGPASSWORD -->
   <id>JSON_SCADA_alarm_analytics</id>
   <name>JSON_SCADA_alarm_analytics</name>
   <description>JSON-SCADA alarm_analytics</description>

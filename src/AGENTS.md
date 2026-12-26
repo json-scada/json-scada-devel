@@ -18,6 +18,7 @@ All source code for the JSON-SCADA platform: protocol drivers, web UI, data proc
 - Go projects follow: base package with `go.mod`/`go.sum`, single `main.go` or split by concern
 - All components use `README.md` for documentation
 - Node.js and scripted components default to `../../conf/json-scada.json` (override with `JS_CONFIG_FILE`); compiled drivers run from `bin/` and use `../conf/json-scada.json`
+- PostgreSQL connections follow [one rule](../docs/postgresql_connection.md): a component's own connection string, else `PG*` variables over `postgresqlConnectionString` of `json-scada.json`, else defaults. Keep the `pg-config.js` copies identical and the Go and TypeScript versions equivalent; never log the URI. Config parsers must ignore unknown fields
 - Build artifacts go to `../bin/` or `./bin/`
 - Prefer `str_replace` over `write_file` for targeted edits in existing files
 - Load `svg-scada` skill when editing SVG SCADA files
