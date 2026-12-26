@@ -47,6 +47,7 @@ const {
   nextSeq,
   opcUaStatusIsBad,
   opcUaDate,
+  sparkplugQuality,
 } = require('./sparkplug-utils')
 
 // The process is kept alive on unexpected errors (a crash/restart loop could
@@ -658,6 +659,9 @@ async function getDeviceBirthPayload(
           timeTagAtSource: 1,
           timeTagAtSourceOk: 1,
           invalid: 1,
+          notTopicalAtSource: 1,
+          blockedAtSource: 1,
+          substituted: 1,
           isEvent: 1,
           description: 1,
           ungroupedDescription: 1,
@@ -788,6 +792,7 @@ async function getDeviceBirthPayload(
           type: 'boolean',
           value: element.invalid ? false : true,
         },
+        Quality: { type: 'int32', value: sparkplugQuality(element) },
         ...(timestamp === false ?
           {}
         : {
@@ -1013,6 +1018,7 @@ function getMetricPayload(element, jscadaConnection) {
         type: 'boolean',
         value: element.invalid ? false : true,
       },
+      Quality: { type: 'int32', value: sparkplugQuality(element) },
       ...topic,
       ...topicAsTag,
       ...(timestamp === false ?

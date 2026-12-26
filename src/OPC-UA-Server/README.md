@@ -156,6 +156,25 @@ Each event has `fields` with what the request carried: `service`, `status`, and 
 
 The driver listens to every request node-opcua decodes, which turns off node-opcua's faster path for plain reads and writes; a server with very many polling clients uses somewhat more CPU.
 
+## Status of the values
+
+The OPC UA status of a variable follows the flags of its point. The first row that applies wins:
+
+| Point | Status |
+|---|---|
+| `invalid` and blocked (scan off, or blocked at the source) | `BadOutOfService` |
+| `invalid` and not topical (link lost, not updated) | `BadNoCommunication` |
+| `invalid` | `Bad` |
+| `substituted` or `substitutedAtSource` | `GoodLocalOverride` |
+| `overflow` | `UncertainEngineeringUnitsExceeded` |
+| `transient` | `Uncertain` |
+| blocked or not topical, but not `invalid` | `UncertainLastUsableValue` |
+| any other | `Good` |
+
+"Blocked" is `blockedAtSource` and "not topical" is `notTopicalAtSource`; both are ignored for a value
+`substituted` by the operator. `frozen` does not change the status. Clients that take `Uncertain` as not good,
+as the JSON-SCADA OPC UA client does, show such a value as invalid.
+
 ## Historical Data Access (OPC UA HA)
 
 When `historyEnabled: true`, the driver exposes JSON-SCADA history through the standard OPC UA Historical Access service (`HistoryRead`), so clients such as UaExpert (History Trend View), Ignition, Kepware and PI connectors can retrieve past values.

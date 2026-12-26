@@ -156,6 +156,24 @@ namespace ServerPlugin
         [BsonDefaultValue(false)]
         public BsonBoolean invalid { get; set; }
 
+        [BsonDefaultValue(false)]
+        public BsonBoolean substituted { get; set; }
+
+        [BsonDefaultValue(false)]
+        public BsonBoolean overflow { get; set; }
+
+        [BsonDefaultValue(false)]
+        public BsonBoolean transient { get; set; }
+
+        [BsonDefaultValue(false)]
+        public BsonBoolean notTopicalAtSource { get; set; }
+
+        [BsonDefaultValue(false)]
+        public BsonBoolean substitutedAtSource { get; set; }
+
+        [BsonDefaultValue(false)]
+        public BsonBoolean blockedAtSource { get; set; }
+
         [BsonDefaultValue("")]
         public string origin { get; set; }        // "command" = client-writable
 

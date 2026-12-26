@@ -321,7 +321,8 @@ Deliberately different from the C# drivers:
 - The quality is sent as the source gave it (IV, NT, SB, BL, and the 00/11
   states of a double point); a point invalid for another reason (link lost, no
   update in time) is sent as not topical, and a value substituted by the
-  operator as substituted.
+  operator as substituted. A point with the scan off is sent IV, NT and BL.
+  Counters carry only IV.
 - `clockSyncMode` on a server tells what a clock synchronisation from the
   master does: `ignore` (default), `reject` or `set`. `JS_CLOCKSYNC_DRYRUN=1`
   leaves the clock alone in tests. With `set`, a synchronisation with the test

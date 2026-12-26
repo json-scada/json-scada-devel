@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "test": "node test-history.js && node test-secevents.js && node test-command-value.js"
+    "test": "node test-history.js && node test-secevents.js && node test-command-value.js && node test-status-code.js"
   },
   "author": "",
   "license": "ISC",
