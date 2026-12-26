@@ -66,7 +66,7 @@ Core realtime data server for JSON-SCADA. Handles client connections, JWT authen
 - `node --test app/services/equipment-models.test.js` checks the template library; with `JS_TEST_EQUIPMENT_MODELS=1` and `PG*` variables of a disposable database made with `sql/create_tables.sql` it also checks validation, preview, deployment, conflicts and deletion.
 - `node --test app/services/project-archive.test.js` checks legacy and extended backup handling, asset boundaries, secret exclusions, BSON and package integrity.
 
-- `JS_TEST_MONGO_URI=<disposable server> node --test app/services/point-suppression.test.js` checks shelving, release, rights and policies; every test uses a database of its own
+- `JS_TEST_MONGO_URI=<disposable replica set> node --test app/services/point-suppression.test.js` checks shelving, release, rights and policies; every test uses a database of its own
 - `JS_TEST_MONGO_URI=<disposable server> node --test app/services/sensor-findings.test.js` checks visibility, decisions and the trend
 - `npm install` — dependencies install cleanly
 - `node index.js` — server starts and listens on configured port

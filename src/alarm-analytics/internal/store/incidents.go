@@ -115,7 +115,8 @@ func (m Mongo) EnsureIncidentIndexes(ctx context.Context) error {
 }
 
 // SaveIncident writes an incident. The alarms that an operator removed stay
-// out, even when the removal happens at the same time.
+// out, even when the removal happens at the same time. in.Removed adds to those
+// of the document.
 func (m Mongo) SaveIncident(ctx context.Context, in Incident) error {
 	if len(in.AlarmIDs) > MaxIncidentAlarms {
 		in.AlarmIDs = in.AlarmIDs[:MaxIncidentAlarms]
@@ -135,6 +136,10 @@ func (m Mongo) SaveIncident(ctx context.Context, in Incident) error {
 		set[k] = bson.M{"$literal": v} // a name can start with $
 	}
 	removed := bson.M{"$ifNull": bson.A{"$removed", bson.A{}}}
+	if len(in.Removed) > 0 {
+		removed = bson.M{"$setUnion": bson.A{removed, bson.M{"$literal": in.Removed}}}
+		set["removed"] = removed
+	}
 	set["alarmIds"] = bson.M{"$filter": bson.M{"input": bson.M{"$literal": orEmpty(in.AlarmIDs)},
 		"cond": bson.M{"$not": bson.A{bson.M{"$in": bson.A{"$$this", removed}}}}}}
 	_, err = m.incidents().UpdateOne(ctx, bson.M{"_id": in.ID}, mongo.Pipeline{
@@ -166,7 +171,16 @@ func (m Mongo) RecentIncidents(ctx context.Context, after time.Time) ([]Incident
 // RemovedAlarms returns the alarms that operators took out of the incidents
 // that began after a time.
 func (m Mongo) RemovedAlarms(ctx context.Context, after time.Time) ([]bson.ObjectID, error) {
-	cur, err := m.incidents().Find(ctx, bson.M{"timeBegin": bson.M{"$gte": after}, "removed.0": bson.M{"$exists": true}},
+	return m.removed(ctx, bson.M{"timeBegin": bson.M{"$gte": after}, "removed.0": bson.M{"$exists": true}})
+}
+
+// RemovedFrom returns the alarms that operators took out of some incidents.
+func (m Mongo) RemovedFrom(ctx context.Context, incidents []bson.ObjectID) ([]bson.ObjectID, error) {
+	return m.removed(ctx, bson.M{"_id": bson.M{"$in": incidents}})
+}
+
+func (m Mongo) removed(ctx context.Context, filter bson.M) ([]bson.ObjectID, error) {
+	cur, err := m.incidents().Find(ctx, filter,
 		options.Find().SetProjection(bson.M{"removed": 1}))
 	if err != nil {
 		return nil, err

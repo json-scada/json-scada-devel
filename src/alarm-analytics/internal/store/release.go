@@ -33,13 +33,14 @@ const (
 var settle = 500 * time.Millisecond
 
 // Release ends an entry: alarms work again, and a point in alarm raises it.
+// An entry whose end was moved since e was read is not released (ErrTaken).
 // The steps can be repeated, so a release that was interrupted is finished by
 // calling Release again. The same steps are in server_realtime_auth
 // (point-suppression.js).
 func (m Mongo) Release(ctx context.Context, e Entry, by, reason string) (raised bool, err error) {
 	if e.Releasing == nil {
 		e.Releasing = &Release{ID: bson.NewObjectID(), At: time.Now(), By: by, Reason: reason}
-		res, err := m.entries().UpdateOne(ctx, bson.M{"_id": e.Key, "by": e.By, "releasing": nil},
+		res, err := m.entries().UpdateOne(ctx, bson.M{"_id": e.Key, "by": e.By, "until": e.Until, "releasing": nil},
 			bson.M{"$set": bson.M{"releasing": e.Releasing}})
 		if err != nil {
 			return false, err

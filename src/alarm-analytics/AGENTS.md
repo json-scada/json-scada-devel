@@ -17,11 +17,12 @@ The `alarm-analytics` service (chatter control, alarm incidents and sensor healt
 - The feature must never add load to the data processors or MongoDB change streams, and a suppressed point must reduce it: detection reads PostgreSQL, throttling happens in the driver. Do not add detection of frozen sensors
 - The service may write `realtimeData` only to set or clear `alarmDisabled` and to check a released point, and never reads it periodically. No new index there. The attributes of the points with alarms are read by `_id` and kept for an hour
 - Incidents: a poll of `alarmsData` every 2 s over its `timeTag` index, never a change stream, and never a write to `alarmsData`. The three loops (incidents, chatter, sensor health) are separate: one that fails or waits must not stop the others
-- The memory of the correlator is rebuilt at start by replaying the last 40 minutes, so a restart gives the same incidents. `_id` of an incident is that of its first alarm; stored incidents are recognised by shared alarms. An alarm that an operator took out (`removed`) never comes back
+- The memory of the correlator is rebuilt at start by replaying the last 40 minutes, so a restart gives the same incidents. `_id` of an incident is that of its first alarm; stored incidents are recognised by shared alarms. An alarm that an operator took out (`removed`) never comes back, also when its incident is merged into another
 - The alarm of a connection status tag (`_System.Conn.<name>.Status`, `alarmState` 1) is active while the connection is **online**; a loss ends it and writes an inactive one. Read the `value` of these alarms, never `active`. The present state is read from the tag, only when alarms without a trusted source time arrive
 - The correlator needs the `Value` of every alarm: it tells an operated protection from its reset, and an opened breaker from a closed one
 - Causes, reasons and kinds are stored as codes. Texts belong to the user interfaces
-- `alarmDisabled` is never set without an entry in `pointSuppressions` written before it. Every step of a shelving and of a release can be repeated after an interruption (`internal/store/release.go`; `server_realtime_auth` has the same steps: change both)
+- `alarmDisabled` is never set without an entry in `pointSuppressions` written before it. Every step of a shelving and of a release can be repeated after an interruption (`internal/store/release.go`; `server_realtime_auth` has the same steps: change both). The write of `alarmDisabled` is in one transaction with the check of the entry, so that a release or an operator can overtake a shelving
+- The service ends an entry only when its `until` is still the one it read: a person may have extended it
 - Scan off (level 3) is only set by a person. The service ends it at `until` and never changes it before
 - Never act on an entry of a person (`by` not `auto`) before its end, and never touch `alarmDisabled` again when an operator changed it (`operatorSet`)
 - Sensor health: at most 1 s of work in every 5 s, on its own connection, 200 points in a query. `hour.sql` and `Summarize` must give the same result (`TestHealthOfAMonth` compares them). `hour.sql` stays a single pass over `hist` without a join
@@ -48,7 +49,7 @@ The `alarm-analytics` service (chatter control, alarm incidents and sensor healt
 ## Verification
 
 - `go vet ./... && go test ./...` (about 25 s)
-- With `JS_TEST_MONGO_URI` and `JS_TEST_PG_URI` (a disposable MongoDB and TimescaleDB) the store and the service are tested too, about 4 minutes. Every test makes and drops a database of its own
+- With `JS_TEST_MONGO_URI` and `JS_TEST_PG_URI` (a disposable MongoDB replica set, for the transactions, and TimescaleDB) the store and the service are tested too, about 6 minutes. Every test makes and drops a database of its own
 - `go run ./cmd/simrun report` and `go run ./cmd/simrun health`
 - After a change of `internal/health/drift.go`: `go run ./cmd/simrun drift -expect <tags> <file>` on the reports of [drift_history.py](../cim-ems/tools/drift_history.py), with new seeds
 - `node tools/run-chain.js --scenario trip-poor-times --seed 7` (real time, needs Docker). With `--service` it also compares the incidents of the service with the memory model, with `--kill` after killing it in the storm. `JSALARM_SLOT` lets a few run at once

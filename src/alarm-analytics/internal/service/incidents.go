@@ -68,7 +68,10 @@ type incidentState struct {
 	doc  bson.ObjectID
 	keep []bson.ObjectID // stored alarms from before the replay
 	from time.Time       // begin of the stored incident, with keep
-	open bool
+	// absorbed are the documents merged into this one: what an operator took
+	// out of them stays out
+	absorbed []bson.ObjectID
+	open     bool
 }
 
 type cachedPoint struct {
@@ -188,8 +191,13 @@ func (s *Incidents) start(ctx context.Context, now time.Time) error {
 	s.merged = nil
 	s.c = correlator.New(correlator.Default(), s.topo.topology(), s.points)
 	s.setConnections()
-	for _, in := range s.stored {
-		for _, id := range in.Removed {
+	// also those of merged incidents, that are not in s.stored
+	removed, err := s.m.RemovedAlarms(ctx, from.Add(-replay))
+	if err != nil {
+		return err
+	}
+	for _, id := range removed {
+		if _, known := s.numbers[id]; !known {
 			s.number(id, time.Time{}) // known: it never joins an incident
 		}
 	}
@@ -405,7 +413,14 @@ func (s *Incidents) save(ctx context.Context, now time.Time) error {
 			s.states[in.ID] = st
 		}
 		st.open = !in.Closed
-		if err := s.m.SaveIncident(ctx, s.document(in, st)); err != nil {
+		doc := s.document(in, st)
+		if len(st.absorbed) > 0 {
+			var err error
+			if doc.Removed, err = s.m.RemovedFrom(ctx, st.absorbed); err != nil {
+				return err
+			}
+		}
+		if err := s.m.SaveIncident(ctx, doc); err != nil {
 			return err // written in the next poll
 		}
 		delete(s.changed, in.ID)
@@ -446,6 +461,7 @@ func (s *Incidents) merge(from, into int) {
 	}
 	s.merged = append(s.merged, [2]bson.ObjectID{old.doc, st.doc})
 	st.keep = append(st.keep, old.keep...)
+	st.absorbed = append(append(st.absorbed, old.doc), old.absorbed...)
 	if !old.from.IsZero() && (st.from.IsZero() || old.from.Before(st.from)) {
 		st.from = old.from
 	}
@@ -480,6 +496,7 @@ func (s *Incidents) recognize(in correlator.Incident, st *incidentState) *incide
 		}
 		if found { // two stored ones are now one
 			s.merged = append(s.merged, [2]bson.ObjectID{d.ID, st.doc})
+			st.absorbed = append(st.absorbed, d.ID)
 		} else {
 			st.doc, found = d.ID, true
 		}

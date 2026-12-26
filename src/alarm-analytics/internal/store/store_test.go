@@ -206,6 +206,106 @@ func TestShelveInterrupted(t *testing.T) {
 	f.released()
 }
 
+// A release or an operator between the two writes of a shelving wins: the
+// alarms are not disabled without an entry.
+func TestShelveOvertaken(t *testing.T) {
+	for _, by := range []string{"release", "releasing", "operator"} {
+		t.Run(by, func(t *testing.T) {
+			f := setup(t)
+			f.digital(0, nil)
+			e := f.entry()
+			e.SetAlarmDisabled, e.Applying = true, true
+			f.ok(f.Throttle(f.ctx, e))
+			set := bson.M{"setAlarmDisabled": false, "operatorSet": true}
+			switch by {
+			case "release":
+				_, err := f.Release(f.ctx, e, "ann", "")
+				f.ok(err)
+			case "releasing":
+				set = bson.M{"releasing": Release{ID: bson.NewObjectID(), At: time.Now()}}
+				fallthrough
+			default:
+				_, err := f.entries().UpdateOne(f.ctx, bson.M{"_id": 7.0}, bson.M{"$set": set})
+				f.ok(err)
+			}
+			if err := f.FinishShelve(f.ctx, &e); !errors.Is(err, ErrTaken) {
+				t.Errorf("%v, want ErrTaken", err)
+			}
+			if f.point()["alarmDisabled"] != false {
+				t.Error("the alarms were disabled")
+			}
+		})
+	}
+}
+
+// Shelving and release at the same time, while the point changes: the alarms
+// are disabled exactly while there is an entry.
+func TestShelveAndReleaseTogether(t *testing.T) {
+	f := setup(t)
+	f.digital(0, nil)
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for i := 0.0; ; i++ {
+			select {
+			case <-stop:
+				return
+			default:
+				_, _ = f.points().UpdateOne(f.ctx, bson.M{"_id": 7.0}, bson.M{"$set": bson.M{"changes": i}})
+			}
+		}
+	}()
+	defer func() { close(stop); <-stopped }()
+	overtaken := 0
+	for i := range 100 {
+		e := f.entry()
+		e.SetAlarmDisabled, e.Applying = true, true
+		f.ok(f.Throttle(f.ctx, e))
+		released := make(chan error)
+		go func() {
+			time.Sleep(time.Duration(i%10) * 200 * time.Microsecond)
+			_, err := f.Release(f.ctx, e, "ann", "")
+			released <- err
+		}()
+		mine := e
+		if err := f.FinishShelve(f.ctx, &mine); errors.Is(err, ErrTaken) {
+			overtaken++
+		} else {
+			f.ok(err)
+		}
+		f.ok(<-released)
+		if f.point()["alarmDisabled"] != false || f.count(jsscan.CollectionName, bson.M{}) != 0 {
+			t.Fatalf("round %d: the alarms stay disabled", i)
+		}
+	}
+	t.Logf("%d of 100 overtaken", overtaken)
+}
+
+// The end of the entry was moved after the service read it.
+func TestReleaseOfAnExtendedEntry(t *testing.T) {
+	f := setup(t)
+	f.digital(0, nil)
+	e := f.entry()
+	e.By = "ann"
+	e, err := f.Shelve(f.ctx, e, true)
+	f.ok(err)
+	later := e.Until.Add(time.Hour)
+	_, err = f.entries().UpdateOne(f.ctx, bson.M{"_id": 7.0}, bson.M{"$set": bson.M{"until": later}})
+	f.ok(err)
+	if _, err := f.Release(f.ctx, e, AutoUser, "time is over"); !errors.Is(err, ErrTaken) {
+		t.Errorf("%v, want ErrTaken", err)
+	}
+	if f.point()["alarmDisabled"] != true {
+		t.Error("the extension was lost")
+	}
+	e.Until = later
+	_, err = f.Release(f.ctx, e, AutoUser, "time is over")
+	f.ok(err)
+	if f.point()["alarmDisabled"] != false {
+		t.Error("not released")
+	}
+}
+
 // Alarms that a person disabled stay as they are.
 func TestAlarmsDisabledByPersons(t *testing.T) {
 	f := setup(t)

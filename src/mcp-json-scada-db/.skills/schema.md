@@ -607,10 +607,10 @@ One document per suppressed point, deleted at the release.
 * _**_changes_**_ [Double] - Changes in the detection window when it was suppressed.
 * _**_since_**_, _**_until_**_ [Date] - Start and end. The driver drops the entry at _until_ by itself. The service renews the automatic ones.
 * _**_needsReview_**_ [Boolean] - Shelved automatically for more than 24 hours.
-* _**_applying_**_ [Boolean] - Only while `alarmDisabled` is being set.
+* _**_applying_**_ [Boolean] - Only until `alarmDisabled` is set. One transaction sets it and removes this field, and only while the entry still has `setAlarmDisabled` and no `releasing`.
 * _**_releasing_**_ [Object] - Only during a release: `id` (also the `_id` of the alarm it raises), `at`, `by`, `reason`. A release older than 30 s was interrupted and is taken over.
 
-**Driver side.** After a change the writer increments `scanRevision` [Double] in the _protocolDriverInstances_ document of the driver. A driver that supports it (package `src/go-common/jsscan`) sees this in the read it already does every few seconds, and reads its entries only then. It publishes in `protocolConnections.stats`:
+**Driver side.** After a change the writer increments `scanRevision` [Double] in the _protocolDriverInstances_ document of the driver. A driver that supports it (package `src/go-common/jsscan`) sees this in the read it already does every few seconds, and then reads its entries. It also reads them once a minute, in case the writer stopped before the increment. It publishes in `protocolConnections.stats`:
 
 * _**_stats.scanRevision_**_ [Double] - The revision applied. The field tells that the driver can limit traffic.
 * _**_stats.scanOff_**_ [Boolean] - True when the driver can stop the scan of a point.

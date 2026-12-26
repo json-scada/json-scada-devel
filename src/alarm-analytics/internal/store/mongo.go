@@ -168,14 +168,31 @@ func (m Mongo) Shelve(ctx context.Context, e Entry, isNew bool) (Entry, error) {
 	return e, nil
 }
 
-// FinishShelve sets alarmDisabled for an entry that already says so.
+// FinishShelve sets alarmDisabled for an entry that already says so. Both
+// documents are written in one transaction: a release or an operator that comes
+// between would otherwise leave the alarms disabled without an entry. ErrTaken
+// tells that the entry no longer asks for it.
 func (m Mongo) FinishShelve(ctx context.Context, e *Entry) error {
-	if _, err := m.points().UpdateOne(ctx, bson.M{"_id": e.Key, "alarmDisabled": bson.M{"$ne": true}},
-		bson.M{"$set": bson.M{"alarmDisabled": true}}); err != nil {
+	session, err := m.DB.Client().StartSession()
+	if err != nil {
 		return err
 	}
-	e.Applying = false
-	_, err := m.entries().UpdateOne(ctx, bson.M{"_id": e.Key}, bson.M{"$unset": bson.M{"applying": ""}})
+	defer session.EndSession(ctx)
+	_, err = session.WithTransaction(ctx, func(ctx context.Context) (any, error) {
+		res, err := m.entries().UpdateOne(ctx, bson.M{"_id": e.Key, "setAlarmDisabled": true, "releasing": nil},
+			bson.M{"$unset": bson.M{"applying": ""}})
+		if err != nil {
+			return nil, err
+		}
+		if res.MatchedCount == 0 {
+			return nil, ErrTaken
+		}
+		return m.points().UpdateOne(ctx, bson.M{"_id": e.Key, "alarmDisabled": bson.M{"$ne": true}},
+			bson.M{"$set": bson.M{"alarmDisabled": true}})
+	})
+	if err == nil {
+		e.Applying = false
+	}
 	return err
 }
 

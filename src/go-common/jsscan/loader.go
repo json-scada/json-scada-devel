@@ -21,6 +21,8 @@ package jsscan
 import (
 	"context"
 	"math"
+	"reflect"
+	"slices"
 	"sync/atomic"
 	"time"
 
@@ -29,6 +31,7 @@ import (
 
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"
+	"go.mongodb.org/mongo-driver/v2/mongo/options"
 )
 
 const (
@@ -55,11 +58,15 @@ const (
 	ModeOff       = "off"
 
 	readTimeout = 5 * time.Second
+	// recheckPeriod is how often the entries are read without a new revision:
+	// a writer that stopped between the entry and the revision told nobody.
+	recheckPeriod = time.Minute
 )
 
-// Loader reads the suppressed points of a driver instance, but only when
-// their revision in the instance document changed or the node became active.
-// So a driver with nothing to suppress makes no additional read.
+// Loader reads the suppressed points of a driver instance when their revision
+// in the instance document changed or the node became active, and once a minute
+// in case a revision is missing. Entries that did not change are not applied
+// again.
 type Loader struct {
 	// Connections are the protocolConnectionNumber of the instance.
 	Connections []int
@@ -67,6 +74,8 @@ type Loader struct {
 	Apply func(now time.Time, docs []bson.M)
 
 	loaded   bool
+	readAt   time.Time     // last time the entries were read
+	docs     []bson.M      // the entries applied
 	revision atomic.Uint64 // bits of the float
 	off      []any         // keys of the points with the scan off
 	marks    int           // how many times they are still to be marked
@@ -80,23 +89,24 @@ func (l *Loader) Tick(db *mongo.Database, inst bson.M, active bool) {
 		return
 	}
 	rev := jsmongo.GetDouble(inst, RevisionField, 0)
-	if l.loaded && rev == l.Revision() {
-		l.mark(db)
+	now := time.Now()
+	if !l.loaded && rev == 0 {
+		// nothing was ever suppressed, as far as the revision tells
+		l.loaded, l.readAt = true, now
+		l.revision.Store(0)
 		return
 	}
-	if !l.loaded && rev == 0 {
-		// nothing was ever suppressed
-		l.loaded = true
-		l.revision.Store(0)
+	same := l.loaded && rev == l.Revision()
+	if same && now.Sub(l.readAt) < recheckPeriod {
+		l.mark(db)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
 	defer cancel()
-	now := time.Now()
 	cur, err := db.Collection(CollectionName).Find(ctx, bson.M{
 		"protocolSourceConnectionNumber": bson.M{"$in": l.Connections},
 		"until":                          bson.M{"$gt": now},
-	})
+	}, options.Find().SetSort(bson.M{"_id": 1}))
 	var docs []bson.M
 	if err == nil {
 		err = cur.All(ctx, &docs)
@@ -105,7 +115,12 @@ func (l *Loader) Tick(db *mongo.Database, inst bson.M, active bool) {
 		jslog.Log(jslog.LevelBasic, "Suppressed points - Error reading, keeping the last ones: %v", err)
 		return
 	}
-	l.loaded = true
+	l.readAt = now
+	if same && slices.EqualFunc(docs, l.docs, func(a, b bson.M) bool { return reflect.DeepEqual(a, b) }) {
+		l.mark(db)
+		return
+	}
+	l.loaded, l.docs = true, docs
 	l.revision.Store(math.Float64bits(rev))
 	l.Apply(now, docs)
 	l.off, l.marks = nil, markTimes

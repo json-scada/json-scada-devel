@@ -461,3 +461,50 @@ func TestEquipmentModelsRelatePoints(t *testing.T) {
 		t.Error("changed without a change")
 	}
 }
+
+// An alarm taken out of an incident stays out when that one is merged into
+// another, from the first write on and after a restart.
+func TestRemovedAlarmSurvivesTheMerge(t *testing.T) {
+	s := newStorm(t)
+	s.scenario("trip-supply", demoSite(t), 11)
+	for len(s.incidents()) == 0 || len(s.incidents()[0].AlarmIDs) < 4 {
+		s.step()
+	}
+	in := s.incidents()[0]
+	out, other := in.AlarmIDs[2], bson.NewObjectID()
+	s.insert(store.IncidentsCollection, bson.M{"_id": other, "status": store.IncidentClosed, "timeBegin": in.TimeBegin,
+		"alarmIds": bson.A{}, "removed": bson.A{out}})
+	id := 0
+	for k, st := range s.in.states {
+		if st.doc == in.ID {
+			id = k
+		}
+	}
+	// merged by way of a third one that was never written
+	s.in.states[-1], s.in.states[-2] = &incidentState{doc: other}, &incidentState{doc: bson.NewObjectID()}
+	s.in.merge(-1, -2)
+	s.in.merge(-2, id)
+	for _, x := range s.in.c.Incidents() {
+		if x.ID == id {
+			s.in.changed[id] = x
+		}
+	}
+	s.ok(s.in.save(ctx, s.now.Add(time.Millisecond))) // without the periodic work
+	check := func(when string) {
+		t.Helper()
+		for _, now := range s.incidents() {
+			if slices.Contains(now.AlarmIDs, out) || int(now.AlarmCount) != len(now.AlarmIDs) {
+				t.Fatalf("%s: the removed alarm returned", when)
+			}
+		}
+	}
+	check("merge")
+	if now := s.incidents(); len(now) != 1 || !slices.Contains(now[0].Removed, out) {
+		t.Fatalf("%+v", now)
+	}
+	s.restart()
+	s.step()
+	check("restart")
+	s.play()
+	check("end")
+}

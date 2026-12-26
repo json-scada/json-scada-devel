@@ -395,6 +395,10 @@ func (c *Chatter) finish(ctx context.Context, now time.Time, changed map[store.I
 			reason = "the point does not exist"
 		case e.Applying:
 			err := c.DB.FinishShelve(ctx, &e)
+			if errors.Is(err, store.ErrTaken) {
+				c.syncedAt = time.Time{}.Add(1)
+				continue
+			}
 			c.entries[id] = e
 			errs = append(errs, err)
 			continue

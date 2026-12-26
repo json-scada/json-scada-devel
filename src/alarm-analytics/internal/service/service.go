@@ -28,7 +28,7 @@ import (
 // Identity of the service in protocolDriverInstances.
 const (
 	DriverName = "ALARM-ANALYTICS"
-	Version    = "0.4.0"
+	Version    = "0.4.1"
 )
 
 // Service is one instance.

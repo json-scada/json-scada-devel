@@ -170,6 +170,34 @@ dbTest('refusals', async ({ db, point, entry }) => {
   assert.ok((await S.releasePoint(db, { tag: 'A' }, 'ann', all)).ok)
 })
 
+dbTest('a release or an operator overtakes the shelving', async ({ db, point, entry, now }) => {
+  await point()
+  // calls fn once, after the entry is written and before the alarms are disabled
+  const between = (fn) => ({
+    client: db.client,
+    collection(name) {
+      const c = db.collection(name)
+      if (name === 'pointSuppressions') {
+        const insertOne = c.insertOne.bind(c)
+        c.insertOne = async (...a) => {
+          await insertOne(...a)
+          await fn()
+        }
+      }
+      return c
+    },
+  })
+  const releases = between(() => S.releasePoint(db, { pointKey: 7 }, 'bob', all))
+  await assert.rejects(S.suppressPoint(releases, shelve, 'ann', all), /try again/)
+  assert.equal(await entry(), null)
+  assert.equal((await now()).alarmDisabled, false)
+
+  const enables = between(() => S.operatorChangesAlarms(db, 7, false))
+  await assert.rejects(S.suppressPoint(enables, shelve, 'ann', all), /try again/)
+  assert.equal((await now()).alarmDisabled, false)
+  assert.equal((await entry()).operatorSet, true)
+})
+
 dbTest('an interrupted release is finished', async ({ db, point, entry, now, alarms }) => {
   await point()
   await S.suppressPoint(db, shelve, 'ann', all)

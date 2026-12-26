@@ -256,6 +256,29 @@ async function releaseEntry(mdb, entry, by, reason, onError = () => {}) {
   return raised
 }
 
+/**
+ * Sets alarmDisabled for an entry that already says so. Both documents are
+ * written in one transaction: a release or an operator that comes between would
+ * otherwise leave the alarms disabled without an entry.
+ */
+async function finishShelve(mdb, id) {
+  await mdb.client.withSession((session) =>
+    session.withTransaction(async () => {
+      const r = await mdb.collection(COLL_ENTRIES).updateOne(
+        { _id: id, setAlarmDisabled: true, releasing: null },
+        { $unset: { applying: '' } },
+        { session }
+      )
+      if (!r.matchedCount) throw new SuppressionError(TAKEN)
+      await mdb.collection(COLL_REALTIME).updateOne(
+        { _id: id, alarmDisabled: { $ne: true } },
+        { $set: { alarmDisabled: true } },
+        { session }
+      )
+    })
+  )
+}
+
 // ---- requests -------------------------------------------------------------
 
 const allowedGroup = (group1List, group1) =>
@@ -419,12 +442,7 @@ async function suppressPoint(mdb, params, user, rights, onError) {
       throw err
     }
   }
-  if (disable) {
-    await mdb
-      .collection(COLL_REALTIME)
-      .updateOne({ _id: p._id }, { $set: { alarmDisabled: true } })
-    await entries.updateOne({ _id: p._id }, { $unset: { applying: '' } })
-  }
+  if (disable) await finishShelve(mdb, p._id)
   await bump(mdb, p.protocolSourceConnectionNumber)
   await writeLog(mdb, { ...p, level, reason }, ACTIONS[level], set.by, {
     since: old?.since ?? now,
