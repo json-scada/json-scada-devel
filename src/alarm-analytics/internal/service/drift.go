@@ -110,7 +110,17 @@ func (h *Health) judgeDrift(ctx context.Context, now time.Time, found map[string
 	}
 	known := map[string]map[string]health.Found{} // by source and item
 	for id, f := range h.known {
-		if f.Reference == nil || f.Status == store.FindingResolved {
+		if f.Reference == nil {
+			continue
+		}
+		if f.Status == store.FindingResolved {
+			// the time of a fault that ended is not what is usual
+			refs := all[f.Reference.Source]
+			if i := slices.IndexFunc(refs, func(r health.Reference) bool { return r.Item == f.Reference.Item }); i >= 0 && f.ResolvedAt != nil {
+				refs[i].Days = slices.DeleteFunc(refs[i].Days, func(d health.Day) bool {
+					return !d.At.Before(f.Since) && d.At.Before(*f.ResolvedAt)
+				})
+			}
 			continue
 		}
 		s := f.Reference.Source

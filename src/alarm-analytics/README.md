@@ -181,6 +181,8 @@ The checkbox for `residual` is in the attribute dialog of the Equipment Models p
 - It needs 14 days of differences. For the state estimator they start when the service starts. For an equipment
   model they are read from the history when the service starts for the first time, and otherwise from the
   day the model is deployed.
+- The weeks of a fault that ended do not count as usual, so a sensor repaired late is not reported again. After a
+  very long fault it needs 14 new days.
 - **A drift points at the pair, not at one sensor:** the reference can be the wrong one.
 - The state estimator takes part of an error for true, so the finding shows less than the real error. It also
   spreads the error to the measurements beside it. Only the strongest finding of a station is reported when

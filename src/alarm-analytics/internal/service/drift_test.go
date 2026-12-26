@@ -133,3 +133,57 @@ func TestDriftAgainstReferences(t *testing.T) {
 		t.Errorf("the broken model is not reported: %q", h.Status.Reference)
 	}
 }
+
+// A sensor that is repaired after many weeks is good: the weeks of the fault
+// are not what is usual.
+func TestRepairedAfterALongTime(t *testing.T) {
+	db, conn, ctx := store.Mongo{DB: testdb.Mongo(t)}, testdb.Postgres(t), context.Background()
+	pg, err := store.OpenPG(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer pg.Close()
+	if err := pg.EnsureStats(ctx); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
+	day := func(ago int) time.Time { return now.AddDate(0, 0, -ago) }
+	insert := func(from, to int, offset float64) {
+		t.Helper()
+		if _, err := conn.Exec(ctx, `INSERT INTO analytics.reference_stats SELECT 'cim|1', 'A;P', h, $3 + 0.1 * sin(extract(epoch FROM h)), 0.5, 'L|P', 'P'
+			FROM generate_series($1::timestamptz, $2::timestamptz - interval '1 hour', interval '3 hours') h`, day(from), day(to), offset); err != nil {
+			t.Fatal(err)
+		}
+	}
+	insert(59, 6, 5) // the fault, longer than the statistics are kept
+	insert(6, 0, 0)
+	h := NewHealth(db, pg)
+	judge := func() int {
+		t.Helper()
+		if h.known, err = db.Findings(ctx); err != nil {
+			t.Fatal(err)
+		}
+		found := map[string]store.Finding{}
+		if err := h.judgeDrift(ctx, now, found, map[string]bool{}); err != nil {
+			t.Fatal(err)
+		}
+		return len(found)
+	}
+	resolved := day(4)
+	f := store.Finding{ID: "drift|cim|1|A;P", Kind: "drift", Since: day(70), Usual: 0, Value: 5, Reference: &store.FindingReference{Source: "cim|1", Item: "A;P"}}
+	if err := db.OpenFinding(ctx, f); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.ResolveFinding(ctx, f.ID, resolved); err != nil {
+		t.Fatal(err)
+	}
+	if n := judge(); n != 0 {
+		t.Error("the repaired sensor is reported")
+	}
+	if _, err := db.DB.Collection(store.FindingsCollection).DeleteMany(ctx, bson.M{}); err != nil {
+		t.Fatal(err)
+	}
+	if n := judge(); n != 1 {
+		t.Error("without the old finding it should look like a drift: the test shows nothing")
+	}
+}
