@@ -20,8 +20,13 @@ The apps are served by the realtime server under `/custom-developments/<folder>/
     // Get the group1 (station names) list
     scadaOpcApi.getGroup1List(): Promise<string[]>
 
-    // Get realtime data from tag names list
+    // Get realtime data from tag names list (value, quality, time, alarm state): poll this one
     scadaOpcApi.getRealTimeData(
+        variables: string[]
+    ): Promise<DataPoint[]>
+
+    // The same with description, group1, group2, unit, limits and state texts: read it once
+    scadaOpcApi.getPointsInfo(
         variables: string[]
     ): Promise<DataPoint[]>
 
@@ -112,9 +117,7 @@ It has been built with Astro and React, with help from the WindSurf editor.
 
 ## Example 2: Advanced Dashboard
 
-This example shows how to create a futuristic dashboard with dynamic chosen data points. It has a tree view to select the data points, bar graph, arc graphs, and historical plots.
-
-It has been built with Astro and React, with help from the WindSurf editor.
+The Real-time data visualization app: a dashboard of the tags the user picks. It has a station and bay tree with search, value tiles, zoomable trends of history and live values, gauges and bars with the alarm limits, a table, and the current alarms. See its [README](advanced_dashboard/README.md) for the parts you can reuse.
 
 ## Example 3: Transformer with Command
 

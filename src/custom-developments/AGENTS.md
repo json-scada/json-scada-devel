@@ -13,6 +13,7 @@ Web apps (dashboards, equipment faceplates, special views) served by `server_rea
 
 - Each app is one folder; the folder name is the URL. A folder is routed when it has `dist/index.html` (or a plain `index.html`); routes are created when `server_realtime_auth` starts. Apps and their list are served to signed-in users only (no session: redirect to `/login`)
 - Templates use Astro 7, React 19, Tailwind CSS 4 and shadcn/ui with TypeScript. Building requires Node.js 22.23.4 or newer. `astro.config.mjs` derives `base: /custom-developments/<folder>` from the folder name: keep that, so a copied template needs no config change
+- `advanced_dashboard` has no chart library: `TrendChart.tsx` draws step lines from the pure functions of `src/lib/series.ts` and `src/lib/viz.ts`. Never join samples with slopes, share an axis between units, show a failed read as "no alarms", or extend a value past the last successful read
 - Data goes only through `src/lib/scadaOpcApi.ts` (same-origin `fetch('/Invoke/')` with the login cookie; the user's role rights apply). Every app holds an identical copy: change it in all shipped apps at once. The MCP server parses its exported functions, JSDoc, data interfaces, `OpcStatusCodes` and `OpcAcknowledge` at request time and compares each app's copy with the templates'
 - The AdminUI lists each app with the `<title>` and `<meta name="description">` of its built `index.html`: give every app a real title and description (the Astro placeholder `Astro description` is not shown)
 - Astro template components that call the API mount with `client:only="react"`
@@ -27,6 +28,7 @@ Web apps (dashboards, equipment faceplates, special views) served by `server_rea
 ## Verification
 
 - `npm install` and `npm run build` in a template (`astro check` then `astro build`)
+- `npm test` in `advanced_dashboard` (series, scales, limits, grouping)
 - MCP `check_custom_developments` (all apps, then `name` for referenced tags): templates served, no issues
 
 ## Child DOX Index
