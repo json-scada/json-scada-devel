@@ -27,6 +27,10 @@
 // sent when the interval ends, so the final state always arrives, at most one
 // interval late, with its own source time.
 //
+// A point with its scan off sends nothing. The newest value is held all the
+// same and sent when the entry ends, and the Loader marks the point as not
+// topical and blocked meanwhile.
+//
 // It fails open: every entry has an end time that the gate applies by itself,
 // and a driver that cannot read the entries scans everything.
 package jsscan
@@ -46,6 +50,7 @@ import (
 type Entry struct {
 	ID       any // key of the point, reported back in the statistics
 	Interval time.Duration
+	Off      bool      // scan off: no value goes on until the entry ends
 	Until    time.Time // the gate ends the entry by itself at this time
 }
 
@@ -67,13 +72,44 @@ type item[T any] struct {
 	seq      int64 // order in which the values were held
 	last     float64
 	hasLast  bool
+	owed     bool // the point was off, and Returned was not called yet
+	resumed  bool // a value passed since the scan is on again
+	unsent   bool // the last value given to Poll was not to be sent
 	count    Count
 }
 
+// note counts a change of the value (mu held).
+func (it *item[T]) note(value float64) (changed bool) {
+	if math.IsNaN(value) || (it.hasLast && it.last == value) {
+		return false
+	}
+	if it.hasLast {
+		it.count.Changes++
+	}
+	it.last, it.hasLast = value, true
+	return true
+}
+
+// setEntry changes the entry (mu held).
+func (it *item[T]) setEntry(e Entry) {
+	it.Entry = e
+	if e.Off {
+		it.owed, it.resumed = true, false
+	}
+}
+
 // Gate holds the values of the suppressed points. K identifies a point in the
-// protocol. Offer may be called from several goroutines, as long as the
+// protocol. Offer and Poll may be called from several goroutines, as long as the
 // values of one point come from one of them.
 type Gate[K comparable, T any] struct {
+	// Returned, when set before the first Set, is called by Flush for every
+	// point whose scan is on again. sent tells whether a value received while
+	// it was off was sent now. Without one the driver has to ask the device,
+	// or the point would wait for its next change.
+	Returned func(k K, sent bool)
+
+	busy meter[K]
+
 	// items is replaced, never changed, so Offer takes no lock for the points
 	// that are not suppressed.
 	items atomic.Pointer[map[K]*item[T]]
@@ -105,7 +141,7 @@ func (g *Gate[K, T]) Set(now time.Time, entries map[K]Entry) {
 			it = &item[T]{count: Count{Since: now}}
 		}
 		it.mu.Lock()
-		it.Entry = e
+		it.setEntry(e)
 		it.mu.Unlock()
 		next[k] = it
 	}
@@ -120,12 +156,22 @@ func (g *Gate[K, T]) Set(now time.Time, entries map[K]Entry) {
 	g.items.Store(&next)
 }
 
-// Pass is Offer at the current time. When nothing is suppressed it is one
-// check of an empty list.
-func (g *Gate[K, T]) Pass(k K, value float64, v T) bool {
-	if g.Len() == 0 {
-		return true
+// Has reports whether a point is suppressed.
+func (g *Gate[K, T]) Has(k K) bool { return g.load()[k] != nil }
+
+// Off reports whether the scan of a point is off now.
+func (g *Gate[K, T]) Off(now time.Time, k K) bool {
+	it := g.load()[k]
+	if it == nil {
+		return false
 	}
+	it.mu.Lock()
+	defer it.mu.Unlock()
+	return it.Entry.Off && now.Before(it.Until)
+}
+
+// Pass is Offer at the current time.
+func (g *Gate[K, T]) Pass(k K, value float64, v T) bool {
 	return g.Offer(time.Now(), k, value, v)
 }
 
@@ -136,6 +182,7 @@ func (g *Gate[K, T]) Pass(k K, value float64, v T) bool {
 func (g *Gate[K, T]) Offer(now time.Time, k K, value float64, v T) bool {
 	it := g.load()[k]
 	if it == nil {
+		g.busy.add(k, value)
 		return true
 	}
 	it.mu.Lock()
@@ -144,16 +191,14 @@ func (g *Gate[K, T]) Offer(now time.Time, k K, value float64, v T) bool {
 		// the entry ended: a value still held is older than this one and
 		// must not be sent after it
 		it.drop()
+		it.resumed = true
+		g.busy.add(k, value)
 		return true
 	}
-	if !math.IsNaN(value) && (!it.hasLast || it.last != value) {
-		if it.hasLast {
-			it.count.Changes++
-		}
-		it.last, it.hasLast = value, true
-	}
-	if !it.holding && now.Sub(it.lastSent) >= it.Interval {
-		it.lastSent = now
+	it.note(value)
+	if !it.Entry.Off && !it.holding && now.Sub(it.lastSent) >= it.Interval {
+		it.lastSent, it.resumed = now, true
+		g.busy.add(k, value)
 		return true
 	}
 	if it.holding {
@@ -161,6 +206,29 @@ func (g *Gate[K, T]) Offer(now time.Time, k K, value float64, v T) bool {
 	}
 	it.held, it.holding, it.seq = v, true, g.seq.Add(1)
 	return false
+}
+
+// Poll is Offer for a driver that reads the point again and again: nothing is
+// held, the driver must give the value again after its next read. Flush is
+// still to be called, for the points whose scan is on again.
+func (g *Gate[K, T]) Poll(now time.Time, k K, value float64) bool {
+	it := g.load()[k]
+	if it == nil {
+		g.busy.add(k, value)
+		return true
+	}
+	it.mu.Lock()
+	defer it.mu.Unlock()
+	if it.note(value) && it.unsent {
+		it.count.Discarded++
+	}
+	if now.Before(it.Until) && (it.Entry.Off || now.Sub(it.lastSent) < it.Interval) {
+		it.unsent = true
+		return false
+	}
+	it.lastSent, it.resumed, it.unsent = now, true, false
+	g.busy.add(k, value)
+	return true
 }
 
 // drop forgets the held value (mu held).
@@ -180,17 +248,28 @@ func (g *Gate[K, T]) Flush(now time.Time, send func(T)) {
 	g.flush.Lock()
 	defer g.flush.Unlock()
 	type due struct {
+		k   K
 		it  *item[T]
 		seq int64
 	}
+	type back struct {
+		k    K
+		sent bool
+	}
+	var returned []back
 	var list []due
 	ended := false
-	for _, it := range g.load() {
+	for k, it := range g.load() {
 		it.mu.Lock()
 		over := !now.Before(it.Until)
 		ended = ended || over
-		if it.holding && (over || now.Sub(it.lastSent) >= it.Interval) {
-			list = append(list, due{it, it.seq})
+		on := over || !it.Entry.Off
+		if it.owed && on {
+			returned = append(returned, back{k, it.holding || it.resumed})
+			it.owed = false
+		}
+		if it.holding && on && (over || now.Sub(it.lastSent) >= it.Interval) {
+			list = append(list, due{k, it, it.seq})
 		}
 		it.mu.Unlock()
 	}
@@ -200,10 +279,16 @@ func (g *Gate[K, T]) Flush(now time.Time, send func(T)) {
 		// an Offer after the end of the entry may have dropped it meanwhile
 		if d.it.holding {
 			send(d.it.held)
+			g.busy.add(d.k, d.it.last)
 			d.it.drop()
 			d.it.lastSent = now
 		}
 		d.it.mu.Unlock()
+	}
+	if g.Returned != nil {
+		for _, b := range returned {
+			g.Returned(b.k, b.sent)
+		}
 	}
 	if !ended {
 		return
@@ -213,7 +298,7 @@ func (g *Gate[K, T]) Flush(now time.Time, send func(T)) {
 	next := maps.Clone(g.load())
 	for k, it := range next {
 		it.mu.Lock()
-		if !now.Before(it.Until) && !it.holding {
+		if !now.Before(it.Until) && !it.holding && !it.owed {
 			delete(next, k)
 		}
 		it.mu.Unlock()

@@ -54,6 +54,7 @@ func initRedundancy(ctx context.Context, cfg jsconfig.Config, conns []*OPCUAConn
 	redundancy.DriverName = ProtocolDriverName
 	redundancy.InstanceNumber = instanceNumber
 	redundancy.OnDeactivate = commandOwner.Revoke
+	scanConns = conns
 	for _, conn := range conns {
 		scanLoader.Connections = append(scanLoader.Connections, conn.ProtocolConnectionNumber)
 	}

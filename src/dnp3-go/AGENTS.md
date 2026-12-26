@@ -119,6 +119,7 @@ mongo-cxx-driver, OpenSSL, vcpkg or CMake.
   numbered Q in `README.md`; intentional differences are numbered D1..D43 there — add to that list
   rather than diverging silently.
 - **The client writer takes at most 5,000 values per MongoDB chunk.** On failure, requeue the failed chunk and everything after it (`ValueQueue.Requeue`). Previously completed chunks stay committed, and the values of the failed one are marked `Retry`: `skipApplied` drops those `driverSequence` shows were applied, so a sequence such as 1, 0 is not replayed.
+- **Suppressed points** (`clientapp/scangate.go`, over `go-common/jsscan`): the SOE handler passes values to `Engine.receive`, which queues them or leaves them in the gate. Held values are dropped before the invalidation of a lost link and on going to standby.
 - **Invalidation travels through the value queue** (`Dnp3Value.Invalidate`, written alone by `drainLoop`), never from its own goroutine; `ValueQueue.barrier` keeps later values behind it.
 - **A command is validated, not coerced**: `commandValue`, a required `timeTag`, and dispatch under the command's own deadline; the server checks codes and setpoints in both SELECT and OPERATE (`checkCROB`, `checkSetpoint`).
   An auto-created address is marked when its document is built and unmarked by `settleInserts` when

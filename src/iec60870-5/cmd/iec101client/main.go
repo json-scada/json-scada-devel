@@ -253,11 +253,12 @@ func supervise(c *conn101, e *cliapp.Engine) {
 			c.cntTimeSync++
 		}
 
-		if giInterval > 0 && c.cntGI >= giInterval {
+		if c.engConn.GIAsked() || (giInterval > 0 && c.cntGI >= giInterval) {
 			jslog.Log(jslog.LevelDetailed, "%s - Interrogation %d", c.cfg.Name, int(c.cfg.RemoteLinkAddress))
 			c.cntGI = 0
 			if err := cli.InterrogationCmd(asdu.CauseOfTransmission{Cause: asdu.Activation},
 				remoteCA, asdu.QOIStation); err != nil {
+				c.engConn.AskGI() // again in the next cycle
 				jslog.Log(jslog.LevelBasic, "%s", c.cfg.Name+" - Link layer busy or not ready")
 			}
 		}

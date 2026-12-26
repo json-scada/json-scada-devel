@@ -250,15 +250,180 @@ func TestConcurrent(t *testing.T) {
 	}
 }
 
+func offEntry(until float64) Entry { return Entry{Off: true, Until: at(until)} }
+
+func TestPoll(t *testing.T) {
+	var g Gate[string, struct{}]
+	now := time.Now()
+	at := func(s int) time.Time { return now.Add(time.Duration(s) * time.Second) }
+	if !g.Poll(now, "a", 1) || !g.Poll(now, "a", 1) {
+		t.Fatal("a point that is not suppressed is limited")
+	}
+	g.Set(now, map[string]Entry{"a": {ID: 1, Interval: 10 * time.Second, Until: at(100)}})
+	sent := 0
+	for s := range 30 {
+		if g.Poll(at(s), "a", float64(s)) {
+			sent++
+		}
+	}
+	if sent != 3 {
+		t.Fatalf("sent %d times in 30 s, want 3", sent)
+	}
+	g.Stats(func(_ string, _ any, c Count) {
+		if c.Changes != 29 || c.Discarded != 26 { // the last one is still to come
+			t.Errorf("%+v", c)
+		}
+	})
+	if g.Poll(at(31), "a", 29) != true {
+		t.Fatal("the final value was not sent")
+	}
+	g.Set(at(40), map[string]Entry{"a": {ID: 1, Off: true, Until: at(100)}})
+	if g.Poll(at(99), "a", 1) || !g.Poll(at(100), "a", 1) {
+		t.Fatal("scan off")
+	}
+}
+
+func TestScanOff(t *testing.T) {
+	type back struct {
+		k    int
+		sent bool
+	}
+	var returned []back
+	g := &Gate[int, int]{Returned: func(k int, sent bool) { returned = append(returned, back{k, sent}) }}
+	check := func(what string, want ...back) {
+		t.Helper()
+		if !slices.Equal(returned, want) {
+			t.Fatalf("%s: returned %v, not %v", what, returned, want)
+		}
+		returned = nil
+	}
+	g.Set(at(0), map[int]Entry{1: offEntry(100), 2: offEntry(100)})
+	for s := range 50 {
+		if g.Offer(at(float64(s)), 1, float64(s%2), s) || len(flush(g, float64(s))) != 0 {
+			t.Fatal("a value of a point with the scan off was sent")
+		}
+	}
+	if !g.Off(at(50), 1) || g.Off(at(50), 3) || g.Off(at(100), 1) {
+		t.Fatal("Off is wrong")
+	}
+	check("while off")
+	if c := count(g, 1); c.Changes != 49 {
+		t.Fatalf("%+v", c)
+	}
+	// released: the last value arrives, and the point without one is reported
+	g.Set(at(60), nil)
+	if out := flush(g, 60); !slices.Equal(out, []int{49}) {
+		t.Fatalf("sent %v", out)
+	}
+	slices.SortFunc(returned, func(a, b back) int { return a.k - b.k })
+	check("released", back{1, true}, back{2, false})
+	if g.Len() != 0 || len(flush(g, 61)) != 0 {
+		t.Fatal("the entries did not end")
+	}
+	check("once only")
+
+	// it ends by itself, and a value that comes before Flush counts as sent
+	g.Set(at(200), map[int]Entry{1: offEntry(210)})
+	if !g.Offer(at(211), 1, 1, 7) || len(flush(g, 211)) != 0 {
+		t.Fatal("the entry did not end by itself")
+	}
+	check("expired", back{1, true})
+
+	// from off to throttled: the scan is on again
+	g.Set(at(300), map[int]Entry{1: offEntry(900), 2: offEntry(900)})
+	g.Offer(at(301), 1, 1, 8)
+	g.Set(at(310), map[int]Entry{1: entry(10, 900), 2: entry(10, 900)})
+	if out := flush(g, 310); !slices.Equal(out, []int{8}) {
+		t.Fatalf("sent %v", out)
+	}
+	slices.SortFunc(returned, func(a, b back) int { return a.k - b.k })
+	check("throttled", back{1, true}, back{2, false})
+	if g.Len() != 2 {
+		t.Fatal("the throttle was lost")
+	}
+}
+
+func TestScanOffKeepsNothingOfALostLink(t *testing.T) {
+	var sent []bool
+	g := &Gate[int, int]{Returned: func(_ int, s bool) { sent = append(sent, s) }}
+	g.Set(at(0), map[int]Entry{1: offEntry(100)})
+	g.Offer(at(1), 1, 1, 1)
+	g.Drop(func(int) bool { return true })
+	if g.Offer(at(2), 1, 1, 2) {
+		t.Fatal("the scan went on after a lost link")
+	}
+	g.Drop(func(int) bool { return true })
+	g.Set(at(3), nil)
+	if out := flush(g, 3); len(out) != 0 || !slices.Equal(sent, []bool{false}) {
+		t.Fatalf("%v %v", out, sent)
+	}
+}
+
+func TestBusiest(t *testing.T) {
+	g := &Gate[int, int]{}
+	of := func(k int) int { return k / 100 }
+	if len(g.busy.busiest(at(0), 1, of)) != 0 {
+		t.Fatal("not empty")
+	}
+	for i := range 20 { // point 100+i is written 10 i times, half of them changes
+		for n := range 10 * i {
+			g.Offer(at(float64(n)/10), 100+i, float64(n/2), 0)
+		}
+	}
+	g.Offer(at(1), 200, 1, 0) // not busy
+	if len(g.busy.busiest(at(59), 1, of)) != 0 {
+		t.Fatal("before the minute")
+	}
+	top := g.busy.busiest(at(60), 1, of)
+	if len(top) != busyTop || top[0] != (Busy[int]{119, 190, 94}) || top[9].Point != 110 {
+		t.Fatalf("%v", top)
+	}
+	if len(g.busy.busiest(at(61), 1, of)) != busyTop || len(g.busy.busiest(at(61), 2, of)) != 0 {
+		t.Fatal("wrong connection or forgotten")
+	}
+	if len(g.busy.busiest(at(125), 1, of)) != 0 {
+		t.Fatal("not counted again")
+	}
+}
+
+func TestMarkUpdate(t *testing.T) {
+	source := bson.M{"timeTag": at(1), "valueAtSource": 5.0, "timeTagAtSource": at(0), "invalidAtSource": false}
+	f, u := markUpdate(bson.M{"_id": 1.0, "sourceDataUpdate": source}, false, at(10))
+	next := u["sourceDataUpdate"].(bson.M)
+	if f["sourceDataUpdate.timeTag"] != at(1) || u["invalid"] != true || u["blockedAtSource"] != true ||
+		next["valueAtSource"] != 5.0 || next["invalidAtSource"] != true || next["notTopicalAtSource"] != true ||
+		next["blockedAtSource"] != true || next["rangeCheck"] == nil || next["timeTagAtSource"] != at(0) {
+		t.Fatalf("%v %v", f, u)
+	}
+	if source["invalidAtSource"] != false {
+		t.Fatal("the source was changed")
+	}
+	// the value of the operator stays valid
+	if _, u := markUpdate(bson.M{"_id": 1.0, "substituted": true, "sourceDataUpdate": source}, false, at(10)); u["invalid"] != nil || u["sourceDataUpdate"] == nil {
+		t.Fatalf("%v", u)
+	}
+	// with the queue the stored update can be old
+	if _, u := markUpdate(bson.M{"_id": 1.0, "sourceDataUpdate": source}, true, at(10)); u["invalid"] != true || u["sourceDataUpdate"] != nil {
+		t.Fatalf("%v", u)
+	}
+	if _, u := markUpdate(bson.M{"_id": 1.0, "substituted": true}, true, at(10)); u != nil {
+		t.Fatalf("%v", u)
+	}
+}
+
 func TestEntryOf(t *testing.T) {
 	until := bson.NewDateTimeFromTime(at(60))
 	e, ok := EntryOf(bson.M{"_id": 7.0, "scanMode": "throttled", "intervalSeconds": 10.0, "until": until})
-	if !ok || e.ID != 7.0 || e.Interval != 10*time.Second || !e.Until.Equal(at(60)) {
+	if off, ok := EntryOf(bson.M{"_id": 7.0, "scanMode": "off", "until": until}); !ok || !off.Off || off.ID != 7.0 {
+		t.Fatalf("%+v %v", off, ok)
+	}
+	if !ok || e.Off || e.ID != 7.0 || e.Interval != 10*time.Second || !e.Until.Equal(at(60)) {
 		t.Fatalf("%+v %v", e, ok)
 	}
 	for _, doc := range []bson.M{
 		{"scanMode": "throttled", "intervalSeconds": 10.0},
 		{"scanMode": "throttled", "intervalSeconds": 0.0, "until": until},
+		{"scanMode": "off"},
 		{"scanMode": "normal", "intervalSeconds": 10.0, "until": until},
 	} {
 		if _, ok := EntryOf(doc); ok {
@@ -270,14 +435,14 @@ func TestEntryOf(t *testing.T) {
 func TestStatsOf(t *testing.T) {
 	g, l := &Gate[int, int]{}, &Loader{}
 	st := bson.M{}
-	StatsOf(st, g, l, 1, func(k int) int { return k / 10 })
+	StatsOf(st, g, l, 1, func(k int) int { return k / 10 }, func(k int) bson.M { return KeyName(k) })
 	if _, ok := st[StatsPointsField]; ok || st[StatsRevisionField] != 0.0 {
 		t.Fatalf("%v", st)
 	}
 	e := entry(10, 600)
 	e.ID = 5.0
 	g.Set(at(0), map[int]Entry{11: e, 21: e})
-	StatsOf(st, g, l, 1, func(k int) int { return k / 10 })
+	StatsOf(st, g, l, 1, func(k int) int { return k / 10 }, func(k int) bson.M { return KeyName(k) })
 	if a, _ := st[StatsPointsField].(bson.A); len(a) != 1 {
 		t.Fatalf("%v", st)
 	}

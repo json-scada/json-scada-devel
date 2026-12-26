@@ -136,12 +136,14 @@ Once the tags exist you can rename, group, scale (`kconv1`/`kconv2`) and edit th
 
 ## Suppressed points
 
-The driver limits the traffic of the points listed in the _pointSuppressions_ collection, written by the alarm analytics service for chattering points or by an operator who shelves a point. A change passes at once if none was sent in the last interval of the point. Otherwise the newest value is held and written when the interval ends, so the final state always arrives, at most one interval late, with its own source time. The changes in between are counted and discarded.
+The driver limits the traffic of the points listed in the `pointSuppressions` collection, written by the alarm analytics service for chattering points or by an operator who shelves a point. A change passes at once if none was sent in the last interval of the point. Otherwise the newest value is held and written when the interval ends, so the final state always arrives, at most one interval late, with its own source time. The changes in between are counted and discarded.
 
 - Every entry has an end time that the driver applies by itself. If the entries cannot be read, the driver keeps the ones it has until they end.
-- The entries are read only when the _scanRevision_ field of the driver instance changes and when the node becomes active. With nothing suppressed there is no additional read.
+- The entries are read only when the `scanRevision` field of the driver instance changes and when the node becomes active. With nothing suppressed there is no additional read.
 - Values held when the link is lost are discarded: they must not make the points valid again.
-- _stats.scanRevision_ is the revision in use. _stats.suppressedPoints_, only present when there are suppressed points, has the _pointKey_, the _changes_ received, the values _discarded_ and the start of the counting (_since_) of each one.
+- `stats.scanRevision` is the revision in use, and `stats.scanOff` tells that the driver can set a scan off. `stats.suppressedPoints`, only present when there are suppressed points, has the `pointKey`, the `changes` received, the values `discarded` and the start of the counting (`since`) of each one. `stats.busiestPoints` has up to ten points of the connection with the most `writes` in the last full minute, and their `changes`. Points below 6 writes per minute are not listed.
+
+**Scan off.** A person can set the scan of a point off for a limited time. The driver then writes no value of it, and marks it as invalid, not topical and blocked. The tag and its address stay, so `autoCreateTags` creates no second tag. This survives a restart of the driver and a takeover by the other node. At the end the last value received meanwhile is written. If there was none, the driver asks for a general interrogation. A point that the interrogation does not include stays invalid until its next change.
 
 ## Security events
 

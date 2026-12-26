@@ -20,6 +20,8 @@ package jsscan
 
 import (
 	"context"
+	"math"
+	"sync/atomic"
 	"time"
 
 	"github.com/riclolsen/json-scada/src/go-common/jslog"
@@ -41,6 +43,16 @@ const (
 	// StatsPointsField of the connection stats lists the traffic of the
 	// suppressed points. Absent when there are none.
 	StatsPointsField = "suppressedPoints"
+	// StatsOffField of the connection stats is true when the driver can set
+	// the scan of a point off.
+	StatsOffField = "scanOff"
+	// StatsBusyField of the connection stats lists the points written most
+	// often in the last minute. Absent when none is busy.
+	StatsBusyField = "busiestPoints"
+
+	// ModeThrottled and ModeOff are the values of scanMode.
+	ModeThrottled = "throttled"
+	ModeOff       = "off"
 
 	readTimeout = 5 * time.Second
 )
@@ -55,7 +67,9 @@ type Loader struct {
 	Apply func(now time.Time, docs []bson.M)
 
 	loaded   bool
-	revision float64
+	revision atomic.Uint64 // bits of the float
+	off      []any         // keys of the points with the scan off
+	marks    int           // how many times they are still to be marked
 }
 
 // Tick is the OnInstance callback of jsredundancy.Controller. After a failed
@@ -66,12 +80,14 @@ func (l *Loader) Tick(db *mongo.Database, inst bson.M, active bool) {
 		return
 	}
 	rev := jsmongo.GetDouble(inst, RevisionField, 0)
-	if l.loaded && rev == l.revision {
+	if l.loaded && rev == l.Revision() {
+		l.mark(db)
 		return
 	}
 	if !l.loaded && rev == 0 {
 		// nothing was ever suppressed
-		l.loaded, l.revision = true, 0
+		l.loaded = true
+		l.revision.Store(0)
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), readTimeout)
@@ -89,31 +105,55 @@ func (l *Loader) Tick(db *mongo.Database, inst bson.M, active bool) {
 		jslog.Log(jslog.LevelBasic, "Suppressed points - Error reading, keeping the last ones: %v", err)
 		return
 	}
-	l.loaded, l.revision = true, rev
+	l.loaded = true
+	l.revision.Store(math.Float64bits(rev))
 	l.Apply(now, docs)
+	l.off, l.marks = nil, markTimes
+	for _, d := range docs {
+		if e, ok := EntryOf(d); ok && e.Off {
+			l.off = append(l.off, e.ID)
+		}
+	}
+	l.mark(db)
 	jslog.Log(jslog.LevelBasic, "Suppressed points - Revision %v: %d", rev, len(docs))
 }
 
-// Revision is the revision in use, for the connection stats. Only to be
-// called from the goroutine that calls Tick.
-func (l *Loader) Revision() float64 { return l.revision }
+// Revision is the revision in use, for the connection stats.
+func (l *Loader) Revision() float64 { return math.Float64frombits(l.revision.Load()) }
 
 // EntryOf reads the fields every driver needs of a pointSuppressions
-// document. False when the entry does not throttle.
+// document. False when the driver has nothing to do for it.
 func EntryOf(doc bson.M) (Entry, bool) {
 	e := Entry{
 		ID:       doc["_id"],
 		Interval: time.Duration(jsmongo.GetDouble(doc, "intervalSeconds", 0) * float64(time.Second)),
 		Until:    jsmongo.GetTime(doc, "until"),
 	}
-	ok := jsmongo.GetString(doc, "scanMode", "") == "throttled" && e.Interval > 0 && !e.Until.IsZero()
-	return e, ok
+	switch jsmongo.GetString(doc, "scanMode", "") {
+	case ModeOff:
+		e.Off = true
+		return e, !e.Until.IsZero()
+	case ModeThrottled:
+		return e, e.Interval > 0 && !e.Until.IsZero()
+	}
+	return e, false
 }
 
 // StatsOf adds the state of the gate to the stats of a connection. of tells
-// which connection a point belongs to.
-func StatsOf[K comparable, T any](st bson.M, g *Gate[K, T], l *Loader, connection int, of func(K) int) {
+// which connection a point belongs to, and name how it is found in
+// realtimeData: its pointKey, or the fields of its address.
+func StatsOf[K comparable, T any](st bson.M, g *Gate[K, T], l *Loader, connection int, of func(K) int, name func(K) bson.M) {
 	st[StatsRevisionField] = l.Revision()
+	st[StatsOffField] = true
+	var busy bson.A
+	for _, b := range g.busy.busiest(time.Now(), connection, of) {
+		doc := name(b.Point)
+		doc["writes"], doc["changes"] = float64(b.Writes), float64(b.Changes)
+		busy = append(busy, doc)
+	}
+	if len(busy) > 0 {
+		st[StatsBusyField] = busy
+	}
 	if g.Len() == 0 {
 		return
 	}
@@ -128,3 +168,7 @@ func StatsOf[K comparable, T any](st bson.M, g *Gate[K, T], l *Loader, connectio
 		st[StatsPointsField] = list
 	}
 }
+
+// KeyName is the name function of StatsOf for drivers that know a point by
+// its key.
+func KeyName(key any) bson.M { return bson.M{"pointKey": key} }

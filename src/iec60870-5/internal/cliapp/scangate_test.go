@@ -92,6 +92,87 @@ func TestScanGateHoldsSuppressedPoints(t *testing.T) {
 	}
 }
 
+func TestScanOff(t *testing.T) {
+	e := gateEngine("", "x", 1, 2)
+	now := time.Now()
+	off := suppression(7, 1, 3.0, 100.0, 0, now.Add(time.Hour))
+	other := suppression(8, 2, 3.0, 100.0, 0, now.Add(time.Hour))
+	off["scanMode"], other["scanMode"] = "off", "off"
+	e.applySuppressions(now, []bson.M{off, other})
+	e.EnqueueValues([]conv.IecValue{{ConnNumber: 1, CommonAddress: 3, Address: 100, Value: 1}, {ConnNumber: 1, CommonAddress: 3, Address: 100, Value: 2}})
+	e.scanGate.Flush(now.Add(time.Minute), e.enqueueValue)
+	if q := e.queued(); len(q) != 0 {
+		t.Fatalf("queued %v with the scan off", q)
+	}
+	e.applySuppressions(now.Add(time.Minute), nil)
+	e.scanGate.Flush(now.Add(time.Minute), e.enqueueValue)
+	if q := e.queued(); len(q) != 1 || q[0] != 2 {
+		t.Fatalf("queued %v, want the last value", q)
+	}
+	// only the connection that received nothing for its point asks for it
+	if e.Conns[0].GIAsked() || !e.Conns[1].GIAsked() || e.Conns[1].GIAsked() {
+		t.Fatal("wrong general interrogations")
+	}
+}
+
+// The point is shown as not scanned, also when the driver writes a value that
+// was already on its way, and a restart does not write it again.
+func TestScanOffMarksThePoint(t *testing.T) {
+	uri, client := testmongo.Start(t)
+	ctx := context.Background()
+	db := client.Database("scangate_" + bson.NewObjectID().Hex())
+	defer db.Drop(ctx)
+	points := db.Collection(jsmongo.RealtimeDataCollectionName)
+	now := time.Now()
+	source := bson.M{"valueAtSource": 5.0, "timeTag": now, "invalidAtSource": false}
+	if _, err := points.InsertOne(ctx, bson.M{"_id": 1.0, "invalid": false, "blockedAtSource": false, "sourceDataUpdate": source}); err != nil {
+		t.Fatal(err)
+	}
+	doc := suppression(1, 1, 3.0, 100.0, 0, now.Add(time.Hour))
+	doc["scanMode"] = "off"
+	if _, err := db.Collection(jsscan.CollectionName).InsertOne(ctx, doc); err != nil {
+		t.Fatal(err)
+	}
+	read := func() (p bson.M) {
+		t.Helper()
+		if err := points.FindOne(ctx, bson.M{"_id": 1.0}).Decode(&p); err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	marked := func() bool {
+		p := read()
+		sdu := jsmongo.GetDoc(p, "sourceDataUpdate")
+		return p["invalid"] == true && p["notTopicalAtSource"] == true && sdu["blockedAtSource"] == true &&
+			sdu["invalidAtSource"] == true && sdu["valueAtSource"] == 5.0
+	}
+	inst := bson.M{jsscan.RevisionField: 1.0}
+	e := gateEngine(uri, db.Name(), 1)
+	e.ScanInstance(db, inst, true)
+	if !marked() {
+		t.Fatalf("not marked: %v", read())
+	}
+	// a value sent before
+	if _, err := points.UpdateOne(ctx, bson.M{"_id": 1.0}, bson.M{"$set": bson.M{"invalid": false, "notTopicalAtSource": false, "blockedAtSource": false, "sourceDataUpdate": source}}); err != nil {
+		t.Fatal(err)
+	}
+	e.ScanInstance(db, inst, true)
+	if !marked() {
+		t.Fatal("not marked again")
+	}
+	before := jsmongo.GetTime(read(), "timeTag")
+	e2 := gateEngine(uri, db.Name(), 1)
+	for range 4 {
+		e2.ScanInstance(db, inst, true)
+	}
+	if !jsmongo.GetTime(read(), "timeTag").Equal(before) {
+		t.Fatal("a restart wrote the point again")
+	}
+	if st := e2.AddScanStats(bson.M{}, 1); st[jsscan.StatsOffField] != true {
+		t.Fatalf("%v", st)
+	}
+}
+
 func TestScanInstance(t *testing.T) {
 	uri, client := testmongo.Start(t)
 	ctx := context.Background()

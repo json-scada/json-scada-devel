@@ -18,18 +18,24 @@
 
 // Scan control of suppressed points: the values of the points listed in
 // pointSuppressions (written by the alarm-analytics service or by an
-// operator) reach the writer at most once per interval. See go-common/jsscan.
+// operator) reach the writer at most once per interval. An item with its scan
+// off is removed from its subscription, and created again when the scan is on:
+// the server then reports its value. See go-common/jsscan.
 
 package main
 
 import (
+	"context"
 	"hash/fnv"
 	"math"
+	"slices"
 	"time"
 
+	"github.com/riclolsen/json-scada/src/go-common/jslog"
 	"github.com/riclolsen/json-scada/src/go-common/jsmongo"
 	"github.com/riclolsen/json-scada/src/go-common/jsscan"
 
+	"github.com/gopcua/opcua"
 	"go.mongodb.org/mongo-driver/v2/bson"
 )
 
@@ -42,7 +48,19 @@ type scanPoint struct {
 var (
 	scanGate   jsscan.Gate[scanPoint, OPCValue]
 	scanLoader = jsscan.Loader{Apply: applySuppressions}
+	// scanConns are set before the first use of the gate, never changed.
+	scanConns []*OPCUAConnection
 )
+
+func init() {
+	scanGate.Returned = func(p scanPoint, _ bool) {
+		for _, c := range scanConns {
+			if c.ProtocolConnectionNumber == p.conn {
+				c.scanSignal()
+			}
+		}
+	}
+}
 
 func applySuppressions(now time.Time, docs []bson.M) {
 	entries := make(map[scanPoint]jsscan.Entry, len(docs))
@@ -55,15 +73,122 @@ func applySuppressions(now time.Time, docs []bson.M) {
 		}
 	}
 	scanGate.Set(now, entries)
+	for _, c := range scanConns {
+		c.scanSignal()
+	}
+}
+
+// scanRetry is the pause before a change of the monitored items is tried again.
+const scanRetry = 5 * time.Second
+
+// scanSignal makes scanWatch compare the monitored items with the entries.
+func (c *OPCUAConnection) scanSignal() {
+	select {
+	case c.scanChanged <- struct{}{}:
+	default: // nil before the first session, or already signalled
+	}
+}
+
+// resetScan forgets the monitored items of the previous session.
+func (c *OPCUAConnection) resetScan() {
+	c.scanMu.Lock()
+	defer c.scanMu.Unlock()
+	c.scanItems = nil
+}
+
+// scanOffItems registers the items of a subscription and returns the ones
+// whose scan is off.
+func (c *OPCUAConnection) scanOffItems(sub *opcua.Subscription, items []*monItem) map[*monItem]bool {
+	c.scanMu.Lock()
+	defer c.scanMu.Unlock()
+	off := map[*monItem]bool{}
+	now := time.Now()
+	for _, it := range items {
+		it.sub, it.itemID = sub, 0
+		it.scanOff = scanGate.Off(now, scanPoint{c.ProtocolConnectionNumber, it.NodeID})
+		if it.scanOff {
+			off[it] = true
+		}
+	}
+	c.scanItems = append(c.scanItems, items...)
+	return off
+}
+
+// scanWatch follows the entries until the session ends.
+func scanWatch(ctx context.Context, conn *OPCUAConnection) {
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-conn.scanChanged:
+		}
+		if !conn.syncScan(ctx) && ctx.Err() == nil {
+			time.AfterFunc(scanRetry, conn.scanSignal)
+		}
+	}
+}
+
+// syncScan removes the items whose scan went off from their subscriptions, and
+// creates again those whose scan is on. False when something failed. The gate
+// holds the values of an item that could not be removed.
+func (c *OPCUAConnection) syncScan(ctx context.Context) bool {
+	remove, create := map[*opcua.Subscription][]*monItem{}, map[*opcua.Subscription][]*monItem{}
+	c.scanMu.Lock()
+	now := time.Now()
+	for _, it := range c.scanItems {
+		off := scanGate.Off(now, scanPoint{c.ProtocolConnectionNumber, it.NodeID})
+		if off && it.itemID != 0 {
+			remove[it.sub] = append(remove[it.sub], it)
+		} else if !off && it.itemID == 0 && it.scanOff {
+			create[it.sub] = append(create[it.sub], it)
+		}
+	}
+	c.scanMu.Unlock()
+	ok := true
+	for sub, items := range remove {
+		for chunk := range slices.Chunk(items, monitorChunk) {
+			ids := make([]uint32, len(chunk))
+			for i, it := range chunk {
+				ids[i] = it.itemID
+			}
+			res, err := sub.Unmonitor(ctx, ids...)
+			if err != nil {
+				jslog.Log(jslog.LevelBasic, "%s - Error removing monitored items: %v", c.Name, err)
+				ok = false
+				continue
+			}
+			n := 0
+			c.scanMu.Lock()
+			for i, it := range chunk {
+				// refused (the ids change when a subscription is recreated):
+				// the item stays, and the gate holds its values
+				if i < len(res.Results) && statusIsGood(res.Results[i]) {
+					it.itemID, it.scanOff = 0, true
+					n++
+				}
+			}
+			c.scanMu.Unlock()
+			jslog.Log(jslog.LevelBasic, "%s - Scan off: %d of %d items no longer monitored", c.Name, n, len(chunk))
+		}
+	}
+	for sub, items := range create {
+		n, failed := monitorItems(ctx, c, sub, items, nil)
+		ok = ok && !failed
+		c.scanMu.Lock()
+		for _, it := range items {
+			// an item the server refuses is not asked for again
+			it.scanOff = failed && it.itemID == 0
+		}
+		c.scanMu.Unlock()
+		jslog.Log(jslog.LevelBasic, "%s - Scan on: %d items monitored again", c.Name, n)
+	}
+	return ok
 }
 
 // scanPass reports whether an acquired value goes on now. A held one comes
 // back through the gate's own goroutine.
 func scanPass(ov OPCValue) bool {
-	if scanGate.Len() == 0 {
-		return true
-	}
-	return scanGate.Offer(time.Now(), scanPoint{ov.ConnNumber, ov.Address}, scanValue(ov), ov)
+	return scanGate.Pass(scanPoint{ov.ConnNumber, ov.Address}, scanValue(ov), ov)
 }
 
 // scanValue stands for the value when counting changes: texts and structures
@@ -84,5 +209,6 @@ func scanValue(ov OPCValue) float64 {
 // addScanStats adds the applied revision and the traffic of the suppressed
 // points to the stats of a connection.
 func addScanStats(st bson.M, connNumber int) {
-	jsscan.StatsOf(st, &scanGate, &scanLoader, connNumber, func(p scanPoint) int { return p.conn })
+	jsscan.StatsOf(st, &scanGate, &scanLoader, connNumber, func(p scanPoint) int { return p.conn },
+		func(p scanPoint) bson.M { return bson.M{"protocolSourceObjectAddress": p.addr} })
 }

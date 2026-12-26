@@ -18,7 +18,7 @@
 
 // The values of the points listed in pointSuppressions (written by the
 // alarm-analytics service or by an operator) leave the driver at most once per
-// interval. See go-common/jsscan.
+// interval, or not at all while their scan is off. See go-common/jsscan.
 
 package cliapp
 
@@ -85,9 +85,27 @@ func (e *Engine) sendHeld(v conv.IecValue) {
 // AddScanStats adds the applied revision and the traffic of the suppressed
 // points to the stats of a connection. Call from OnTick.
 func (e *Engine) AddScanStats(st bson.M, connNumber int) bson.M {
-	jsscan.StatsOf(st, &e.scanGate, &e.scanLoader, connNumber, func(p scanPoint) int { return p.conn })
+	jsscan.StatsOf(st, &e.scanGate, &e.scanLoader, connNumber, func(p scanPoint) int { return p.conn },
+		func(p scanPoint) bson.M {
+			return bson.M{"protocolSourceCommonAddress": p.ca, "protocolSourceObjectAddress": p.ioa}
+		})
 	return st
 }
+
+// scanReturned asks for a general interrogation when the scan of a point is on
+// again and nothing was received for it meanwhile: without one the point would
+// stay invalid until its next change.
+func (e *Engine) scanReturned(p scanPoint, sent bool) {
+	if c := e.FindConn(p.conn); c != nil && !sent {
+		c.AskGI()
+	}
+}
+
+// AskGI makes the next cycle of the connection send a general interrogation.
+func (c *Conn) AskGI() { c.giAsked.Store(true) }
+
+// GIAsked reports, once, that a general interrogation was asked for.
+func (c *Conn) GIAsked() bool { return c.giAsked.Swap(false) }
 
 // scanPass reports whether an acquired value goes on now. A held one comes
 // back through RunScanGate.

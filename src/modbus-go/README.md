@@ -239,6 +239,9 @@ Configuration and behaviour match the former Node.js drivers except for the foll
     refused with exception 03. The command keeps the tag's `protocolSourceCommandDuration` and
     `protocolSourceCommandUseSBO`.
 
+19. **Suppressed points.** The clients limit the traffic of the points in `pointSuppressions`, or
+    leave those with their scan off out of the reads (see "Suppressed points" in their READMEs).
+
 The Node.js server already took part in redundancy, and so does this one, unlike the other Go
 server drivers.
 

@@ -279,8 +279,8 @@ Deliberately different from the C# drivers:
   drivers discarded every value beyond the buffer, logged only at detailed
   level.
 
-- The clients limit the traffic of the points in `pointSuppressions`, which the C# drivers do
-  not know (see "Suppressed points" in the README of each client).
+- The clients limit the traffic of the points in `pointSuppressions`, or set their scan off, which
+  the C# drivers do not know (see "Suppressed points" in the README of each client).
 - Every connection publishes `stats.isConnected` for the data processor's
   communication status tags: the 101/103 clients with the link-layer state
   (next to `linkLayerState`), the 104 client with the session state, the

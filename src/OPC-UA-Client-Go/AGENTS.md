@@ -44,7 +44,7 @@ C# driver (`src/OPC-UA-Client`, removed from the repository): same `protocolDriv
   - `diagnostics.go` — per-session/per-subscription server diagnostics, never tagged or monitored
   - `uaconv.go` — value conversion (← `ConvertOpcValue`)
   - `mongo_update.go` — acquired-value queue and bulk writer (← `MongoUpdate.cs`)
-  - `scangate.go` — the gate of the suppressed points (`go-common/jsscan`), inside `enqueueValue`
+  - `scangate.go` — the gate of the suppressed points (`go-common/jsscan`), inside `enqueueValue`, and the monitored items of the points with their scan off (`syncScan`)
   - `mongo_write.go` — ordered delivery with replay guard, invalidation of a point without a value
   - `tags_creation.go` — automatic tag documents (← `TagsCreation.cs`)
   - `mongo_commands.go` — command change stream and dispatch (← `MongoCommands.cs`)
@@ -63,7 +63,7 @@ C# driver (`src/OPC-UA-Client`, removed from the repository): same `protocolDriv
   `platform-ubuntu`), the `JSON_SCADA_opcuaclient` WinSW service (`platform-windows`), and the
   single `OPC-UA` entry (no variants) in
   `src/server_realtime_auth/app/services/process-manager/driver-catalog.js`
-- **Connection stats:** `updateConnectionStats` (`redundancy.go`) writes `stats.isConnected` = session state `opcua.Connected` for every connection, `stats.peerIdentity` when the connection has one, and `stats.scanRevision`/`suppressedPoints` (D50); the C# parity heartbeat (`nodeName`, `timeTag`) is otherwise unchanged
+- **Connection stats:** `updateConnectionStats` (`redundancy.go`) writes `stats.isConnected` = session state `opcua.Connected` for every connection, `stats.peerIdentity` when the connection has one, and the fields of the suppressed points (D50); the C# parity heartbeat (`nodeName`, `timeTag`) is otherwise unchanged
 
 ## Work Guidance
 

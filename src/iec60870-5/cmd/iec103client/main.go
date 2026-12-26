@@ -301,11 +301,12 @@ func supervise(c *conn103, e *cliapp.Engine) {
 				jslog.Log(jslog.LevelBasic, "%s", c.cfg.Name+" - Link layer busy or not ready")
 			}
 		}
-		if giInterval > 0 && c.cntGI >= giInterval {
+		if c.engConn.GIAsked() || (giInterval > 0 && c.cntGI >= giInterval) {
 			jslog.Log(jslog.LevelDetailed, "%s - General Interrogation device %d", c.cfg.Name, int(devAddr))
 			c.cntGI = 0
 			c.scanNumber++
 			if err := cli.GeneralInterrogation(devAddr, c.scanNumber); err != nil {
+				c.engConn.AskGI() // again in the next cycle
 				jslog.Log(jslog.LevelBasic, "%s", c.cfg.Name+" - Link layer busy or not ready")
 			}
 		}

@@ -98,6 +98,13 @@ type monItem struct {
 	windowStart time.Time
 	windowCount int
 	Flooded     atomic.Uint64
+
+	// Where the item is monitored in the current session (scangate.go),
+	// guarded by scanMu of the connection. itemID is 0 while its scan is off.
+	sub    *opcua.Subscription
+	itemID uint32
+	// scanOff: not monitored because of its scan, not refused by the server.
+	scanOff bool
 }
 
 // OPCUAConnection is a document of protocolConnections plus the runtime
@@ -151,6 +158,11 @@ type OPCUAConnection struct {
 	// valueReadChunk adapts to what the server will answer; see
 	// ValueReadChunk.
 	valueReadChunk int
+
+	// Items of the session by the state of their scan (scangate.go).
+	scanMu      sync.Mutex
+	scanItems   []*monItem
+	scanChanged chan struct{}
 
 	// ListMon holds every monitored item of the connection, preconfigured
 	// ones first. It is the subscription content when autoCreateTags is
@@ -348,6 +360,7 @@ func (c *OPCUAConnection) setClient(cli *opcua.Client) {
 // struct, applying the same defaults as the C# BsonDefaultValue attributes.
 func connectionFromDoc(doc bson.M) *OPCUAConnection {
 	c := &OPCUAConnection{
+		scanChanged:                     make(chan struct{}, 1),
 		ProtocolDriver:                  jsmongo.GetString(doc, "protocolDriver", ""),
 		ProtocolDriverInstanceNumber:    jsmongo.GetInt(doc, "protocolDriverInstanceNumber", 1),
 		ProtocolConnectionNumber:        jsmongo.GetInt(doc, "protocolConnectionNumber", 1),

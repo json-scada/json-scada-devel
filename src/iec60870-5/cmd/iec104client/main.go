@@ -294,7 +294,7 @@ func supervise(c *conn104, e *cliapp.Engine) {
 			c.cntTimeSync++
 		}
 
-		if giInterval > 0 && c.cntGI >= giInterval {
+		if c.engConn.GIAsked() || (giInterval > 0 && c.cntGI >= giInterval) {
 			jslog.Log(jslog.LevelDetailed, "%s", c.cfg.Name+" - Send Interrogation Request")
 			c.cntGI = 0
 			if err := cli.InterrogationCmd(asdu.CauseOfTransmission{Cause: asdu.Activation},

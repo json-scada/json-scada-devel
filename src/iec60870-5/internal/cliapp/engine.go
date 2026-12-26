@@ -84,6 +84,8 @@ type Conn struct {
 	pending    []pendingCmd
 	pendingSeq uint64
 
+	giAsked atomic.Bool // AskGI
+
 	inserted   map[[2]int]bool // {CA, IOA} pairs known in realtimeData (autoCreateTags)
 	lastNewKey float64
 
@@ -315,7 +317,7 @@ type Engine struct {
 
 // New creates the engine.
 func New(cfg jsconfig.Config, driverName string, instanceNumber int, active func() bool) *Engine {
-	return &Engine{
+	e := &Engine{
 		Cfg:            cfg,
 		DriverName:     driverName,
 		InstanceNumber: instanceNumber,
@@ -323,6 +325,8 @@ func New(cfg jsconfig.Config, driverName string, instanceNumber int, active func
 		dataQ:          make(chan conv.IecValue, DataBufferLimit),
 		ackQ:           make(chan conv.IecCmdAck, 1000),
 	}
+	e.scanGate.Returned = e.scanReturned
+	return e
 }
 
 // LinkStats is the stats document of a 101/103 connection: the link layer

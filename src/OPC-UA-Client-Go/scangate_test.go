@@ -19,8 +19,11 @@
 package main
 
 import (
+	"context"
 	"testing"
 	"time"
+
+	"github.com/gopcua/opcua/ua"
 
 	"github.com/riclolsen/json-scada/src/go-common/jsscan"
 
@@ -63,4 +66,73 @@ func TestScanGate(t *testing.T) {
 	if q := drain(); len(q) != 1 || !q[0].InvalidOnly {
 		t.Fatalf("queued %+v, want the bad status, the last thing received", q)
 	}
+}
+
+// With its scan off an item is not monitored, in the running session and in a
+// new one, and its value arrives when the scan is on again.
+func TestScanOff(t *testing.T) {
+	cli, _, ns := startTestServer(t)
+	conn := testConn()
+	conn.AutoCreateTags = false
+	temp := &monItem{NodeID: "ns=1;s=Boiler.Temp", SamplingMs: 50, QueueSize: 5}
+	level := &monItem{NodeID: "ns=1;s=Boiler.Drum.Level", SamplingMs: 50, QueueSize: 5}
+	conn.OpcSubscriptions[0.1] = []*monItem{temp, level}
+	conn.SubscriptionOrder = []float64{0.1}
+	scanConns = []*OPCUAConnection{conn}
+	set := func(docs ...bson.M) { applySuppressions(time.Now(), docs) }
+	off := func(addr string, d time.Duration) bson.M {
+		return bson.M{"_id": 7.0, "protocolSourceConnectionNumber": conn.ProtocolConnectionNumber,
+			"protocolSourceObjectAddress": addr, "scanMode": "off", "until": time.Now().Add(d)}
+	}
+	defer func() { set(); scanGate.Flush(time.Now(), queueValue); scanConns = nil; drainQueue() }()
+	go scanGate.Run(t.Context(), queueValue)
+	monitored := func(it *monItem) bool {
+		conn.scanMu.Lock()
+		defer conn.scanMu.Unlock()
+		return it.itemID != 0
+	}
+	last := map[string]float64{}
+	arrives := func(what, addr string, v float64) {
+		t.Helper()
+		waitFor(t, 10*time.Second, what, func() bool {
+			for _, ov := range drainQueue() {
+				last[ov.Address] = ov.Value
+			}
+			return last[addr] == v
+		})
+	}
+
+	drainQueue()
+	ctx, cancel := context.WithCancel(t.Context())
+	if err := setupSubscriptions(ctx, cli, conn, newSessionHealth()); err != nil {
+		t.Fatal(err)
+	}
+	setServerValue(t, ns, ua.NewStringNodeID(1, "Boiler.Temp"), 7.5)
+	arrives("the first value", temp.NodeID, 7.5)
+
+	set(off(temp.NodeID, time.Hour))
+	waitFor(t, 5*time.Second, "the item to be removed", func() bool { return !monitored(temp) })
+	if !monitored(level) {
+		t.Fatal("the other item was removed")
+	}
+	setServerValue(t, ns, ua.NewStringNodeID(1, "Boiler.Temp"), 8.5)
+	setServerValue(t, ns, ua.NewStringNodeID(1, "Boiler.Drum.Level"), 3.5)
+	arrives("the other item", level.NodeID, 3.5)
+	if last[temp.NodeID] != 7.5 {
+		t.Fatalf("a value of the point arrived: %v", last)
+	}
+	set()
+	arrives("the value after the release", temp.NodeID, 8.5)
+
+	// a new session with the scan off, which ends by itself
+	set(off(temp.NodeID, 2*time.Second))
+	cancel()
+	setServerValue(t, ns, ua.NewStringNodeID(1, "Boiler.Temp"), 9.5)
+	if err := setupSubscriptions(t.Context(), cli, conn, newSessionHealth()); err != nil {
+		t.Fatal(err)
+	}
+	if monitored(temp) || !monitored(level) {
+		t.Fatal("wrong items in the new session")
+	}
+	arrives("the value after the end", temp.NodeID, 9.5)
 }
