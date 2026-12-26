@@ -331,6 +331,7 @@ Other changes:
 * New 3D plant room for the PLC level control demo in Custom Developments. It shows live water flow, a cutaway of the valve and pump, and the PID calculation step by step. Panel switches and scroll-wheel setpoints send commands after confirmation. It requires a browser with WebGL 2.
 * Real-time data visualization (the `advanced_dashboard` custom development) was rebuilt: tiles with units, alarm state and the last hour, zoomable trends that join history and live values, gauges and charts with the alarm limits, a sortable table, a list of current alarms, tag search in all stations, saved views, shareable links, CSV export, and a light theme. It says so when the server stops answering or a value is not good.
 * The `scadaOpcApi.ts` library of custom developments now returns the description, unit, alarm state, limits and update time that the server already sent, and has a new `getPointsInfo` function. To use them in your own apps, copy the file again from a template.
+* Removed the `basic_bargraph` custom development template. Use `advanced_dashboard` as the starting point.
 * MongoDB updated to v9.0.9.
 * MongoDB Compass updated to v1.53.4.
 * Grafana updated to v13.4.0.

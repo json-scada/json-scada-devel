@@ -6,7 +6,7 @@ Web apps (dashboards, equipment faceplates, special views) served by `server_rea
 
 ## Ownership
 
-- custom-developments owns the templates `basic_bargraph`, `advanced_dashboard`, `transformer_with_command` and the user guide `README.md`
+- custom-developments owns the templates `advanced_dashboard`, `transformer_with_command` and the user guide `README.md`
 - Serving and routing are owned by `server_realtime_auth` (`app/routes/user.routes.js`); the development guide and checks served to AI assistants by `mcp-json-scada-db` (`jsonscada/custom-dev.ts`, `tools/custom-dev.ts`)
 
 ## Local Contracts

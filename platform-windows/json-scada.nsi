@@ -587,8 +587,6 @@ SetRegView 64
 
   SetOutPath $INSTDIR\src\custom-developments
   File /a    "..\src\custom-developments\README.md"
-  SetOutPath $INSTDIR\src\custom-developments\basic_bargraph
-  File /a /r ${ExcludeJsMaps} /x node_modules "..\src\custom-developments\basic_bargraph\*.*"
   SetOutPath $INSTDIR\src\custom-developments\advanced_dashboard
   File /a /r ${ExcludeJsMaps} /x node_modules "..\src\custom-developments\advanced_dashboard\*.*"
   SetOutPath $INSTDIR\src\custom-developments\substation-3d-kor1

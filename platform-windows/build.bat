@@ -307,13 +307,9 @@ call %NPM% prune --omit=dev
 
 set NODE_OPTIONS=--max-old-space-size=10000
 
-cd %SRCPATH%\custom-developments\basic_bargraph
-call %NPM% install
-call %NPX% astro telemetry disable
-call %NPM% run build
-
 cd %SRCPATH%\custom-developments\advanced_dashboard
 call %NPM% install
+call %NPX% astro telemetry disable
 call %NPM% run build
 
 cd %SRCPATH%\custom-developments\substation-3d-kor1

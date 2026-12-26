@@ -33,10 +33,8 @@ export function customDevDir(): string {
 
 // the example templates shipped with the installation
 export const TEMPLATES: Record<string, string> = {
-  basic_bargraph:
-    'Smallest example: a bar graph of a fixed tag list refreshed every second (getRealTimeData). Start here.',
   advanced_dashboard:
-    'Dashboard with a searchable station/bay tree to pick points (getGroup1List, getRealtimeFilteredData), value ' +
+    'Start here. Dashboard with a searchable station/bay tree to pick points (getGroup1List, getRealtimeFilteredData), value ' +
     'tiles, zoomable step trends of history and live values (getHistoricalData), gauges and bars with alarm limits ' +
     '(getPointsInfo), table and current alarms; reusable hooks useRealtimePoints / useHistoricalData and ' +
     'component TrendChart.',

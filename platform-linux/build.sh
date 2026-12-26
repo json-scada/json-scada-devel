@@ -255,13 +255,9 @@ npm run build
 export NODE_OPTIONS=--max-old-space-size=10000
 export ASTRO_TELEMETRY_DISABLED=1
 
-cd ../../../custom-developments/basic_bargraph
+cd ../../../custom-developments/advanced_dashboard
 npm install
 npx astro telemetry disable
-npm run build
-
-cd ../../custom-developments/advanced_dashboard
-npm install
 npm run build
 
 cd ../../custom-developments/substation-3d-kor1

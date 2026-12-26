@@ -109,17 +109,11 @@ The apps are served by the realtime server under `/custom-developments/<folder>/
 
 AI assistants connected to the [MCP server](../mcp-json-scada-db/README.md) get this workflow, the rules and the full `scadaOpcApi` reference from `get_custom_development_guide` (or the `custom-development` prompt), and can check apps (build state, route, referenced tags, command targets) with `check_custom_developments`.
 
-## Example 1: Basic Bar Graph
-
-This example shows how to create a bar graph with fixed data points. It uses the scadaOpcApi.getRealTimeData() API to retrieve data from the SCADA.
-
-It has been built with Astro and React, with help from the WindSurf editor.
-
-## Example 2: Advanced Dashboard
+## Example 1: Advanced Dashboard
 
 The Real-time data visualization app: a dashboard of the tags the user picks. It has a station and bay tree with search, value tiles, zoomable trends of history and live values, gauges and bars with the alarm limits, a table, and the current alarms. See its [README](advanced_dashboard/README.md) for the parts you can reuse.
 
-## Example 3: Transformer with Command
+## Example 2: Transformer with Command
 
 This example shows a transformer drawing with measurement boxes and tap changer buttons.
 
