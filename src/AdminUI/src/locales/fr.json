@@ -272,6 +272,7 @@
     "counter": "{n} inhibés",
     "tabs": {
       "points": "Inhibés",
+      "busiest": "Plus actifs",
       "log": "Journal",
       "policies": "Stratégies"
     },
@@ -283,6 +284,13 @@
     "shelveHint": "pas d'alarmes et moins de valeurs",
     "throttle": "Limiter le trafic",
     "throttleHint": "le pilote envoie moins de valeurs, les alarmes fonctionnent toujours",
+    "scanOff": "Scrutation arrêtée",
+    "scanOffHint": "le pilote n'envoie plus aucune valeur, le point devient invalide",
+    "scanOffCount": "{n} points à scrutation arrêtée",
+    "noBusiest": "Aucun point très actif",
+    "busiestHint": "Les points que les pilotes ont le plus écrits pendant la dernière minute. Beaucoup de valeurs avec peu de changements sont répétées inutilement : réglez une bande morte ou une scrutation plus lente dans la connexion ou dans l'équipement.",
+    "writesPerMin": "Valeurs/min",
+    "changesPerMin": "Changements/min",
     "throttled": "Limité",
     "shelved": "En sommeil",
     "level": "Niveau",
@@ -305,6 +313,7 @@
     "actions": {
       "throttle": "Limité",
       "shelve": "En sommeil",
+      "scanoff": "Scrutation arrêtée",
       "release": "Libéré",
       "report": "Signalé seulement",
       "review": "À examiner"
@@ -555,7 +564,7 @@
       "disableAlarms": "Désactiver les alarmes",
       "disableAlarmsHint": "Peut désactiver/activer les alarmes.",
       "controlScan": "Limiter le trafic des points",
-      "controlScanHint": "Peut faire envoyer au pilote moins de valeurs d'un point pendant un temps. La mise en sommeil, qui arrête aussi ses alarmes, exige le droit de désactiver les alarmes.",
+      "controlScanHint": "Peut faire envoyer au pilote moins de valeurs d'un point pendant un temps. La mise en sommeil, qui arrête aussi ses alarmes, exige le droit de désactiver les alarmes. Peut aussi arrêter la scrutation d'un point.",
       "numberOfDaysSession": "Nombre de jours...",
       "maxSessionDays": "Nombre maximal de jours de session",
       "maxSessionDaysHint": "Nombre maximum de jours de session.",

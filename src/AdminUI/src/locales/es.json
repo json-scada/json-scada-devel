@@ -272,6 +272,7 @@
     "counter": "{n} suprimidos",
     "tabs": {
       "points": "Suprimidos",
+      "busiest": "Más activos",
       "log": "Registro",
       "policies": "Políticas"
     },
@@ -283,6 +284,13 @@
     "shelveHint": "sin alarmas y con menos valores",
     "throttle": "Limitar tráfico",
     "throttleHint": "el driver envía menos valores, las alarmas siguen funcionando",
+    "scanOff": "Barrido desactivado",
+    "scanOffHint": "el driver no envía ningún valor, el punto queda inválido",
+    "scanOffCount": "{n} puntos con el barrido desactivado",
+    "noBusiest": "No hay puntos muy activos",
+    "busiestHint": "Los puntos que los drivers escribieron más en el último minuto. Muchos valores con pocos cambios se repiten sin necesidad: configure una banda muerta o un barrido más lento en la conexión o en el dispositivo.",
+    "writesPerMin": "Valores/min",
+    "changesPerMin": "Cambios/min",
     "throttled": "Limitado",
     "shelved": "Aparcado",
     "level": "Nivel",
@@ -305,6 +313,7 @@
     "actions": {
       "throttle": "Limitado",
       "shelve": "Aparcado",
+      "scanoff": "Barrido desactivado",
       "release": "Liberado",
       "report": "Solo informado",
       "review": "Requiere revisión"
@@ -555,7 +564,7 @@
       "disableAlarms": "Desactivar alarmas",
       "disableAlarmsHint": "Puede deshabilitar/habilitar alarmas.",
       "controlScan": "Limitar tráfico de puntos",
-      "controlScanHint": "Puede hacer que el driver envíe menos valores de un punto durante un tiempo. Aparcarlo, que también detiene sus alarmas, requiere el derecho de deshabilitar alarmas.",
+      "controlScanHint": "Puede hacer que el driver envíe menos valores de un punto durante un tiempo. Aparcarlo, que también detiene sus alarmas, requiere el derecho de deshabilitar alarmas. También puede desactivar el barrido de un punto.",
       "numberOfDaysSession": "Número de días...",
       "maxSessionDays": "Días máximos de sesión",
       "maxSessionDaysHint": "Máximo de días de duración de sesión.",

@@ -272,6 +272,7 @@
     "counter": "{n} suprimidos",
     "tabs": {
       "points": "Suprimidos",
+      "busiest": "Mais ativos",
       "log": "Registro",
       "policies": "Políticas"
     },
@@ -283,6 +284,13 @@
     "shelveHint": "sem alarmes e com menos valores",
     "throttle": "Limitar tráfego",
     "throttleHint": "o driver envia menos valores, os alarmes continuam funcionando",
+    "scanOff": "Varredura desligada",
+    "scanOffHint": "o driver não envia nenhum valor, o ponto fica inválido",
+    "scanOffCount": "{n} pontos com varredura desligada",
+    "noBusiest": "Nenhum ponto muito ativo",
+    "busiestHint": "Os pontos que os drivers mais gravaram no último minuto. Muitos valores com poucas mudanças são repetidos sem necessidade: configure uma banda morta ou uma varredura mais lenta na conexão ou no dispositivo.",
+    "writesPerMin": "Valores/min",
+    "changesPerMin": "Mudanças/min",
     "throttled": "Limitado",
     "shelved": "Suspenso",
     "level": "Nível",
@@ -305,6 +313,7 @@
     "actions": {
       "throttle": "Limitado",
       "shelve": "Suspenso",
+      "scanoff": "Varredura desligada",
       "release": "Liberado",
       "report": "Apenas informado",
       "review": "Requer revisão"
@@ -555,7 +564,7 @@
       "disableAlarms": "Desativar alarmes",
       "disableAlarmsHint": "Pode desabilitar/habilitar alarmes.",
       "controlScan": "Limitar tráfego de pontos",
-      "controlScanHint": "Pode fazer o driver enviar menos valores de um ponto por um tempo. Suspendê-lo, o que também para seus alarmes, exige o direito de desabilitar alarmes.",
+      "controlScanHint": "Pode fazer o driver enviar menos valores de um ponto por um tempo. Suspendê-lo, o que também para seus alarmes, exige o direito de desabilitar alarmes. Também pode desligar a varredura de um ponto.",
       "numberOfDaysSession": "Número de dias...",
       "maxSessionDays": "Dias Máximos de Sessão",
       "maxSessionDaysHint": "Máximo de dias de período de sessão.",

@@ -174,6 +174,7 @@ module.exports = function (app, accessPoint) {
   // suppressed points and alarm policies (alarm-analytics)
   for (const [route, guard] of [
     ['listSuppressedPoints', authJwt.isUser],
+    ['listBusiestPoints', authJwt.isUser],
     ['listSuppressionLog', authJwt.isUser],
     ['suppressPoint', authJwt.isPointSuppressor],
     ['releasePoint', authJwt.isPointSuppressor],

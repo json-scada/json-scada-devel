@@ -205,7 +205,7 @@ function buildServer(skills: SkillCatalog, postgresUrl: string): McpServer {
 - soeData: Sequence of Events. Fields: pointKey, tag, timeTag, timeTagAtSource, timeTagAtSourceOk, eventText, invalid, priority, ack. Use get_soe_events and json-scada://alarms-and-soe/guide.
 - secEvents: Protocol security observations. Fields: timeTag, kind, category, severityLevel, action, source, protocolConnectionNumber, sessionId, count, firstSeen. Use get_security_events and json-scada://security-events/guide.
 - alarmsData: Alarm list, one document per alarm occurrence. Fields: tag, pointKey, group1, description, priority, alarmText, timeTag, active, ack, timeTagAck, ackUser, timeTagNormal, alarmRange (analog). Use get_alarms and json-scada://alarms-and-soe/guide.
-- pointSuppressions: Points whose traffic (level 1) or traffic and alarms (level 2) are suppressed now; suppressionLog: every action. Use get_suppressed_points. Policies of the automatic chatter control are in alarmPolicies.
+- pointSuppressions: Points whose traffic (level 1), traffic and alarms (level 2) or whole scan (level 3) are suppressed now; suppressionLog: every action. Use get_suppressed_points. Policies of the automatic chatter control are in alarmPolicies.
 - alarmIncidents: Alarms of one event together, with the probable causes. Fields: status, kind, title, group1List, timeBegin, alarmIds, alarmCount, causes. Use get_incidents.
 - sensorFindings: Analog points with more noise than usual, spikes or a wrong clock. Fields: kind, tag, value, usual, since, status. Use get_sensor_findings.
 - commandsQueue: Queue for commands to be dispatched. Fields: tag, value, timeTag, delivered, ack, originatorUserName.

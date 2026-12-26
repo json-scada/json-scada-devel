@@ -38,7 +38,8 @@ nothing. To let it act, create a policy with `"mode": "enforce"`.
   stay disabled until the service is back or a person releases the point.
 - A point that a person released is left alone for one hour.
 - Drivers that cannot throttle: a digital point is shelved at once, which stops only its alarms. An analog
-  point is only reported. The IEC 60870-5 and OPC UA (Go) clients can throttle.
+  point is only reported. The IEC 60870-5, OPC UA (Go), DNP3, Modbus, SunSpec, BACnet, IEC 61850 and ICCP
+  clients can throttle.
 - When 2% of the points of a connection (and at least 5) are shelved, no more are shelved there, and the
   point `_System.AlarmAnalytics.ChatterBudget` alarms. Throttling goes on. So many points chattering
   together usually have one cause, such as a bad link.
@@ -53,6 +54,21 @@ The page **Suppressed Points** of the AdminUI shows every suppressed point with 
 log. The point dialog of the viewers can shelve a point for a limited time, with a reason (right
 `disableAlarms`; `controlScan` to limit only its traffic). A point can be released there also when the
 service is stopped.
+
+**Scan off** (right `controlScan`) is for a point that is useless for days, such as one of equipment out of
+service. Only a person can set it, for up to 90 days. The driver then sends nothing for the point, which
+becomes invalid. It survives a restart of the driver and a takeover, and `autoCreateTags` creates no second
+tag. At its end the point gets its current value: the newest one received meanwhile, or one read from the
+device. Such points count as invalid in the health of their connection. The connections page shows how many
+are off on purpose.
+
+- An IEC 60870-5 point that sent nothing meanwhile and is not part of the general interrogation stays
+  invalid until its next change.
+- Displays show such a point as invalid, not as switched off.
+
+The tab **Busiest** lists the points that the drivers wrote most often in the last minute. Many values with
+few changes are repeated without need: set a deadband, or a slower scan. This list costs nothing in the
+database: the drivers count and publish it with the state of their connection.
 
 #### Policies
 
@@ -228,6 +244,15 @@ MongoDB, `cs_data_processor` (Go), `process_pg_sql` and TimescaleDB. It then com
 `hist`, the final values and the detection query with the memory model, which must agree. With `--service`
 the service runs too and its incidents must be those of the memory model. `--kill` also kills it in the
 middle of the storm. `JSALARM_SLOT=1`, `2`... lets a few runs go at once. Results and logs stay in `work/`.
+
+```bash
+(cd ../server_realtime_auth && npm install)  # once
+node tools/run-scanoff.js
+```
+
+Stops the scan of two points with the code of the web server, restarts the driver, kills it so that a second
+node takes over, and lets the points return. Fails if a value gets through, a tag is created again or the
+current value does not come back. About 3 minutes.
 
 ### Load and failures
 

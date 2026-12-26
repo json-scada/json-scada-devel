@@ -120,7 +120,7 @@ import * as opc from '../lib/opcClient'
 import { getViewersConfig } from '../lib/viewersConfig'
 import { Flags } from '../lib/opcCodes'
 import { userHasRight, storageAvailable, decodeQuality } from '../lib/viewerHelpers'
-import { canSuppress } from '../lib/suppression'
+import { canSuppressAny } from '../lib/suppression'
 
 const SuppressPointDialog = defineAsyncComponent(() => import('./SuppressPointDialog.vue'))
 
@@ -254,7 +254,7 @@ const canSuppressPoint = computed(
     ['digital', 'analog'].includes(info.point?.type) &&
     info.point.origin !== 'command' &&
     !String(info.point.tag).startsWith('_System.') &&
-    (canSuppress(1) || canSuppress(2))
+    canSuppressAny()
 )
 // the alarms may have been disabled: do not save the old state over it
 function onSuppressed(key) {

@@ -148,7 +148,8 @@ dbTest('refusals', async ({ db, point, entry }) => {
   await refused({ minutes: 0 })
   await refused({ minutes: 1e9 })
   await refused({ reason: ' ' })
-  await refused({ level: 3 })
+  await refused({ level: 4 })
+  await refused({ level: 3 }) // the driver does not say that it can
   await refused({ pointKey: { $ne: 1 } })
   await refused({}, { ...all, disableAlarms: false })
   await refused({ level: 1 }, { ...all, controlScan: false })
@@ -206,4 +207,70 @@ dbTest('policies are stored', async ({ db }) => {
   await S.deletePolicy(db, { _id })
   await assert.rejects(S.deletePolicy(db, { _id }))
   await assert.rejects(S.deletePolicy(db, { _id: { $ne: null } }))
+})
+
+const off = { ...shelve, level: 3, minutes: 60 * 24 * 30 }
+const canStop = (db) => db.collection('protocolConnections').updateOne({}, { $set: { 'stats.scanOff': true } })
+
+dbTest('scan off', async ({ db, point, entry, now, revision }) => {
+  await point()
+  await canStop(db)
+  await assert.rejects(S.suppressPoint(db, off, 'ann', { ...all, controlScan: false }), /controlScan/)
+  await assert.rejects(S.suppressPoint(db, { ...off, minutes: 60 * 24 * 91 }, 'ann', all), /minutes/)
+  assert.ok((await S.suppressPoint(db, off, 'ann', { ...all, disableAlarms: false })).ok)
+  const e = await entry()
+  assert.equal(e.level, 3)
+  assert.equal(e.scanMode, 'off')
+  assert.equal(e.setAlarmDisabled, false)
+  assert.equal((await now()).alarmDisabled, false)
+  assert.equal(await revision(), 1)
+  assert.equal((await S.listSuppressed(db, {}, all)).points[0].scanOff, true)
+  // an operator who enables the alarms does not start the scan
+  await S.operatorChangesAlarms(db, 7, false)
+  assert.equal((await entry()).level, 3)
+  // who may not control the scan may not start it again, in either way
+  const noScan = { ...all, controlScan: false }
+  await assert.rejects(S.suppressPoint(db, shelve, 'ann', noScan), /controlScan/)
+  await assert.rejects(S.releasePoint(db, { pointKey: 7 }, 'ann', noScan), /right/)
+  await S.releasePoint(db, { pointKey: 7 }, 'ann', { ...all, disableAlarms: false })
+  assert.equal(await entry(), null)
+  assert.equal(await revision(), 2)
+  assert.deepEqual((await S.listLog(db, {}, all)).rows.map((x) => x.action), ['release', 'scanoff'])
+})
+
+dbTest('the scan of a shelved point stops, its alarms stay off', async ({ db, point, entry, now, alarms }) => {
+  await point()
+  await canStop(db)
+  await S.suppressPoint(db, shelve, 'ann', all)
+  const noAlarms = { ...all, disableAlarms: false }
+  await assert.rejects(S.suppressPoint(db, off, 'ann', noAlarms), /disableAlarms/)
+  await S.suppressPoint(db, off, 'ann', all)
+  assert.equal((await entry()).level, 3)
+  assert.equal((await entry()).setAlarmDisabled, true)
+  assert.equal((await now()).alarmDisabled, true)
+  await assert.rejects(S.releasePoint(db, { pointKey: 7 }, 'ann', noAlarms), /right/)
+  await S.releasePoint(db, { pointKey: 7 }, 'ann', all)
+  assert.equal((await now()).alarmDisabled, false)
+  assert.equal((await alarms()).length, 1)
+})
+
+dbTest('busiest points, by key and by address', async ({ db, point }) => {
+  await point()
+  const stats = (busiestPoints, timeTag = new Date()) => ({ timeTag, scanOff: true, busiestPoints })
+  await db.collection('realtimeData').insertMany([
+    { _id: 8, tag: 'B', origin: 'supervised', group1: 'S2', protocolSourceConnectionNumber: 2, protocolSourceCommonAddress: 'x', protocolSourceObjectAddress: 'LD/a.b' },
+    { _id: 9, tag: 'B cmd', origin: 'command', group1: 'S2', protocolSourceConnectionNumber: 2, protocolSourceObjectAddress: 'LD/a.b' },
+  ])
+  await db.collection('protocolConnections').updateOne({}, { $set: { stats: stats([
+    { protocolSourceCommonAddress: 1, protocolSourceObjectAddress: new Double(100), writes: 60, changes: 2 },
+    { protocolSourceCommonAddress: 1, protocolSourceObjectAddress: 999, writes: 70, changes: 2 },
+  ]) } })
+  await db.collection('protocolConnections').insertMany([
+    { name: 'M', protocolConnectionNumber: 2, stats: stats([{ protocolSourceObjectAddress: 'LD/a.b', writes: 90, changes: 90 }]) },
+    { name: 'K', protocolConnectionNumber: 3, stats: stats([{ pointKey: 7, writes: 10, changes: 1 }]) },
+    { name: 'old', protocolConnectionNumber: 4, stats: stats([{ pointKey: 7, writes: 1000, changes: 1 }], new Date(0)) },
+  ])
+  const r = await S.listBusiest(db, {}, all)
+  assert.deepEqual(r.points.map((p) => [p.tag, p.connection, p.writes, p.changes]), [['B', 'M', 90, 90], ['A', 'C', 60, 2], ['A', 'K', 10, 1]])
+  assert.equal((await S.listBusiest(db, {}, { group1List: ['S1'] })).points.length, 2)
 })

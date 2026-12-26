@@ -173,7 +173,7 @@ A contact that bounces or a noisy sensor can fill the alarm list and load every 
 
 - **Start by observing.** The service only records what it would do until a policy tells it to act.
 - **Keep what matters.** Protection trips, priority 0 points, breakers and inputs of calculations are never touched. The last value always arrives, and a released point that is in alarm raises its alarm.
-- **Shelve by hand.** Operators can silence a point for a limited time, with a reason. **Suppressed Points** in AdminUI shows every one of them.
+- **Shelve by hand.** Operators can silence a point for a limited time, or stop its scan while equipment is out of service, with a reason. **Suppressed Points** in AdminUI shows every one of them.
 - **Read a trip as one card.** The Incidents mode of the Alarms Viewer groups the alarms of one event with its probable cause and the reasons for it. Priority 0 alarms always keep their own row.
 - **Find the sensors that got worse.** The Sensor Health page lists analog points with more noise than usual, spikes or a wrong clock, compared with their own past weeks.
 

@@ -5,6 +5,7 @@
       <span class="text-title-medium mr-4">{{ $t('suppression.title') }}</span>
       <v-tabs v-model="tab" density="compact" color="primary">
         <v-tab value="points">{{ $t('suppression.tabs.points') }} ({{ rows.length }})</v-tab>
+        <v-tab value="busiest">{{ $t('suppression.tabs.busiest') }}</v-tab>
         <v-tab value="log">{{ $t('suppression.tabs.log') }}</v-tab>
         <v-tab v-if="isAdmin" value="policies">{{ $t('suppression.tabs.policies') }}</v-tab>
       </v-tabs>
@@ -39,9 +40,12 @@
         </v-chip>
       </template>
       <template #[`item.level`]="{ item }">
-        <v-chip size="small" :color="item.level >= 2 ? 'warning' : 'info'" variant="tonal"
-          :title="levelHint(item)">
-          {{ $t(item.level >= 2 ? 'suppression.shelved' : 'suppression.throttled') }}
+        <v-chip size="small" :color="levelOf(item.level).color" variant="tonal" :title="levelHint(item)">
+          {{ $t(levelOf(item.level).text) }}
+        </v-chip>
+        <v-chip v-if="item.level >= 3 && item.shelved" size="small" color="warning" variant="tonal" class="ml-1"
+          :title="$t('suppression.shelveHint')">
+          {{ $t('suppression.shelved') }}
         </v-chip>
         <v-chip v-if="item.needsReview" size="small" color="error" variant="tonal" class="ml-1">
           {{ $t('suppression.needsReview') }}
@@ -60,15 +64,37 @@
       </template>
       <template #[`item.actions`]="{ item }">
         <span class="text-no-wrap">
-          <v-btn v-if="canSuppress(1) || canSuppress(2)" size="small" variant="text" @click="change(item)">
+          <v-btn v-if="canSuppressAny()" size="small" variant="text" @click="change(item)">
             {{ $t(item.auto ? 'admin.common.edit' : 'suppression.extend') }}
           </v-btn>
-          <v-btn v-if="canRelease(item.level)" size="small" variant="tonal" color="primary" @click="releasing = item">
+          <v-btn v-if="canRelease(item)" size="small" variant="tonal" color="primary" @click="releasing = item">
             {{ $t('suppression.release') }}
           </v-btn>
         </span>
       </template>
     </v-data-table-virtual>
+
+    <template v-else-if="tab === 'busiest'">
+      <div class="text-body-small text-medium-emphasis px-2 pb-1">{{ $t('suppression.busiestHint') }}</div>
+      <v-data-table-virtual :headers="busiestHeaders" :items="busiest" :search="search || ''" density="compact"
+        fixed-header height="100%" class="sup-grid" :no-data-text="$t('suppression.noBusiest')">
+        <template #[`item.tag`]="{ item }">
+          <a href="#" class="sup-tag" @click.prevent="openInfo(item)">{{ item.tag }}</a>
+          <div class="text-body-small text-medium-emphasis">{{ item.group1 }} — {{ item.description }}</div>
+        </template>
+        <template #[`item.level`]="{ item }">
+          <v-chip v-if="item.level" size="small" :color="levelOf(item.level).color" variant="tonal">
+            {{ $t(levelOf(item.level).text) }}
+          </v-chip>
+        </template>
+        <template #[`item.actions`]="{ item }">
+          <v-btn v-if="!item.level && canSuppressAny()" size="small" variant="text"
+            @click="change({ ...item, level: 1, reason: '' })">
+            {{ $t('suppression.suppressPoint') }}
+          </v-btn>
+        </template>
+      </v-data-table-virtual>
+    </template>
 
     <v-data-table-virtual v-else-if="tab === 'log'" :headers="logHeaders" :items="log" :search="search || ''"
       density="compact" fixed-header height="100%" item-value="_id" class="sup-grid"
@@ -102,10 +128,10 @@
 <script setup>
 // Points whose traffic or alarms are suppressed: by the alarm-analytics
 // service (chattering) or by a person for some time. Everything suppressed is
-// visible here, with its current state.
+// visible here, with its current state. Also the points written most often.
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
-import { call, canRelease, canSuppress, timeLeft } from '../lib/suppression'
+import { call, canRelease, canSuppressAny, levelOf, timeLeft } from '../lib/suppression'
 import { userHasRight } from '../lib/viewerHelpers'
 import SuppressPointDialog from './SuppressPointDialog.vue'
 
@@ -119,6 +145,7 @@ const tab = ref('points')
 const search = ref('')
 const rows = ref([])
 const log = ref([])
+const busiest = ref([])
 const service = ref(null)
 const errorText = ref('')
 const loading = ref(false)
@@ -144,6 +171,14 @@ const headers = computed(() => [
   { title: t('suppression.discarded'), key: 'discarded' },
   { title: '', key: 'actions', sortable: false },
 ])
+const busiestHeaders = computed(() => [
+  { title: t('tabularViewer.columns.id'), key: 'tag', minWidth: 180 },
+  { title: t('suppression.policies.connections'), key: 'connection' },
+  { title: t('suppression.writesPerMin'), key: 'writes' },
+  { title: t('suppression.changesPerMin'), key: 'changes' },
+  { title: t('suppression.level'), key: 'level' },
+  { title: '', key: 'actions', sortable: false },
+])
 const logHeaders = computed(() => [
   { title: t('alarmsViewer.columns.time'), key: 'timeTag' },
   { title: t('tabularViewer.columns.id'), key: 'tag' },
@@ -156,8 +191,7 @@ const logHeaders = computed(() => [
 
 const fmt = (v) => (v ? new Date(v).toLocaleString() : '')
 const levelHint = (item) =>
-  t(item.level >= 2 ? 'suppression.shelveHint' : 'suppression.throttleHint') +
-  (item.throttled ? ` (${item.intervalSeconds} s)` : '')
+  t(levelOf(item.level).hint) + (item.throttled && item.level < 3 ? ` (${item.intervalSeconds} s)` : '')
 
 async function load() {
   if (loading.value) return
@@ -166,6 +200,7 @@ async function load() {
     const r = await call('listSuppressedPoints')
     rows.value = r.points
     service.value = r.service
+    if (tab.value === 'busiest') busiest.value = (await call('listBusiestPoints')).points
     if (tab.value === 'log') log.value = (await call('listSuppressionLog', { days: 30, limit: 1000 })).rows
     errorText.value = ''
   } catch (err) {

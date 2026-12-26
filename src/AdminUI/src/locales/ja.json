@@ -272,6 +272,7 @@
     "counter": "抑制中 {n} 件",
     "tabs": {
       "points": "抑制中",
+      "busiest": "高頻度",
       "log": "ログ",
       "policies": "ポリシー"
     },
@@ -283,6 +284,13 @@
     "shelveHint": "アラームなし、値も少なくなります",
     "throttle": "通信量を制限",
     "throttleHint": "ドライバーが送る値は減りますが、アラームは有効です",
+    "scanOff": "スキャン停止",
+    "scanOffHint": "ドライバーは値を一切送らず、ポイントは無効になります",
+    "scanOffCount": "スキャン停止中のポイント: {n}",
+    "noBusiest": "高頻度のポイントはありません",
+    "busiestHint": "直近1分間にドライバーが最も多く書き込んだポイントです。値が多く変化が少ない場合は不要な繰り返しです。接続または機器で不感帯か、より遅いスキャンを設定してください。",
+    "writesPerMin": "値/分",
+    "changesPerMin": "変化/分",
     "throttled": "制限中",
     "shelved": "シェルブ中",
     "level": "レベル",
@@ -305,6 +313,7 @@
     "actions": {
       "throttle": "制限",
       "shelve": "シェルブ",
+      "scanoff": "スキャン停止",
       "release": "解除",
       "report": "報告のみ",
       "review": "要確認"
@@ -555,7 +564,7 @@
       "disableAlarms": "アラームを無効にする",
       "disableAlarmsHint": "アラームを無効/有効にできます。",
       "controlScan": "ポイントの通信量を制限",
-      "controlScanHint": "一定時間、ドライバーが送るポイントの値を減らせます。アラームも止めるシェルブには、アラームを無効にする権限が必要です。",
+      "controlScanHint": "一定時間、ドライバーが送るポイントの値を減らせます。アラームも止めるシェルブには、アラームを無効にする権限が必要です。ポイントのスキャンを停止することもできます。",
       "numberOfDaysSession": "日数...",
       "maxSessionDays": "最大セッション日数",
       "maxSessionDaysHint": "セッション期間の最大日数。",

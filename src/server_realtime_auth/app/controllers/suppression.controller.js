@@ -48,6 +48,9 @@ const logError = (err) => Log.log('point suppression recheck error: ' + err.mess
 exports.listSuppressedPoints = handler((mdb, body, _user, rights) =>
   Suppression.listSuppressed(mdb, body, rights)
 )
+exports.listBusiestPoints = handler((mdb, body, _user, rights) =>
+  Suppression.listBusiest(mdb, body, rights)
+)
 exports.listSuppressionLog = handler((mdb, body, _user, rights) =>
   Suppression.listLog(mdb, body, rights)
 )

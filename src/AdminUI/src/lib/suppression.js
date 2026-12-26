@@ -14,10 +14,22 @@ export async function call(route, body = {}) {
   return json
 }
 
-// level 2 also disables the alarms, level 1 only limits the traffic
+// level 1 limits the traffic, level 2 also disables the alarms, level 3 stops
+// the scan
 export const canSuppress = (level) => userHasRight(level === 2 ? 'disableAlarms' : 'controlScan')
-export const canRelease = (level) =>
-  userHasRight('disableAlarms') || (level < 2 && userHasRight('controlScan'))
+export const canSuppressAny = () => [1, 2, 3].some(canSuppress)
+/** As releasePoint of the server. An item of listSuppressedPoints. */
+export const canRelease = ({ level, shelved }) =>
+  level >= 3
+    ? userHasRight('controlScan') && (!shelved || userHasRight('disableAlarms'))
+    : userHasRight('disableAlarms') || (level < 2 && userHasRight('controlScan'))
+/** Name, color and hint (keys) of a level. */
+export const levelOf = (level) =>
+  level >= 3
+    ? { text: 'suppression.scanOff', color: 'error', hint: 'suppression.scanOffHint' }
+    : level === 2
+      ? { text: 'suppression.shelved', color: 'warning', hint: 'suppression.shelveHint' }
+      : { text: 'suppression.throttled', color: 'info', hint: 'suppression.throttleHint' }
 
 /** Number of suppressed points the user may see, or null when unknown. */
 export async function countSuppressed() {

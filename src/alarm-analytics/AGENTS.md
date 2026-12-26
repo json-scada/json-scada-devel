@@ -22,6 +22,7 @@ The `alarm-analytics` service (chatter control, alarm incidents and sensor healt
 - The correlator needs the `Value` of every alarm: it tells an operated protection from its reset, and an opened breaker from a closed one
 - Causes, reasons and kinds are stored as codes. Texts belong to the user interfaces
 - `alarmDisabled` is never set without an entry in `pointSuppressions` written before it. Every step of a shelving and of a release can be repeated after an interruption (`internal/store/release.go`; `server_realtime_auth` has the same steps: change both)
+- Scan off (level 3) is only set by a person. The service ends it at `until` and never changes it before
 - Never act on an entry of a person (`by` not `auto`) before its end, and never touch `alarmDisabled` again when an operator changed it (`operatorSet`)
 - Sensor health: at most 1 s of work in every 5 s, on its own connection, 200 points in a query. `hour.sql` and `Summarize` must give the same result (`TestHealthOfAMonth` compares them). `hour.sql` stays a single pass over `hist` without a join
 - A person's decision on a finding (`status` accepted or ignored, `ignoredUntil`, `by`, `note`) is written by `server_realtime_auth` only. The service updates a finding field by field and never replaces one that is not resolved, except an ignored one after its end
@@ -50,6 +51,7 @@ The `alarm-analytics` service (chatter control, alarm incidents and sensor healt
 - `go run ./cmd/simrun report` and `go run ./cmd/simrun health`
 - `node tools/run-chain.js --scenario trip-poor-times --seed 7` (real time, needs Docker). With `--service` it also compares the incidents of the service with the memory model, with `--kill` after killing it in the storm. `JSALARM_SLOT` lets a few run at once
 - `node tools/run-load.js` after a change of the service, its store, the driver gate or the processors' latency path (about 13 minutes, `--parts` for less; idle machine; needs Docker). `tools/chain.js` is the chain shared with `run-chain.js`
+- `node tools/run-scanoff.js` after a change of the scan off in the driver gate or the server (about 3 minutes, needs Docker)
 - `node tools/load-signals.js`
 
 ## Child DOX Index

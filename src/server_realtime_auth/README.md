@@ -408,7 +408,7 @@ When enabled, the user roles (Role Based Access Control - RBAC) and rights are c
 - _**disableAlarms**_ [Boolean] - right to disable/enable alarms for points.
 - _**viewSecEvents**_ [Boolean] - right to open the Security Events viewer (`POST /Invoke/auth/listSecEvents`, the `secEvents` collection). Not implied by _isAdmin_.
 - _**editDisplays**_ [Boolean] - right to list, open and save the SVG displays with the SVG Editor (`/Invoke/auth/listDisplays`, `openDisplay`, `saveDisplay`), only the displays of _displayList_ when it is not empty. Admins always have it.
-- _**controlScan**_ [Boolean] - right to limit the traffic of a point in its protocol driver for some time (`POST /Invoke/auth/suppressPoint`, level 1). Shelving a point, which also stops its alarms (level 2), needs _disableAlarms_. Not implied by _isAdmin_.
+- _**controlScan**_ [Boolean] - right to limit the traffic of a point in its protocol driver, or to stop its scan, for some time (`POST /Invoke/auth/suppressPoint`, levels 1 and 3). Shelving a point, which also stops its alarms (level 2), needs _disableAlarms_. Not implied by _isAdmin_.
 - _**group1List**_ [Array of String] - right to access only a limited set of data (from a group1 list). An empty list means no restrictions on groups.
 - _**displayList**_ [Array of String] - right to access only a limited set of displays. An empty list means no restrictions on displays.
 - _**maxSessionDays**_ [Double] - time in days for the maximum session period (after this, the JWT access token expires).

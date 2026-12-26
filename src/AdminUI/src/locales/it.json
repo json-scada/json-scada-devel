@@ -272,6 +272,7 @@
     "counter": "{n} soppressi",
     "tabs": {
       "points": "Soppressi",
+      "busiest": "Più attivi",
       "log": "Registro",
       "policies": "Criteri"
     },
@@ -283,6 +284,13 @@
     "shelveHint": "nessun allarme e meno valori",
     "throttle": "Limita traffico",
     "throttleHint": "il driver invia meno valori, gli allarmi funzionano ancora",
+    "scanOff": "Scansione disattivata",
+    "scanOffHint": "il driver non invia alcun valore, il punto diventa non valido",
+    "scanOffCount": "{n} punti con scansione disattivata",
+    "noBusiest": "Nessun punto molto attivo",
+    "busiestHint": "I punti che i driver hanno scritto più spesso nell'ultimo minuto. Molti valori con pochi cambiamenti sono ripetuti senza necessità: impostare una banda morta o una scansione più lenta nella connessione o nel dispositivo.",
+    "writesPerMin": "Valori/min",
+    "changesPerMin": "Cambiamenti/min",
     "throttled": "Limitato",
     "shelved": "Accantonato",
     "level": "Livello",
@@ -305,6 +313,7 @@
     "actions": {
       "throttle": "Limitato",
       "shelve": "Accantonato",
+      "scanoff": "Scansione disattivata",
       "release": "Rilasciato",
       "report": "Solo segnalato",
       "review": "Da verificare"
@@ -555,7 +564,7 @@
       "disableAlarms": "Disattivare gli allarmi",
       "disableAlarmsHint": "Può disattivare/attivare gli allarmi.",
       "controlScan": "Limitare il traffico dei punti",
-      "controlScanHint": "Può far inviare al driver meno valori di un punto per un certo tempo. L'accantonamento, che ferma anche gli allarmi, richiede il diritto di disabilitare gli allarmi.",
+      "controlScanHint": "Può far inviare al driver meno valori di un punto per un certo tempo. L'accantonamento, che ferma anche gli allarmi, richiede il diritto di disabilitare gli allarmi. Può anche disattivare la scansione di un punto.",
       "numberOfDaysSession": "Numero di giorni...",
       "maxSessionDays": "Giorni di sessione massimi",
       "maxSessionDaysHint": "Numero massimo di giorni di sessione.",

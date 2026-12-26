@@ -333,6 +333,43 @@ func TestPersonsDecide(t *testing.T) {
 	}
 }
 
+// A person stopped the scan of a chattering point, that was shelved before.
+// The automatic control must neither throttle, renew nor release it.
+func TestScanOffStaysUntilItsEnd(t *testing.T) {
+	s := newSite(t, "enforce", true)
+	s.point(1, "bad", nil)
+	s.load["bad"] = 10
+	e := store.Entry{Key: 1, Tag: "bad", Type: "digital", Connection: 1, Level: 2, ScanMode: "throttled",
+		IntervalSeconds: 60, By: "ann", Since: s.now, Until: s.now.Add(time.Hour)}
+	_, err := s.m.Shelve(ctx, e, true)
+	s.ok(err)
+	until := s.now.Add(3 * time.Hour)
+	_, err = s.m.DB.Collection("pointSuppressions").UpdateOne(ctx, bson.M{"_id": 1.0},
+		bson.M{"$set": bson.M{"level": 3.0, "scanMode": "off", "until": until}})
+	s.ok(err)
+	s.run(20 * time.Minute)
+	s.load["bad"] = 0 // the driver sends nothing: quiet, but not a reason to release
+	s.run(160*time.Minute - 10*time.Second)
+	got := s.entry("bad")
+	if got == nil || got.Level != 3 || got.ScanMode != "off" || got.By != "ann" || !got.SetAlarmDisabled ||
+		got.Until.Sub(until).Abs() > time.Second || !s.disabled("bad") {
+		t.Fatalf("the entry was changed: %+v", got)
+	}
+	if s.c.Status.ScanOff != 1 || s.c.Status.Shelved != 0 {
+		t.Errorf("status %+v", s.c.Status)
+	}
+	if n := s.logged(bson.M{"action": bson.M{"$in": bson.A{"throttle", "shelve", "release"}}}); n != 0 {
+		t.Errorf("%d actions on it", n)
+	}
+	s.run(time.Minute)
+	if s.entry("bad") != nil || s.disabled("bad") {
+		t.Error("not released at its end")
+	}
+	if s.logged(bson.M{"action": "release", "level": 3.0, "reason": "time is over"}) != 1 {
+		t.Error("the end is not in the log")
+	}
+}
+
 // The service was down longer than its entries last.
 func TestStartAfterALongStop(t *testing.T) {
 	s := newSite(t, "enforce", true)

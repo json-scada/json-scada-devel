@@ -272,6 +272,7 @@
     "counter": "{n} unterdrückt",
     "tabs": {
       "points": "Unterdrückt",
+      "busiest": "Aktivste",
       "log": "Protokoll",
       "policies": "Richtlinien"
     },
@@ -283,6 +284,13 @@
     "shelveHint": "keine Alarme und weniger Werte",
     "throttle": "Datenverkehr begrenzen",
     "throttleHint": "der Treiber sendet weniger Werte, Alarme funktionieren weiter",
+    "scanOff": "Abfrage aus",
+    "scanOffHint": "der Treiber sendet gar keine Werte, der Punkt wird ungültig",
+    "scanOffCount": "{n} Punkte mit Abfrage aus",
+    "noBusiest": "Keine sehr aktiven Punkte",
+    "busiestHint": "Die Punkte, die die Treiber in der letzten Minute am häufigsten geschrieben haben. Viele Werte mit wenigen Änderungen werden unnötig wiederholt: Totband oder langsamere Abfrage in der Verbindung oder im Gerät einstellen.",
+    "writesPerMin": "Werte/min",
+    "changesPerMin": "Änderungen/min",
     "throttled": "Begrenzt",
     "shelved": "Zurückgestellt",
     "level": "Stufe",
@@ -305,6 +313,7 @@
     "actions": {
       "throttle": "Begrenzt",
       "shelve": "Zurückgestellt",
+      "scanoff": "Abfrage aus",
       "release": "Freigegeben",
       "report": "Nur gemeldet",
       "review": "Prüfen"
@@ -555,7 +564,7 @@
       "disableAlarms": "Alarme deaktivieren",
       "disableAlarmsHint": "Kann Alarme deaktivieren/aktivieren.",
       "controlScan": "Datenverkehr von Punkten begrenzen",
-      "controlScanHint": "Kann den Treiber für eine Zeit weniger Werte eines Punktes senden lassen. Das Zurückstellen, das auch die Alarme stoppt, braucht das Recht, Alarme zu deaktivieren.",
+      "controlScanHint": "Kann den Treiber für eine Zeit weniger Werte eines Punktes senden lassen. Das Zurückstellen, das auch die Alarme stoppt, braucht das Recht, Alarme zu deaktivieren. Kann auch die Abfrage eines Punkts ausschalten.",
       "numberOfDaysSession": "Anzahl Tage...",
       "maxSessionDays": "Max. Sitzungstage",
       "maxSessionDaysHint": "Maximale Sitzungstage.",

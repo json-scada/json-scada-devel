@@ -564,7 +564,7 @@ The IEC61850, IEC61850_SERVER, SUNSPEC, BACNET, MODBUS, MODBUS_SERVER, IEC60870-
 
 ## Suppressed points
 
-Points whose traffic is limited in the protocol driver, and whose alarms may be disabled, because they chatter (service [alarm-analytics](../../../src/alarm-analytics/README.md)) or because an operator shelved them (`auth/suppressPoint` of _server_realtime_auth_). Nothing is stored in _realtimeData_ except `alarmDisabled`.
+Points whose traffic is limited in the protocol driver, and whose alarms may be disabled, because they chatter (service [alarm-analytics](../../../src/alarm-analytics/README.md)) or because an operator shelved them or stopped their scan (`auth/suppressPoint` of _server_realtime_auth_). Nothing is stored in _realtimeData_ except `alarmDisabled`, and for a stopped scan the quality.
 
 ### _pointSuppressions_ collection
 
@@ -597,9 +597,9 @@ One document per suppressed point, deleted at the release.
 
 * _**__id_**_ [Double] - Point key.
 * _**_tag_**_, _**_description_**_, _**_type_**_, _**_group1_**_, _**_protocolSource..._**_ - Copied from the point, so that the driver finds it without reading _realtimeData_.
-* _**_level_**_ [Double] - 1: traffic limited. 2: shelved, the alarms are disabled too.
-* _**_scanMode_**_ [String] - `"throttled"`: the driver sends at most one value per interval, always the newest.
-* _**_intervalSeconds_**_ [Double] - The interval, at most a third of `invalidDetectTimeout`.
+* _**_level_**_ [Double] - 1: traffic limited. 2: shelved, the alarms are disabled too. 3: scan off, only by a person, for up to 90 days. A shelved point whose scan is stopped keeps its alarms disabled.
+* _**_scanMode_**_ [String] - `"throttled"`: the driver sends at most one value per interval, always the newest. `"off"` (level 3): it sends none. The driver writes the last value once more with `invalidAtSource`, `notTopicalAtSource` and `blockedAtSource`, so the point becomes invalid. It keeps the address, so _autoCreateTags_ creates no second tag. At the end the point gets its current value.
+* _**_intervalSeconds_**_ [Double] - The interval, at most a third of `invalidDetectTimeout`. Not used with the scan off.
 * _**_setAlarmDisabled_**_ [Boolean] - `alarmDisabled` was set for this entry and is cleared at the release. It is false when the alarms were already disabled.
 * _**_operatorSet_**_ [Boolean] - An operator changed `alarmDisabled` meanwhile: neither the service nor the release touches it again.
 * _**_by_**_ [String] - `"auto"` (the service) or the user name.
@@ -613,13 +613,15 @@ One document per suppressed point, deleted at the release.
 **Driver side.** After a change the writer increments `scanRevision` [Double] in the _protocolDriverInstances_ document of the driver. A driver that supports it (package `src/go-common/jsscan`) sees this in the read it already does every few seconds, and reads its entries only then. It publishes in `protocolConnections.stats`:
 
 * _**_stats.scanRevision_**_ [Double] - The revision applied. The field tells that the driver can limit traffic.
+* _**_stats.scanOff_**_ [Boolean] - True when the driver can stop the scan of a point.
 * _**_stats.suppressedPoints_**_ [Array of Object] - `pointKey`, `changes` (received), `discarded` and `since` (start of the count) of each suppressed point. Only present when there are some.
+* _**_stats.busiestPoints_**_ [Array of Object] - Up to 10 points written most often in the last minute, from 6 writes on: `writes` and `changes` per minute, and either `pointKey` or `protocolSourceCommonAddress` and `protocolSourceObjectAddress` (IEC 61850 and ICCP: only the latter). Many writes with few changes are values repeated without need. `auth/listBusiestPoints` joins them with the tags.
 
 ### _suppressionLog_ collection
 
 One document per action: _pointKey_, _tag_, _group1_, _protocolSourceConnectionNumber_, _level_, _reason_, _policy_, _by_, _timeTag_ and:
 
-* _**_action_**_ [String] - `throttle`, `shelve`, `release`, `report` (a protected point chatters, or a limit was reached: nothing was done) or `review` (shelved for more than a day).
+* _**_action_**_ [String] - `throttle`, `shelve`, `scanoff`, `release`, `report` (a protected point chatters, or a limit was reached: nothing was done) or `review` (shelved for more than a day).
 * _**_observed_**_ [Boolean] - The policy only observes: nothing was applied.
 * _**_since_**_, _**_until_**_, _**_changes_**_, _**_discarded_**_, _**_alarmRaised_**_ - Where they apply. _alarmRaised_: the point was in alarm at its release and the alarm was raised.
 
@@ -629,7 +631,7 @@ Policies of the automatic control, and the document with `"_id": "settings"` for
 
 ### Service instance
 
-The service has a _protocolDriverInstances_ document with _protocolDriver_ `ALARM-ANALYTICS`, and so an `Alive` tag as the drivers. Its `stats` are _nodeName_, _timeTag_, _historianLagSeconds_, _throttled_, _shelved_, _manual_, _needsReview_ and _error_, and for the incidents _incidents_ (not ended), _incidentsBehindSeconds_ (age of the alarms being processed when there are too many), _incidentsError_, _topologyError_, _pointsInModels_ and _pointsInCIM_ (points placed by the equipment models and by the CIM network). For the sensor health they are _healthHour_ (last hour with statistics), _healthPoints_, _findings_ (open or accepted), _findingsHidden_ (above the limit of 500) and _healthError_. The digital tag `_System.AlarmAnalytics.ChatterBudget` (key -100) alarms when a connection has too many chattering points.
+The service has a _protocolDriverInstances_ document with _protocolDriver_ `ALARM-ANALYTICS`, and so an `Alive` tag as the drivers. Its `stats` are _nodeName_, _timeTag_, _historianLagSeconds_, _throttled_, _shelved_, _scanOff_, _manual_, _needsReview_ and _error_, and for the incidents _incidents_ (not ended), _incidentsBehindSeconds_ (age of the alarms being processed when there are too many), _incidentsError_, _topologyError_, _pointsInModels_ and _pointsInCIM_ (points placed by the equipment models and by the CIM network). For the sensor health they are _healthHour_ (last hour with statistics), _healthPoints_, _findings_ (open or accepted), _findingsHidden_ (above the limit of 500) and _healthError_. The digital tag `_System.AlarmAnalytics.ChatterBudget` (key -100) alarms when a connection has too many chattering points.
 
 ## _alarmIncidents_ collection
 
@@ -886,7 +888,7 @@ RBAC roles (model `app/models/role.model.js`); seed in `mongo_seed/roles.json`. 
 * _**_iec61131Deploy_**_ [Boolean] - Full rights on IEC61131 soft-PLC projects: read, edit, check, save, delete, deploy and roll back (`auth/iec61131/*`). _isAdmin_ alone can do all but deploy and roll back; the deploy right is not implied by _isAdmin_. Default false; the seeded `admin` role grants it.
 * _**_viewSecEvents_**_ [Boolean] - May open the Security Events viewer (_secEvents_). Not implied by _isAdmin_. Default false; the seeded `admin` and `security` roles grant it.
 * _**_editDisplays_**_ [Boolean] - May list, open and save the SVG displays (SVG Editor, `auth/listDisplays`, `auth/openDisplay`, `auth/saveDisplay`); limited to the _displayList_ when it is not empty. _isAdmin_ also allows it. Default false; the seeded `admin` role grants it.
-* _**_controlScan_**_ [Boolean] - May limit the traffic of a point in its driver (`auth/suppressPoint`, level 1). Shelving (level 2) needs _disableAlarms_. Not implied by _isAdmin_. Default false; the seeded `admin` role grants it.
+* _**_controlScan_**_ [Boolean] - May limit the traffic of a point in its driver, or stop its scan (`auth/suppressPoint`, levels 1 and 3). Shelving (level 2) needs _disableAlarms_. Not implied by _isAdmin_. Default false; the seeded `admin` role grants it.
 * _**_maxSessionDays_**_ [Double] - Session (JWT) lifetime in days. Default 3.
 
 ## _userActions_ collection

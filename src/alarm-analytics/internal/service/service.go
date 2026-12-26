@@ -176,7 +176,7 @@ func (s *Service) writeStats(db *mongo.Database) {
 			"softwareVersion": Version,
 			"stats": bson.M{"nodeName": s.Config.NodeName, "timeTag": time.Now(),
 				"historianLagSeconds": math.Round(st.Lag.Seconds()), "throttled": float64(st.Throttled),
-				"shelved": float64(st.Shelved), "manual": float64(st.Manual), "needsReview": float64(st.NeedsReview),
+				"shelved": float64(st.Shelved), "scanOff": float64(st.ScanOff), "manual": float64(st.Manual), "needsReview": float64(st.NeedsReview),
 				"error": st.Error, "incidents": float64(in.Active), "incidentsBehindSeconds": math.Round(in.Behind.Seconds()),
 				"incidentsError": in.Error, "topologyError": in.TopologyText,
 				"pointsInModels": float64(in.Models), "pointsInCIM": float64(in.CIM),

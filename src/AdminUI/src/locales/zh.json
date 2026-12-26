@@ -272,6 +272,7 @@
     "counter": "已抑制 {n} 个",
     "tabs": {
       "points": "已抑制",
+      "busiest": "最频繁",
       "log": "日志",
       "policies": "策略"
     },
@@ -283,6 +284,13 @@
     "shelveHint": "无报警，且数值更少",
     "throttle": "限制流量",
     "throttleHint": "驱动发送的数值更少，报警仍然有效",
+    "scanOff": "停止扫描",
+    "scanOffHint": "驱动不再发送任何数值，该点变为无效",
+    "scanOffCount": "{n} 个点已停止扫描",
+    "noBusiest": "没有频繁写入的点",
+    "busiestHint": "驱动在最近一分钟内写入最频繁的点。数值多而变化少说明是不必要的重复：请在连接或设备中设置死区或降低扫描频率。",
+    "writesPerMin": "数值/分钟",
+    "changesPerMin": "变化/分钟",
     "throttled": "已限流",
     "shelved": "已搁置",
     "level": "级别",
@@ -305,6 +313,7 @@
     "actions": {
       "throttle": "限流",
       "shelve": "搁置",
+      "scanoff": "停止扫描",
       "release": "释放",
       "report": "仅报告",
       "review": "需要检查"
@@ -555,7 +564,7 @@
       "disableAlarms": "禁用警报",
       "disableAlarmsHint": "可以禁用/启用警报。",
       "controlScan": "限制点的流量",
-      "controlScanHint": "可让驱动在一段时间内少发送某点的数值。搁置还会停止报警，需要禁用报警的权限。",
+      "controlScanHint": "可让驱动在一段时间内少发送某点的数值。搁置还会停止报警，需要禁用报警的权限。还可以停止点的扫描。",
       "numberOfDaysSession": "天数...",
       "maxSessionDays": "最大会话天数",
       "maxSessionDaysHint": "会话期限的最长天数。",

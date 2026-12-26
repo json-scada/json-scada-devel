@@ -272,6 +272,7 @@
     "counter": "{n} suppressed",
     "tabs": {
       "points": "Suppressed",
+      "busiest": "Busiest",
       "log": "Log",
       "policies": "Policies"
     },
@@ -283,6 +284,13 @@
     "shelveHint": "no alarms, and fewer values",
     "throttle": "Limit traffic",
     "throttleHint": "the driver sends fewer values, alarms still work",
+    "scanOff": "Scan off",
+    "scanOffHint": "the driver sends no value at all, the point becomes invalid",
+    "scanOffCount": "{n} points with scan off",
+    "noBusiest": "No busy points",
+    "busiestHint": "The points that the drivers wrote most often in the last minute. Many values with few changes are repeated without need: set a deadband or a slower scan in the connection or in the device.",
+    "writesPerMin": "Values/min",
+    "changesPerMin": "Changes/min",
     "throttled": "Limited",
     "shelved": "Shelved",
     "level": "Level",
@@ -305,6 +313,7 @@
     "actions": {
       "throttle": "Limited",
       "shelve": "Shelved",
+      "scanoff": "Scan off",
       "release": "Released",
       "report": "Reported only",
       "review": "Needs review"
@@ -555,7 +564,7 @@
       "disableAlarms": "Disable Alarms",
       "disableAlarmsHint": "Can disable/enable alarms.",
       "controlScan": "Limit Traffic of Points",
-      "controlScanHint": "Can make the driver send fewer values of a point for some time. Shelving, which also stops its alarms, needs the right to disable alarms.",
+      "controlScanHint": "Can make the driver send fewer values of a point for some time. Shelving, which also stops its alarms, needs the right to disable alarms. It can also stop the scan of a point.",
       "numberOfDaysSession": "Number of days...",
       "maxSessionDays": "Max Session Days",
       "maxSessionDaysHint": "Maximum days of session period.",

@@ -1,6 +1,7 @@
 /*
  * Points whose traffic and alarms are suppressed (pointSuppressions): manual
- * shelving, release, list, log and policies.
+ * shelving, scan off, release, list, log and policies. Also the points that
+ * their drivers write most often.
  * {json:scada} - Copyright (c) 2020-2026 - Ricardo L. Olsen
  *
  * The alarm-analytics service (src/alarm-analytics) writes the same documents:
@@ -27,7 +28,15 @@ const beepPointKey = -1
 const STALE_RELEASE_MS = 30000
 const SERVICE_STALE_MS = 60000
 const RELEASE_ATTEMPTS = 5
-const MAX_MINUTES = 7 * 24 * 60
+const THROTTLE = 1
+const SHELVE = 2
+const SCAN_OFF = 3 // never automatic
+const ACTIONS = { [THROTTLE]: 'throttle', [SHELVE]: 'shelve', [SCAN_OFF]: 'scanoff' }
+const MAX_MINUTES = { [THROTTLE]: 7 * 24 * 60, [SHELVE]: 7 * 24 * 60, [SCAN_OFF]: 90 * 24 * 60 }
+// the stats of a driver that stopped say nothing about now
+const STATS_STALE_MS = 5 * 60000
+const MAX_BUSIEST = 200
+const ADDRESS_FIELDS = ['protocolSourceCommonAddress', 'protocolSourceObjectAddress']
 const MAX_REASON = 200
 const MAX_LOG_ROWS = 5000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -82,17 +91,19 @@ async function writeLog(mdb, entry, action, by, more = {}) {
  * then on neither the service nor a release touches it.
  */
 async function operatorChangesAlarms(mdb, id, disabled) {
-  await mdb.collection(COLL_ENTRIES).updateOne(
-    { _id: id },
+  await mdb.collection(COLL_ENTRIES).updateOne({ _id: id }, [
     {
       $set: {
         setAlarmDisabled: false,
         operatorSet: true,
-        ...(disabled ? {} : { level: new Double(1) }),
+        // a point whose scan is off stays off
+        ...(disabled
+          ? {}
+          : { level: { $cond: [{ $gte: ['$level', SCAN_OFF] }, '$level', new Double(THROTTLE)] } }),
       },
-      $unset: { applying: '' },
-    }
-  )
+    },
+    { $unset: 'applying' },
+  ])
 }
 
 // The digital point when it is in its alarm state, and its alarm in the list.
@@ -295,8 +306,17 @@ async function protection(mdb, p) {
   return report ? report.reason.slice('protected: '.length) : ''
 }
 
+// The right that a change to an entry needs, as a text, or '' when the user may.
+function missingRight(rights, level, old) {
+  const alarms = level === SHELVE || (old?.setAlarmDisabled && !old.releasing)
+  if (alarms && !rights?.disableAlarms) return 'disableAlarms'
+  const scan = level !== SHELVE || num(old?.level) === SCAN_OFF
+  return scan && !rights?.controlScan ? 'controlScan' : ''
+}
+
 /**
- * Throttles (level 1) or shelves (level 2) a point for some time. Called again
+ * Throttles (level 1) or shelves (level 2) a point, or stops its scan (level
+ * 3), for some time. A shelved point stays shelved with its scan off. Called again
  * for a suppressed point it changes the level, the reason and the end.
  * @param {object} params { pointKey | tag, level, minutes, reason,
  *   intervalSeconds?, confirmed? }
@@ -307,20 +327,22 @@ async function suppressPoint(mdb, params, user, rights, onError) {
   const filter = pointFilter(params)
   if (!filter) throw new SuppressionError('No valid point')
   const level = params.level
-  if (level !== 1 && level !== 2) throw new SuppressionError('level must be 1 or 2')
+  if (![THROTTLE, SHELVE, SCAN_OFF].includes(level))
+    throw new SuppressionError('level must be 1, 2 or 3')
   const minutes = params.minutes
-  if (typeof minutes !== 'number' || !(minutes >= 1 && minutes <= MAX_MINUTES))
-    throw new SuppressionError(`minutes must be from 1 to ${MAX_MINUTES}`)
+  if (typeof minutes !== 'number' || !(minutes >= 1 && minutes <= MAX_MINUTES[level]))
+    throw new SuppressionError(`minutes must be from 1 to ${MAX_MINUTES[level]}`)
   const reason = typeof params.reason === 'string' ? params.reason.trim() : ''
   if (!reason || reason.length > MAX_REASON)
     throw new SuppressionError(`A reason of up to ${MAX_REASON} characters is needed`)
-  const asked = params.intervalSeconds ?? (level === 2 ? 60 : 10)
+  const asked = params.intervalSeconds ?? (level === SHELVE ? 60 : 10)
   if (typeof asked !== 'number' || !(asked >= 1 && asked <= 3600))
     throw new SuppressionError('intervalSeconds must be from 1 to 3600')
-  if (level === 2 ? !rights?.disableAlarms : !rights?.controlScan)
-    throw new SuppressionError(
-      `Require the ${level === 2 ? 'disableAlarms' : 'controlScan'} right!`
-    )
+  const mayNot = (old) => {
+    const right = missingRight(rights, level, old)
+    if (right) throw new SuppressionError(`Require the ${right} right!`)
+  }
+  mayNot(null)
 
   const p = await mdb
     .collection(COLL_REALTIME)
@@ -331,9 +353,11 @@ async function suppressPoint(mdb, params, user, rights, onError) {
     throw new SuppressionError('This point cannot be suppressed')
   const conn = await mdb.collection('protocolConnections').findOne(
     { protocolConnectionNumber: num(p.protocolSourceConnectionNumber) },
-    { projection: { 'stats.scanRevision': 1 } }
+    { projection: { 'stats.scanRevision': 1, 'stats.scanOff': 1 } }
   )
-  if (level === 1 && (p.origin !== 'supervised' || conn?.stats?.scanRevision === undefined))
+  if (level === SCAN_OFF && (p.origin !== 'supervised' || conn?.stats?.scanOff !== true))
+    throw new SuppressionError('The driver of this point cannot stop its scan')
+  if (level === THROTTLE && (p.origin !== 'supervised' || conn?.stats?.scanRevision === undefined))
     throw new SuppressionError('The driver of this point cannot limit its traffic')
   if (!(await serviceState(mdb)).running)
     throw new SuppressionError('The alarm-analytics service is not running: nothing would end the suppression')
@@ -344,7 +368,8 @@ async function suppressPoint(mdb, params, user, rights, onError) {
 
   const entries = mdb.collection(COLL_ENTRIES)
   let old = await entries.findOne({ _id: p._id })
-  if (old && (old.releasing || (level === 1 && old.setAlarmDisabled))) {
+  mayNot(old)
+  if (old && (old.releasing || (level === THROTTLE && old.setAlarmDisabled))) {
     // the alarms come back: as in a release
     await releaseEntry(mdb, old, user, 'changed by ' + user, onError)
     old = null
@@ -354,7 +379,7 @@ async function suppressPoint(mdb, params, user, rights, onError) {
   const timeout = num(p.invalidDetectTimeout)
   const set = {
     level: new Double(level),
-    scanMode: 'throttled',
+    scanMode: level === SCAN_OFF ? 'off' : 'throttled',
     intervalSeconds: new Double(timeout > 0 ? Math.min(asked, timeout / 3) : asked),
     by: user === AUTO_USER ? 'user ' + user : user,
     reason,
@@ -363,7 +388,7 @@ async function suppressPoint(mdb, params, user, rights, onError) {
     needsReview: false,
   }
   // alarmDisabled is set only when it was not, after the entry says so
-  const disable = level === 2 && !old?.setAlarmDisabled && !p.alarmDisabled
+  const disable = level === SHELVE && !old?.setAlarmDisabled && !p.alarmDisabled
   if (disable) Object.assign(set, { setAlarmDisabled: true, applying: true, operatorSet: false })
   if (old) {
     const r = await entries.updateOne(
@@ -400,7 +425,7 @@ async function suppressPoint(mdb, params, user, rights, onError) {
     await entries.updateOne({ _id: p._id }, { $unset: { applying: '' } })
   }
   await bump(mdb, p.protocolSourceConnectionNumber)
-  await writeLog(mdb, { ...p, level, reason }, level === 2 ? 'shelve' : 'throttle', set.by, {
+  await writeLog(mdb, { ...p, level, reason }, ACTIONS[level], set.by, {
     since: old?.since ?? now,
     until: set.until,
   })
@@ -414,7 +439,11 @@ async function releasePoint(mdb, params, user, rights, onError) {
   const e = await mdb.collection(COLL_ENTRIES).findOne(filter)
   if (!e || !allowedGroup(rights?.group1List, e.group1))
     throw new SuppressionError('The point is not suppressed')
-  if (num(e.level) >= 2 ? !rights?.disableAlarms : !rights?.controlScan && !rights?.disableAlarms)
+  if (
+    num(e.level) === THROTTLE
+      ? !rights?.controlScan && !rights?.disableAlarms
+      : missingRight(rights, num(e.level), e)
+  )
     throw new SuppressionError('No right to release this point')
   const alarmRaised = await releaseEntry(mdb, e, user, 'released by ' + user, onError)
   return { ok: true, pointKey: num(e._id), tag: e.tag, alarmRaised }
@@ -462,6 +491,9 @@ async function listSuppressed(mdb, params, rights) {
         connection: c?.name ?? '',
         throttled: c?.stats?.scanRevision !== undefined,
         level: num(d.level),
+        scanOff: d.scanMode === 'off',
+        shelved: !!d.setAlarmDisabled, // a release enables the alarms
+        connectionNumber: num(d.protocolSourceConnectionNumber),
         intervalSeconds: num(d.intervalSeconds),
         auto: d.by === AUTO_USER,
         by: d.by,
@@ -483,6 +515,77 @@ async function listSuppressed(mdb, params, rights) {
         priority: num(p?.priority),
       }
     }),
+  }
+}
+
+/**
+ * The points that their drivers write most often, from the stats of the
+ * connections. Many writes with few changes are values sent again without need.
+ */
+async function listBusiest(mdb, params, rights) {
+  const conns = await mdb.collection('protocolConnections').find(
+    { 'stats.busiestPoints.0': { $exists: true }, 'stats.timeTag': { $gte: new Date(Date.now() - STATS_STALE_MS) } },
+    { projection: { name: 1, protocolDriver: 1, protocolConnectionNumber: 1, 'stats.busiestPoints': 1, 'stats.scanOff': 1 } }
+  ).toArray()
+  const busy = conns
+    .flatMap((c) => c.stats.busiestPoints.map((b) => ({ c, b })))
+    .sort((x, y) => num(y.b.writes) - num(x.b.writes))
+    .slice(0, MAX_BUSIEST)
+  if (!busy.length) return { points: [] }
+  // drivers know a point by its key or by its address
+  const address = (o) =>
+    JSON.stringify([
+      num(o.protocolSourceConnectionNumber),
+      ...ADDRESS_FIELDS.map((k) => (o[k] === undefined || o[k] === null ? '' : String(o[k]))),
+    ])
+  const whereOf = ({ c, b }) =>
+    b.pointKey !== undefined
+      ? { _id: num(b.pointKey) }
+      : {
+          protocolSourceConnectionNumber: num(c.protocolConnectionNumber),
+          ...Object.fromEntries(ADDRESS_FIELDS.filter((k) => b[k] !== undefined).map((k) => [k, b[k]])),
+        }
+  const where = busy.map(whereOf)
+  const [points, entries] = await Promise.all([
+    mdb.collection(COLL_REALTIME).find(
+      { $or: where, origin: 'supervised' },
+      {
+        projection: {
+          tag: 1, description: 1, type: 1, group1: 1, protocolSourceConnectionNumber: 1,
+          ...Object.fromEntries(ADDRESS_FIELDS.map((k) => [k, 1])),
+        },
+      }
+    ).toArray(),
+    mdb.collection(COLL_ENTRIES).find({}, { projection: { level: 1 } }).toArray(),
+  ])
+  const levelOf = new Map(entries.map((e) => [num(e._id), num(e.level)]))
+  const byKey = new Map()
+  for (const p of points)
+    for (const k of [
+      num(p._id),
+      address(p),
+      // drivers without a common address
+      address({ ...p, protocolSourceCommonAddress: undefined }),
+    ])
+      byKey.set(k, [...(byKey.get(k) || []), p])
+  return {
+    points: busy.flatMap(({ c, b }, i) =>
+      (byKey.get(where[i]._id ?? address(where[i])) || [])
+        .filter((p) => allowedGroup(rights?.group1List, p.group1))
+        .map((p) => ({
+          pointKey: num(p._id),
+          tag: p.tag,
+          description: p.description ?? '',
+          type: p.type,
+          group1: p.group1,
+          connection: c.name ?? '',
+          driver: c.protocolDriver,
+          writes: num(b.writes),
+          changes: num(b.changes),
+          canScanOff: c.stats.scanOff === true,
+          level: levelOf.get(num(p._id)) ?? 0,
+        }))
+    ),
   }
 }
 
@@ -649,6 +752,7 @@ module.exports = {
   suppressPoint,
   releasePoint,
   listSuppressed,
+  listBusiest,
   listLog,
   listPolicies,
   savePolicy,

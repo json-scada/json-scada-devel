@@ -108,6 +108,10 @@ class Chain {
     this.children = []
   }
 
+  get mongoUrl() {
+    return mongoUrl
+  }
+
   async build(...extra) {
     fs.mkdirSync(path.join(WORK, 'bin'), { recursive: true })
     for (const name of [...BASE, ...extra]) {

@@ -243,14 +243,16 @@ export function registerOperatorTools(server: McpServer, api: AdminApiClient, mg
     {
       title: 'Suppress Point',
       description:
-        'Shelve a point for some time (level 2: no alarms and fewer values, needs disableAlarms), or only limit its ' +
-        'traffic in the protocol driver (level 1, needs controlScan). It ends by itself after the minutes given. ' +
+        'Shelve a point for some time (level 2: no alarms and fewer values, needs disableAlarms), only limit its ' +
+        'traffic in the protocol driver (level 1, needs controlScan), or stop its scan (level 3, needs controlScan: ' +
+        'the driver sends nothing and the point becomes invalid; only for a point that is known to be useless, e.g. ' +
+        'equipment out of service, and when the user asks for it). It ends by itself after the minutes given. ' +
         'Repeat the call to change the level or the end. A protected point (priority 0, protection event, with a ' +
         'command, used by calculations) answers with "confirm": ask the user before repeating with confirmed true.',
       inputSchema: z.object({
         tag: z.string(),
-        level: z.union([z.literal(1), z.literal(2)]).default(2),
-        minutes: z.number().min(1).max(10080),
+        level: z.union([z.literal(1), z.literal(2), z.literal(3)]).default(2),
+        minutes: z.number().min(1).max(129600).describe('Up to 10080 (7 days), or 129600 (90 days) for level 3'),
         reason: z.string().trim().min(1).max(200),
         confirmed: z.boolean().default(false).describe('Only after the user agreed to suppress a protected point'),
       }),

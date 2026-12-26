@@ -106,6 +106,7 @@ type Status struct {
 	Lag                 time.Duration
 	Error               string
 	Throttled, Shelved  int
+	ScanOff             int // only persons stop a scan
 	Manual, NeedsReview int
 }
 
@@ -579,11 +580,14 @@ func (c *Chatter) budget(ctx context.Context, now time.Time) error {
 
 func (c *Chatter) count() {
 	s := &c.Status
-	s.Throttled, s.Shelved, s.Manual, s.NeedsReview = 0, 0, 0, 0
+	s.Throttled, s.Shelved, s.ScanOff, s.Manual, s.NeedsReview = 0, 0, 0, 0, 0
 	for _, e := range c.entries {
-		if e.Level >= 2 {
+		switch {
+		case e.ScanMode == jsscan.ModeOff:
+			s.ScanOff++
+		case e.Level >= 2:
 			s.Shelved++
-		} else {
+		default:
 			s.Throttled++
 		}
 		if !e.Auto() {
