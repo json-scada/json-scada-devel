@@ -393,19 +393,22 @@
     "kinds": {
       "noise": "Rauschen",
       "spikes": "Spitzen",
-      "clock": "Uhr"
+      "clock": "Uhr",
+      "drift": "Drift"
     },
     "kindHints": {
       "noise": "Der Wert schwankt viel stärker als üblich. Sensor, Verkabelung und Erdung prüfen.",
       "spikes": "Einzelne Werte weit entfernt von denen davor und danach kommen viel öfter als üblich. Auf Wackelkontakte und Störungen prüfen.",
-      "clock": "Die vom Gerät gesendete Zeit weicht von der Serverzeit ab, immer um etwa denselben Betrag. Uhr und Zeitsynchronisation des Geräts prüfen. Positiv: Die Uhr des Geräts geht nach."
+      "clock": "Die vom Gerät gesendete Zeit weicht von der Serverzeit ab, immer um etwa denselben Betrag. Uhr und Zeitsynchronisation des Geräts prüfen. Positiv: Die Uhr des Geräts geht nach.",
+      "drift": "Die Differenz zwischen der Messung und ihrer Referenz hat sich verschoben und bleibt verschoben. Die Referenz ist die Zustandsschätzung oder ein zweiter Sensor desselben Betriebsmittels. Die Kalibrierung beider prüfen: Auch die Referenz kann falsch sein. Die Zustandsschätzung zeigt nur einen Teil des Fehlers einer Messung."
     },
     "statuses": {
       "open": "Offen",
       "accepted": "Akzeptiert",
       "ignored": "Ignoriert",
       "resolved": "Gelöst"
-    }
+    },
+    "reference": "Referenz"
   },
   "secEvents": {
     "title": "Sicherheitsereignisse",
@@ -1875,6 +1878,7 @@
     "offset": "Offset",
     "requiredHint": "Erforderlich: ohne diesen Wert ist die Zeile ungültig",
     "stateHint": "Diskreter Zustand, bei Änderung gespeichert (Stellung, Betrieb, Modus)",
+    "residualHint": "Differenz, die konstant bleiben muss (zwei Sensoren derselben Größe): Die Sensorüberwachung sucht darin nach Drift",
     "assetId": "Betriebsmittel-ID",
     "parent": "Übergeordnet",
     "bindings": "Tags",

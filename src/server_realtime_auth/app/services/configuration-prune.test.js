@@ -119,7 +119,7 @@ test('the statistics of the sensor health go with the history', async () => {
     const client = {
       async query(sql) {
         calls.push(sql)
-        return { rows: [{ count: '1', stats }] }
+        return { rows: [{ count: '1', stats, refs: stats }] }
       },
       release() {},
     }
@@ -127,7 +127,7 @@ test('the statistics of the sensor health go with the history', async () => {
     await pruneData(null, getPool, { pgRealtime: true }, true)
     assert.ok(!calls.some((s) => s.includes('analytics')))
     await pruneData(null, getPool, { pgHistory: true }, true)
-    assert.equal(calls.some((s) => s.startsWith('TRUNCATE TABLE analytics.')), stats)
+    assert.equal(calls.filter((s) => s.startsWith('TRUNCATE TABLE analytics.')).length, stats ? 2 : 0)
     assert.equal(calls.at(-1), 'COMMIT')
   }
 })

@@ -393,19 +393,22 @@
     "kinds": {
       "noise": "Noise",
       "spikes": "Spikes",
-      "clock": "Clock"
+      "clock": "Clock",
+      "drift": "Drift"
     },
     "kindHints": {
       "noise": "The value moves up and down much more than it usually does. Check the sensor, its wiring and its earthing.",
       "spikes": "Single values far from those before and after them come much more often than usual. Check for bad contacts and interference.",
-      "clock": "The time sent by the device differs from the time of the server, always by about the same amount. Check the clock and the time synchronization of the device. Positive: the clock of the device is behind."
+      "clock": "The time sent by the device differs from the time of the server, always by about the same amount. Check the clock and the time synchronization of the device. Positive: the clock of the device is behind.",
+      "drift": "The difference between the measurement and its reference moved and stays moved. The reference is the state estimator or a second sensor of the same equipment. Check the calibration of both: the reference can be the wrong one. The state estimator shows only a part of the error of a measurement."
     },
     "statuses": {
       "open": "Open",
       "accepted": "Accepted",
       "ignored": "Ignored",
       "resolved": "Resolved"
-    }
+    },
+    "reference": "Reference"
   },
   "secEvents": {
     "title": "Security Events",
@@ -1875,6 +1878,7 @@
     "offset": "Offset",
     "requiredHint": "Required: the row is invalid without this value",
     "stateHint": "Discrete state stored on change (position, running, mode)",
+    "residualHint": "Difference that must stay constant (two sensors of the same quantity): the sensor health looks for drift in it",
     "assetId": "Asset ID",
     "parent": "Parent",
     "bindings": "Tags",

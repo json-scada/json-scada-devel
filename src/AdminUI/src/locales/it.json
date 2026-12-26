@@ -393,19 +393,22 @@
     "kinds": {
       "noise": "Rumore",
       "spikes": "Picchi",
-      "clock": "Orologio"
+      "clock": "Orologio",
+      "drift": "Deriva"
     },
     "kindHints": {
       "noise": "Il valore oscilla molto più del solito. Controllare il sensore, il cablaggio e la messa a terra.",
       "spikes": "Valori isolati, lontani dai precedenti e dai successivi, arrivano molto più spesso del solito. Cercare falsi contatti e interferenze.",
-      "clock": "L'ora inviata dal dispositivo è diversa da quella del server, sempre circa dello stesso valore. Controllare l'orologio e la sincronizzazione oraria del dispositivo. Positivo: l'orologio del dispositivo è indietro."
+      "clock": "L'ora inviata dal dispositivo è diversa da quella del server, sempre circa dello stesso valore. Controllare l'orologio e la sincronizzazione oraria del dispositivo. Positivo: l'orologio del dispositivo è indietro.",
+      "drift": "La differenza tra la misura e il suo riferimento è cambiata e resta tale. Il riferimento è lo stimatore di stato o un secondo sensore della stessa apparecchiatura. Controllare la taratura di entrambi: può essere errato il riferimento. Lo stimatore di stato mostra solo una parte dell'errore di una misura."
     },
     "statuses": {
       "open": "Aperto",
       "accepted": "Accettato",
       "ignored": "Ignorato",
       "resolved": "Risolto"
-    }
+    },
+    "reference": "Riferimento"
   },
   "secEvents": {
     "title": "Eventi di sicurezza",
@@ -1875,6 +1878,7 @@
     "offset": "Offset",
     "requiredHint": "Obbligatorio: la riga non è valida senza questo valore",
     "stateHint": "Stato discreto memorizzato al cambiamento (posizione, marcia, modalità)",
+    "residualHint": "Differenza che deve restare costante (due sensori della stessa grandezza): la salute dei sensori vi cerca una deriva",
     "assetId": "ID apparecchiatura",
     "parent": "Superiore",
     "bindings": "Tag",

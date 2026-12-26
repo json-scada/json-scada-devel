@@ -7,7 +7,7 @@ The JSON-SCADA MongoDB database is comprised of the following collections.
 * _protocolConnections_ - Configuration of protocol connections. See specific protocol for documentation.
 * _pointSuppressions_, _suppressionLog_ and _alarmPolicies_ - Points with their traffic or alarms suppressed, the log of it and the policies of the chatter control. See [Suppressed points](#suppressed-points).
 * _alarmIncidents_ - The alarms of one event together, with the probable cause. See [_alarmIncidents_ collection](#alarmincidents-collection).
-* _sensorFindings_ - Analog points with more noise than usual, spikes or a wrong clock. See [_sensorFindings_ collection](#sensorfindings-collection).
+* _sensorFindings_ - Analog points with more noise than usual, spikes, a wrong clock or drift. See [_sensorFindings_ collection](#sensorfindings-collection).
 * _commandsQueue_ - Queue for commands.
 * _soeData_ - Sequence of Events data. Normal collection; events older than the SOE retention are removed once a day. See [_soeData_ collection](#soedata-collection).
 * _alarmsData_ - Alarm list: one document per alarm occurrence, acknowledged by the operators. See [_alarmsData_ collection](#alarmsdata-collection).
@@ -631,7 +631,7 @@ Policies of the automatic control, and the document with `"_id": "settings"` for
 
 ### Service instance
 
-The service has a _protocolDriverInstances_ document with _protocolDriver_ `ALARM-ANALYTICS`, and so an `Alive` tag as the drivers. Its `stats` are _nodeName_, _timeTag_, _historianLagSeconds_, _throttled_, _shelved_, _scanOff_, _manual_, _needsReview_ and _error_, and for the incidents _incidents_ (not ended), _incidentsBehindSeconds_ (age of the alarms being processed when there are too many), _incidentsError_, _topologyError_, _pointsInModels_ and _pointsInCIM_ (points placed by the equipment models and by the CIM network). For the sensor health they are _healthHour_ (last hour with statistics), _healthPoints_, _findings_ (open or accepted), _findingsHidden_ (above the limit of 500) and _healthError_. The digital tag `_System.AlarmAnalytics.ChatterBudget` (key -100) alarms when a connection has too many chattering points.
+The service has a _protocolDriverInstances_ document with _protocolDriver_ `ALARM-ANALYTICS`, and so an `Alive` tag as the drivers. Its `stats` are _nodeName_, _timeTag_, _historianLagSeconds_, _throttled_, _shelved_, _scanOff_, _manual_, _needsReview_ and _error_, and for the incidents _incidents_ (not ended), _incidentsBehindSeconds_ (age of the alarms being processed when there are too many), _incidentsError_, _topologyError_, _pointsInModels_ and _pointsInCIM_ (points placed by the equipment models and by the CIM network). For the sensor health they are _healthHour_ (last hour with statistics), _healthPoints_, _findings_ (open or accepted), _findingsHidden_ (above the limit of 500), _healthError_ and _referenceError_ (a reference of the drift that could not be read). The digital tag `_System.AlarmAnalytics.ChatterBudget` (key -100) alarms when a connection has too many chattering points.
 
 ## _alarmIncidents_ collection
 
@@ -712,13 +712,14 @@ Analog points that got worse than they usually are. Written once an hour by the 
 }
 ```
 
-* _**__id_**_ [String] - Kind and tag. For a clock, kind, connection number and common address: one document for the whole device.
-* _**_kind_**_ [String] - `noise`, `spikes` or `clock`.
+* _**__id_**_ [String] - Kind and tag. For a clock, kind, connection number and common address: one document for the whole device. For a drift, kind, source and item of its reference.
+* _**_kind_**_ [String] - `noise`, `spikes`, `clock` or `drift`.
 * _**_pointKey_**_, _**_tag_**_, _**_description_**_ - The point, or the first one of the device.
 * _**_group1List_**_ [Array of String], _**_points_**_ [Double] - Stations and number of the points with the fault. The first station is that of _tag_.
-* _**_value_**_, _**_usual_**_ [Double] - `noise`: median distance of a value from the line between its neighbours, in the unit of the point. `spikes`: number in a day. `clock`: receive time less source time in seconds, positive when the clock of the device is behind (_usual_ is 0).
-* _**_since_**_, _**_lastSeen_**_ [Date] - Start of the fault, and end of the last hour with it.
-* _**_status_**_ [String] - `open`. `accepted`: a person knows it. `ignored`: not shown as active until _ignoredUntil_, or never when it is null. `resolved`: the fault has been gone for a day; the document is removed 90 days after _resolvedAt_, and a new fault opens it again.
+* _**_value_**_, _**_usual_**_ [Double] - `noise`: median distance of a value from the line between its neighbours, in the unit of the point. `spikes`: number in a day. `clock`: receive time less source time in seconds, positive when the clock of the device is behind (_usual_ is 0). `drift`: median difference to the reference in the last 3 days, and before the drift, in the unit of _reference_.
+* _**_reference_**_ [Object] - Only of a drift: _source_ and _item_ of its rows in `analytics.reference_stats`, _name_ (connection of the CIM-EMS driver, or asset, attribute and equipment model) and _unit_.
+* _**_since_**_, _**_lastSeen_**_ [Date] - Start of the fault, and end of the last hour with it. A drift is judged once a day, at 00:00 UTC.
+* _**_status_**_ [String] - `open`. `accepted`: a person knows it. `ignored`: not shown as active until _ignoredUntil_, or never when it is null. `resolved`: the fault has been gone for a day, or a drift for two or three days; the document is removed 90 days after _resolvedAt_, and a new fault opens it again.
 * _**_by_**_, _**_note_**_, _**_byTime_**_ - Who decided, why and when.
 
 _server_realtime_auth_ changes only _status_, _ignoredUntil_, _by_, _note_ and _byTime_. The service never changes _ignoredUntil_, _by_, _note_ and _byTime_ of a finding that is not resolved, except to open an ignored one again after its end.
@@ -738,6 +739,17 @@ One row per supervised analog point and hour, kept for 60 days, longer than `his
 | `clock_offset`, `clock_spread` | Median of the receive time less the source time, and width of its middle 80%, in seconds |
 
 There is no row for an hour in which the point was suppressed, or without values. `analytics.signal_hours` tells which hours are complete.
+
+### _analytics.reference_stats_ (PostgreSQL)
+
+Differences between measurements and their references, one row per hour, kept for 60 days. The user `grafana` can read this table.
+
+| Column | Meaning |
+|---|---|
+| `source`, `item`, `hour` | Primary key. `cim\|<connection number>` and a tag, or `model\|<schema>.<model>.<attribute>` and an asset |
+| `value` | Measured less estimated (kV, MW or Mvar), or median of the attribute in the hour |
+| `tolerance` | Difference that does not matter |
+| `part`, `quantity` | Element and quantity (`V`, `P`, `Q`) of a CIM measurement, else empty |
 
 ## Data retention
 

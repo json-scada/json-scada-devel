@@ -290,6 +290,7 @@ async function serviceState(mdb) {
     error: String(inst.stats?.error || ''),
     incidentsError: String(inst.stats?.incidentsError || ''),
     healthError: String(inst.stats?.healthError || ''),
+    referenceError: String(inst.stats?.referenceError || ''),
     findingsHidden: num(inst.stats?.findingsHidden),
   }
 }

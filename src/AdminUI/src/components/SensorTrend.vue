@@ -12,7 +12,7 @@
           :y="py(r[1])" :height="py(0) - py(r[1])" rx="2" class="trend-bar" />
       </template>
       <path v-else :d="path" class="trend-line" />
-      <g v-if="usual > 0">
+      <g v-if="usual">
         <line :x1="L" :x2="W - R" :y1="py(usual)" :y2="py(usual)" class="trend-usual" />
         <text :x="L + 4" :y="py(usual) - 4">{{ $t('sensorHealth.usual') }}</text>
       </g>
@@ -24,18 +24,20 @@
       <circle v-if="at && !bars" :cx="px(at[0])" :cy="py(at[1])" r="4" class="trend-dot" />
     </svg>
     <div class="trend-tip text-body-small">
-      <template v-if="at">{{ bars ? day(at[0]) : new Date(at[0]).toLocaleString() }}: <b>{{ number(at[1]) }}</b> {{ unit }}</template>
+      <template v-if="at">{{ bars || daily ? day(at[0]) : new Date(at[0]).toLocaleString() }}: <b>{{ number(at[1]) }}</b> {{ unit }}</template>
     </div>
   </div>
 </template>
 
 <script setup>
-// Statistics behind a sensor finding: one value an hour (line) or a day (bars).
+// Statistics behind a sensor finding: one value an hour (line) or a day (bars, or
+// a line with daily).
 import { computed, ref } from 'vue'
 
 const props = defineProps({
   rows: { type: Array, required: true }, // [ms, value], by time
   bars: { type: Boolean, default: false },
+  daily: { type: Boolean, default: false },
   usual: { type: Number, default: 0 },
   since: { type: [String, Number], default: '' },
   unit: { type: String, default: '' },
@@ -43,7 +45,7 @@ const props = defineProps({
 })
 const [W, H, L, R, T, B] = [640, 200, 56, 8, 8, 20]
 const DAY = 24 * 3600 * 1000
-const GAP = 6 * 3600 * 1000 // no line over hours without values
+const GAP = 6 * 3600 * 1000 // no line over hours without values, or over days
 
 const svg = ref(null)
 const at = ref(null)
@@ -51,7 +53,7 @@ const begin = computed(() => new Date(props.since).getTime())
 const x0 = computed(() => props.rows[0][0])
 const x1 = computed(() => props.rows.at(-1)[0] + (props.bars ? DAY : 0))
 const y1 = computed(() => props.rows.reduce((m, r) => Math.max(m, r[1]), props.usual))
-const y0 = computed(() => props.rows.reduce((m, r) => Math.min(m, r[1]), 0))
+const y0 = computed(() => props.rows.reduce((m, r) => Math.min(m, r[1]), Math.min(0, props.usual)))
 const px = (x) => L + ((x - x0.value) / (x1.value - x0.value || 1)) * (W - L - R)
 const py = (y) => T + (1 - (y - y0.value) / (y1.value - y0.value || 1)) * (H - T - B)
 const mid = (r) => px(r[0] + (props.bars ? DAY / 2 : 0))
@@ -66,12 +68,12 @@ const ticks = computed(() => {
 })
 const path = computed(() =>
   props.rows
-    .map((r, i) => (i && r[0] - props.rows[i - 1][0] <= GAP ? 'L' : 'M') + px(r[0]).toFixed(1) + ' ' + py(r[1]).toFixed(1))
+    .map((r, i) => (i && r[0] - props.rows[i - 1][0] <= (props.daily ? 3 * DAY : GAP) ? 'L' : 'M') + px(r[0]).toFixed(1) + ' ' + py(r[1]).toFixed(1))
     .join('')
 )
-const number = (v) => v.toLocaleString(undefined, { maximumSignificantDigits: 3 })
-// the days of the bars are those of UTC
-const day = (v) => new Date(v).toLocaleDateString(undefined, props.bars ? { timeZone: 'UTC' } : {})
+const number = (v) => (v || 0).toLocaleString(undefined, { maximumSignificantDigits: 3 })
+// the days are those of UTC
+const day = (v) => new Date(v).toLocaleDateString(undefined, props.bars || props.daily ? { timeZone: 'UTC' } : {})
 
 function move(e) {
   const box = svg.value.getBoundingClientRect()

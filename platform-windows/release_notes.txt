@@ -165,6 +165,7 @@ Notes for version 0.80:
 * The point dialog no longer writes the alarm inhibition of a point when it was not changed there.
 * The alarm analytics service now also groups the alarms of one event, such as a trip, into an incident with its probable cause. The new Incidents mode of the Alarms Viewer shows them as cards that can be expanded and acknowledged together. Alarms of priority 0 always keep their own row. The groups are also available through GraphQL and the MCP server.
 * New Sensor Health page: the alarm analytics service compares each analog point once an hour with its own past weeks and lists the points with more noise than usual, spikes or a wrong clock. Findings can be accepted or ignored for some time, with a note. The Linux and Windows installers prepare PostgreSQL on an upgrade; for another existing database, such as a Docker volume, run sql/analytics.sql once as the user postgres.
+* The Sensor Health page also shows drift: a measurement that moves away from the value of the CIM-EMS state estimator, or from a second sensor. For the latter, mark a derived attribute of an equipment model as a difference that must stay constant.
 * The scan of a point can be stopped for up to 90 days in the same drivers, for example while equipment is out of service. The point becomes invalid, sends nothing to the database, and returns with its current value. The Suppressed Points page also lists the points that the drivers write most often.
 * Fixed the Modbus client not marking the points as invalid after a lost connection or a failed read.
 

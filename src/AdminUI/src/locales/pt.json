@@ -393,19 +393,22 @@
     "kinds": {
       "noise": "Ruído",
       "spikes": "Picos",
-      "clock": "Relógio"
+      "clock": "Relógio",
+      "drift": "Deriva"
     },
     "kindHints": {
       "noise": "O valor oscila muito mais do que o habitual. Verifique o sensor, a fiação e o aterramento.",
       "spikes": "Valores isolados, distantes dos anteriores e dos seguintes, ocorrem muito mais do que o habitual. Verifique maus contatos e interferências.",
-      "clock": "A hora enviada pelo dispositivo difere da hora do servidor, sempre aproximadamente pelo mesmo valor. Verifique o relógio e a sincronização de tempo do dispositivo. Positivo: o relógio do dispositivo está atrasado."
+      "clock": "A hora enviada pelo dispositivo difere da hora do servidor, sempre aproximadamente pelo mesmo valor. Verifique o relógio e a sincronização de tempo do dispositivo. Positivo: o relógio do dispositivo está atrasado.",
+      "drift": "A diferença entre a medida e a sua referência mudou e continua assim. A referência é o estimador de estado ou um segundo sensor do mesmo equipamento. Verifique a calibração de ambos: a referência pode ser a errada. O estimador de estado mostra apenas uma parte do erro de uma medida."
     },
     "statuses": {
       "open": "Aberto",
       "accepted": "Aceito",
       "ignored": "Ignorado",
       "resolved": "Resolvido"
-    }
+    },
+    "reference": "Referência"
   },
   "secEvents": {
     "title": "Eventos de Segurança",
@@ -1875,6 +1878,7 @@
     "offset": "Deslocamento",
     "requiredHint": "Obrigatório: a linha é inválida sem este valor",
     "stateHint": "Estado discreto gravado na mudança (posição, funcionamento, modo)",
+    "residualHint": "Diferença que deve permanecer constante (dois sensores da mesma grandeza): a saúde dos sensores procura deriva nela",
     "assetId": "ID do equipamento",
     "parent": "Superior",
     "bindings": "Tags",

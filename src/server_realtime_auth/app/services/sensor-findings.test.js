@@ -85,6 +85,13 @@ dbTest('trend', async (db) => {
   assert.deepEqual(await F.findingTrend(db, pool, { id: 'noise|A' }, {}), { rows: [[1000, 2]] })
   assert.match(calls[0][0], /noise/)
   assert.equal(calls[0][1][0], 'A')
+  const drift = finding({ _id: 'drift|cim|5|A', kind: 'drift', reference: { source: 'cim|5', item: 'A', name: 'Net', unit: 'MW' } })
+  await db.collection('sensorFindings').insertOne(drift)
+  await F.findingTrend(db, pool, { id: drift._id }, {})
+  assert.match(calls[1][0], /reference_stats/)
+  assert.deepEqual([calls[1][1][0], calls[1][1][2]], ['A', 'cim|5'])
+  const listed = (await F.listFindings(db, {}, {})).findings.find((f) => f.kind === 'drift')
+  assert.deepEqual([listed.unit, listed.reference], ['MW', 'Net'])
   // its tag is in a station the user may not see
   await assert.rejects(F.findingTrend(db, pool, { id: 'clock|1|1' }, { group1List: ['S1'] }), F.FindingError)
   const down = () => ({ query: async () => { throw new Error('refused') } })

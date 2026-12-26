@@ -393,19 +393,22 @@
     "kinds": {
       "noise": "Bruit",
       "spikes": "Pics",
-      "clock": "Horloge"
+      "clock": "Horloge",
+      "drift": "Dérive"
     },
     "kindHints": {
       "noise": "La valeur oscille beaucoup plus que d'habitude. Vérifiez le capteur, son câblage et sa mise à la terre.",
       "spikes": "Des valeurs isolées, loin de celles qui précèdent et qui suivent, arrivent beaucoup plus souvent que d'habitude. Recherchez de mauvais contacts et des interférences.",
-      "clock": "L'heure envoyée par l'équipement diffère de celle du serveur, toujours d'environ la même valeur. Vérifiez l'horloge et la synchronisation de l'équipement. Positif : l'horloge de l'équipement retarde."
+      "clock": "L'heure envoyée par l'équipement diffère de celle du serveur, toujours d'environ la même valeur. Vérifiez l'horloge et la synchronisation de l'équipement. Positif : l'horloge de l'équipement retarde.",
+      "drift": "La différence entre la mesure et sa référence a changé et ne revient pas. La référence est l'estimateur d'état ou un second capteur du même équipement. Vérifiez l'étalonnage des deux : la référence peut être en cause. L'estimateur d'état ne montre qu'une partie de l'erreur d'une mesure."
     },
     "statuses": {
       "open": "Ouvert",
       "accepted": "Accepté",
       "ignored": "Ignoré",
       "resolved": "Résolu"
-    }
+    },
+    "reference": "Référence"
   },
   "secEvents": {
     "title": "Événements de sécurité",
@@ -1875,6 +1878,7 @@
     "offset": "Décalage",
     "requiredHint": "Obligatoire : la ligne est invalide sans cette valeur",
     "stateHint": "État discret enregistré sur changement (position, marche, mode)",
+    "residualHint": "Différence qui doit rester constante (deux capteurs de la même grandeur) : la santé des capteurs y recherche une dérive",
     "assetId": "ID de l'équipement",
     "parent": "Parent",
     "bindings": "Tags",

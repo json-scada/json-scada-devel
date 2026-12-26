@@ -1,6 +1,6 @@
 /*
  * Sensor findings (sensorFindings): analog points with more noise than usual,
- * spikes or a wrong clock, found by the alarm-analytics service
+ * spikes, a wrong clock or drift, found by the alarm-analytics service
  * (src/alarm-analytics).
  * {json:scada} - Copyright (c) 2020-2026 - Ricardo L. Olsen
  *
@@ -66,7 +66,8 @@ async function listFindings(mdb, _params, rights) {
         pointKey: mine ? num(d.pointKey) : null,
         tag: mine ? d.tag : '',
         description: mine ? d.description : '',
-        unit: unitOf.get(num(d.pointKey)) ?? '',
+        unit: d.reference ? d.reference.unit || '' : (unitOf.get(num(d.pointKey)) ?? ''),
+        reference: (mine && d.reference?.name) || '',
         group1List: (d.group1List || []).filter((g) => !stations.length || stations.includes(g)),
         connection: connOf.get(num(d.protocolSourceConnectionNumber)) ?? '',
         points: num(d.points),
@@ -110,13 +111,16 @@ async function setFinding(mdb, params, user, rights) {
   return { ok: true, pointKey: num(d.pointKey), tag: d.tag }
 }
 
-// what each kind is judged on, by hour, and the spikes by day
+// what each kind is judged on: by hour, the spikes and the drift by day
 const TREND_SQL = {
   noise: 'SELECT hour AS time, noise AS value FROM analytics.signal_stats WHERE tag = $1 AND hour >= $2 ORDER BY 1',
   spikes: `SELECT to_timestamp(floor(extract(epoch FROM hour) / 86400) * 86400) AS time, sum(spikes)::int AS value
     FROM analytics.signal_stats WHERE tag = $1 AND hour >= $2 GROUP BY 1 ORDER BY 1`,
   clock: `SELECT hour AS time, clock_offset AS value FROM analytics.signal_stats
     WHERE tag = $1 AND hour >= $2 AND clock_offset IS NOT NULL ORDER BY 1`,
+  drift: `SELECT to_timestamp(floor(extract(epoch FROM hour) / 86400) * 86400) AS time,
+      percentile_cont(0.5) WITHIN GROUP (ORDER BY value) AS value
+    FROM analytics.reference_stats WHERE item = $1 AND hour >= $2 AND source = $3 GROUP BY 1 ORDER BY 1`,
 }
 
 /** The statistics behind a finding, of the last weeks. params: { id } */
@@ -128,7 +132,7 @@ async function findingTrend(mdb, getPool, params, rights) {
   if (!sql) return { rows: [] }
   const from = new Date((Math.floor(Date.now() / DAY_MS) - STATS_DAYS) * DAY_MS)
   try {
-    const { rows } = await getPool().query(sql, [d.tag, from])
+    const { rows } = await getPool().query(sql, d.reference ? [d.reference.item, from, d.reference.source] : [d.tag, from])
     return { rows: rows.map((r) => [r.time.getTime(), r.value]) }
   } catch (err) {
     throw new FindingError('Historian error: ' + err.message)

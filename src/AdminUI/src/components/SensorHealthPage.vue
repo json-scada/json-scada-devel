@@ -23,6 +23,9 @@
     <v-alert v-else-if="service?.healthError" type="warning" density="compact" variant="tonal" class="mb-1">
       {{ service.healthError }}
     </v-alert>
+    <v-alert v-else-if="service?.referenceError" type="warning" density="compact" variant="tonal" class="mb-1">
+      {{ $t('sensorHealth.reference') }}: {{ service.referenceError }}
+    </v-alert>
     <v-alert v-else-if="service?.findingsHidden" type="info" density="compact" variant="tonal" class="mb-1">
       {{ $t('sensorHealth.hidden', { n: service.findingsHidden }) }}
     </v-alert>
@@ -36,6 +39,7 @@
         <v-chip v-if="item.points > 1" size="x-small" class="ml-1">{{ $t('sensorHealth.points', { n: item.points }) }}</v-chip>
         <div class="text-body-small text-medium-emphasis">
           {{ [item.group1List.join(', '), item.description, item.connection].filter(Boolean).join(' — ') }}
+          <div v-if="item.reference">{{ $t('sensorHealth.reference') }}: {{ item.reference }}</div>
         </div>
       </template>
       <template #[`item.kind`]="{ item }">
@@ -66,8 +70,9 @@
         :subtitle="selected.description">
         <v-card-text>
           <p class="mb-3">{{ $t('sensorHealth.kindHints.' + selected.kind) }}</p>
+          <p v-if="selected.reference" class="mb-3">{{ $t('sensorHealth.reference') }}: {{ selected.reference }}</p>
           <v-progress-linear v-if="trend === null && !dialogError" indeterminate></v-progress-linear>
-          <SensorTrend v-else-if="trend?.length > 1" :rows="trend" :bars="selected.kind === 'spikes'"
+          <SensorTrend v-else-if="trend?.length > 1" :rows="trend" :bars="selected.kind === 'spikes'" :daily="selected.kind === 'drift'"
             :usual="selected.kind === 'clock' ? 0 : selected.usual" :since="selected.since" :unit="unitOf(selected)"
             :label="$t('sensorHealth.kinds.' + selected.kind)" />
           <p v-else-if="trend" class="text-medium-emphasis">{{ $t('tabularViewer.noData') }}</p>
@@ -97,7 +102,7 @@
 </template>
 
 <script setup>
-// Analog points with more noise than usual, spikes or a wrong clock, found
+// Analog points with more noise than usual, spikes, a wrong clock or drift, found
 // once an hour by the alarm-analytics service (sensorFindings).
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue'
 import { useI18n } from 'vue-i18n'
@@ -109,7 +114,7 @@ const PointInfoDialog = defineAsyncComponent(() => import('./PointInfoDialog.vue
 const { t } = useI18n()
 
 const REFRESH_MS = 60000 // the findings change once an hour
-const ICONS = { noise: 'mdi-waveform', spikes: 'mdi-chart-bell-curve', clock: 'mdi-clock-alert-outline' }
+const ICONS = { noise: 'mdi-waveform', spikes: 'mdi-chart-bell-curve', clock: 'mdi-clock-alert-outline', drift: 'mdi-scale-unbalanced' }
 const canAck = userHasRight('ackAlarms')
 const show = ref('active')
 const search = ref('')

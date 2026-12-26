@@ -56,7 +56,7 @@ const MODEL_HELP =
   + ` "aggregates" (bucket views, any of ${Object.keys(BUCKETS).join(', ')}),`
   + ' "properties": [{ "name", "type": number|text|boolean }],'
   + ' "attributes": [{ "name", "unit", "scale", "offset", "maxAgeSeconds", "required", "state" (discrete value stored on change) } for tag-bound values'
-  + ' or { "name", "unit", "expression" } for derived values (+ - * / ^, parentheses, abs sqrt ln exp power sign floor ceil least greatest,'
+  + ' or { "name", "unit", "expression", "residual" (must stay constant, as the difference of two sensors: drift is looked for) } for derived values (+ - * / ^, parentheses, abs sqrt ln exp power sign floor ceil least greatest,'
   + ' over bound attributes, numeric properties and earlier derived attributes)],'
   + ' "instances": [{ "assetId", "parent", "description", "properties": {...}, "bindings": { "<attribute>": "<tag>" } }] }.'
   + ' Lowercase identifiers. Optional Unified Namespace publishing over MQTT (driver MQTT-UNS): model "uns": { "enabled": true },'
