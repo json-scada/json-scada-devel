@@ -149,6 +149,13 @@ Requirements and recommendations:
 
 -------------------------------------------------------------------
 
+Notes for version 0.83:
+
+* Trend Viewer and display plots: fixed long intervals of fast changing tags being cut at 10000 samples, which showed as straight lines that looked like lost data. Long intervals are now thinned by the server, keeping the peaks, and zooming in reads the detail again. The CSV export keeps every sample.
+* Trend Viewer: unset alarm limits are no longer listed in the legend.
+
+-------------------------------------------------------------------
+
 Notes for version 0.82:
 
 * New Beckhoff ADS client driver (ADS, Go), for TwinCAT PLCs: reads and commands variables by name, or memory by index group and offset, with optional notifications, automatic tags and experimental Secure ADS. The PLC needs a route for the driver. It was not tried with a real TwinCAT system. Commands are off on a new connection until enabled, and the service is not started by default.
