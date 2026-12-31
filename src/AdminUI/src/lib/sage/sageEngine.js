@@ -2082,7 +2082,8 @@ export class SageEngine {
     const seq = this.loadSeq
     const historySeq = this.historySeq
     const begin = new Date(end.getTime() - b.windowSec * 1000)
-    const hist = await opc.readHistory(tag, begin, end, OpcNamespaceMongodb, this.timeMachine)
+    // thinned by the server when the window holds more samples than the plot shows
+    const hist = await opc.readHistory(tag, begin, end, OpcNamespaceMongodb, this.timeMachine, 4000)
     if (this.disposed || seq !== this.loadSeq || historySeq !== this.historySeq) return
     b.vals = hist.map((h) => typeof h.value === 'boolean' ? (h.value ? 0 : 1) : h.value)
     b.times = hist.map((h) => h.time)

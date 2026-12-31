@@ -202,6 +202,8 @@ const showControls = q.controls !== '0' && q.HIDECTRLS !== '1'
 const MIN = 60 * 1000
 const POLL_MS = 5000
 const MAX_SAMPLES = 20000
+// per history read: longer intervals come thinned from the server
+const HISTORY_SAMPLES = 8000
 const ranges = [
   { value: 15, title: '15m' },
   { value: 60, title: '1h' },
@@ -228,7 +230,10 @@ const xMin = ref(0)
 const xMax = ref(0)
 const yRange = ref(null) // null = auto scale, else { min, max }
 const markers = ref('lines') // lines | both | points
-let histFrom = Infinity // earliest instant already requested from the historian
+// interval last requested from the historian; to is Infinity when it reached
+// "now", so live samples continue it. span is the view it was requested for.
+let loaded = { from: Infinity, to: Infinity, span: 0 }
+let loadSeq = 0
 
 // layout
 const chartBox = ref(null)
@@ -299,40 +304,66 @@ function insertSamples(list) {
     if (last && last.t === s.t) continue
     out.push(s)
   }
-  samples.value = out.length > MAX_SAMPLES ? out.slice(out.length - MAX_SAMPLES) : out
+  if (out.length > MAX_SAMPLES) {
+    out.splice(0, out.length - MAX_SAMPLES)
+    loaded.from = out[0].t // reload, thinned, if the view goes before it
+  }
+  samples.value = out
 }
 
-async function loadHistory(from, to) {
-  if (!info.value || !(from < to)) return
+function toSamples(hist) {
+  const list = []
+  for (const h of hist) {
+    const v = toNumber(h.value)
+    if (v !== null && isFinite(h.time)) list.push({ t: h.time, v })
+  }
+  return list
+}
+
+// Reads the view, with a margin, replacing the samples: the resolution of the
+// thinned history depends on the length of the interval.
+async function loadHistory() {
+  if (!info.value) return
+  const seq = ++loadSeq
+  const span = xMax.value - xMin.value
+  const now = Date.now()
+  const from = xMin.value - span * 0.25
+  const live = xMax.value + span * 0.25 >= now
+  const to = live ? now : xMax.value + span * 0.25
+  if (!(from < to)) return
+  loaded = { from, to: live ? Infinity : to, span }
   loading.value = true
   try {
-    const hist = await readHistory(info.value.tag, new Date(from), new Date(to))
-    const list = []
-    for (const h of hist) {
-      const v = toNumber(h.value)
-      if (v !== null && isFinite(h.time)) list.push({ t: h.time, v })
-    }
-    insertSamples(list)
+    const hist = await readHistory(info.value.tag, new Date(from), new Date(to), undefined, false, HISTORY_SAMPLES)
+    if (seq !== loadSeq) return
+    // keep the live samples polled while the history was being read
+    const newer = live ? samples.value.filter((s) => s.t > to) : []
+    samples.value = []
+    insertSamples(toSamples(hist).concat(newer))
   } catch (e) {
     /* historian unavailable: live samples still accumulate */
   } finally {
-    loading.value = false
+    if (seq === loadSeq) loading.value = false
   }
+  if (seq !== loadSeq) return
   if (!samples.value.length && !message.value) message.value = t('trendViewer.noData')
   else if (samples.value.length && message.value === t('trendViewer.noData')) message.value = ''
 }
 
-// fetch older history when the view moves before what has been requested
+// read again when the view leaves the requested interval, or is zoomed enough
+// to need another resolution
 let histTimer = 0
 function ensureHistory() {
   clearTimeout(histTimer)
-  if (xMin.value >= histFrom) return
-  histTimer = setTimeout(() => {
-    const from = xMin.value - (xMax.value - xMin.value) * 0.25
-    const to = histFrom
-    histFrom = from
-    loadHistory(from, to)
-  }, 400)
+  const span = xMax.value - xMin.value
+  if (
+    xMin.value >= loaded.from &&
+    Math.min(xMax.value, nowMs.value) <= loaded.to &&
+    span > loaded.span / 2 &&
+    span < loaded.span * 2
+  )
+    return
+  histTimer = setTimeout(loadHistory, 400)
 }
 
 async function pollLive() {
@@ -348,7 +379,8 @@ async function pollLive() {
     nowMs.value = Math.max(nowMs.value, tm)
     const last = samples.value[samples.value.length - 1]
     // store on change, or every 5 minutes to keep the line anchored
-    if (v !== null && (!last || last.v !== v || tm - last.t > 5 * MIN) && (!last || tm > last.t)) {
+    // samples of a past interval must not be joined to the present
+    if (loaded.to === Infinity && v !== null && (!last || last.v !== v || tm - last.t > 5 * MIN) && (!last || tm > last.t)) {
       insertSamples([{ t: tm, v }])
       if (message.value === t('trendViewer.noData')) message.value = ''
     }
@@ -570,9 +602,10 @@ const liveTail = computed(() => {
   const s = samples.value
   if (!s.length) return ''
   const last = s[s.length - 1]
-  if (last.t >= nowMs.value || last.t > xMax.value) return ''
+  const end = Math.min(nowMs.value, loaded.to)
+  if (last.t >= end || last.t > xMax.value) return ''
   const y = yPx(last.v).toFixed(1)
-  return xPx(last.t).toFixed(1) + ',' + y + ' ' + xPx(nowMs.value).toFixed(1) + ',' + y
+  return xPx(last.t).toFixed(1) + ',' + y + ' ' + xPx(end).toFixed(1) + ',' + y
 })
 
 const visibleMarkers = computed(() => {
@@ -589,7 +622,7 @@ function valueAt(tm) {
   if (!s.length) return null
   const i = lowerBound(s, tm)
   if (i === 0) return tm === s[0].t ? s[0].v : null
-  if (i >= s.length) return tm <= nowMs.value ? s[s.length - 1].v : null
+  if (i >= s.length) return tm <= Math.min(nowMs.value, loaded.to) ? s[s.length - 1].v : null
   const p1 = s[i - 1]
   const p2 = s[i]
   if (isDigital.value) return p1.v
@@ -610,11 +643,13 @@ const limitLines = computed(() => {
   const p = info.value
   if (!p) return []
   const out = []
+  // an unset limit is stored as +/-Number.MAX_VALUE
+  const isSet = (v) => isFinite(v) && Math.abs(v) < Number.MAX_VALUE
   HiLimitFields.forEach((key, i) => {
-    if (isFinite(p[key])) out.unshift({ key, value: p[key], side: 'hi', level: i + 1 })
+    if (isSet(p[key])) out.unshift({ key, value: p[key], side: 'hi', level: i + 1 })
   })
   LoLimitFields.forEach((key, i) => {
-    if (isFinite(p[key])) out.push({ key, value: p[key], side: 'lo', level: i + 1 })
+    if (isSet(p[key])) out.push({ key, value: p[key], side: 'lo', level: i + 1 })
   })
   return out
 })
@@ -705,8 +740,29 @@ function onKeydown(evt) {
 
 // --- CSV export ---------------------------------------------------------------
 
-function downloadCsv() {
-  const rows = visibleSamples.value.filter((p) => p.t >= xMin.value && p.t <= xMax.value)
+// every sample of the view, not the thinned ones drawn: read page by page
+async function viewSamples() {
+  const end = new Date(xMax.value)
+  let from = xMin.value
+  const rows = []
+  while (rows.length < 500000) {
+    const page = await readHistory(info.value.tag, new Date(from), end)
+    for (const s of toSamples(page)) rows.push(s)
+    if (page.length < 10000) break // the server's limit per read
+    from = page[page.length - 1].time + 1
+  }
+  return rows
+}
+
+async function downloadCsv() {
+  if (!info.value) return
+  let rows
+  try {
+    rows = await viewSamples()
+  } catch (e) {
+    // historian unavailable: what is on screen
+    rows = visibleSamples.value.filter((p) => p.t >= xMin.value && p.t <= xMax.value)
+  }
   const csv =
     'time,value\n' + rows.map((p) => new Date(p.t).toISOString() + ',' + p.v).join('\n') + '\n'
   const blob = new Blob([csv], { type: 'text/csv' })
@@ -762,14 +818,16 @@ onMounted(async () => {
   }
   document.title = t('trendViewer.title') + ' - ' + info.value.tag
 
-  histFrom = xMin.value - (xMax.value - xMin.value) * 0.25
-  await loadHistory(histFrom, Date.now())
+  await loadHistory()
   if (disposed) return
   pollLive()
   pollTimer = setInterval(pollLive, POLL_MS)
   clockTimer = setInterval(() => {
     nowMs.value = Math.max(nowMs.value, Date.now())
-    if (follow.value) followWindow()
+    if (follow.value) {
+      followWindow()
+      ensureHistory() // older live samples may have been dropped
+    }
   }, 1000)
 })
 

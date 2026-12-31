@@ -173,6 +173,7 @@ const {
 } = require('./app/services/substitution')
 const { findSortedLimited } = require('./app/services/sorted-limit')
 const { lastSamplesAt } = require('./app/services/history-snapshot')
+const { thinnedSamples } = require('./app/services/history-thin')
 const {
   findCommandPoint,
   commandRefusal,
@@ -2723,13 +2724,25 @@ function maskConnectionString(cs) {
               const histColl = db.collection(COLL_HIST)
               const newest = req.body.Body._NewestFirst === true
               const pointInTime = startTs.getTime() === endTs.getTime()
+              // Body._MaxSamples: cover the whole interval with at most this
+              // many samples of each tag, instead of cutting it at the limit
+              const maxSamples = Math.min(
+                parseInt(req.body.Body._MaxSamples, 10) || 0,
+                rowLimit
+              )
               let lists
               if (pointInTime) {
                 const byTag = await lastSamplesAt(histColl, allowedTags, startTs)
                 lists = allowedTags.map((tag) =>
                   byTag.has(tag) ? [byTag.get(tag)] : []
                 )
-              } else
+              } else if (maxSamples > 0)
+                lists = await Promise.all(
+                  allowedTags.map((tag) =>
+                    thinnedSamples(histColl, tag, startTs, endTs, maxSamples)
+                  )
+                )
+              else
                 lists = await Promise.all(
                   allowedTags.map((tag) =>
                     histColl
@@ -2755,7 +2768,10 @@ function maskConnectionString(cs) {
               let count = 0
               allowedTags.forEach((tag, i) => {
                 // Limit from the requested end, but keep responses chronological.
-                docsByTag.set(tag, newest ? lists[i].reverse() : lists[i])
+                docsByTag.set(
+                  tag,
+                  newest && !(maxSamples > 0) ? lists[i].reverse() : lists[i]
+                )
                 count += lists[i].length
               })
 

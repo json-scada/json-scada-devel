@@ -835,20 +835,25 @@ export async function writeEventAck({ pointId, eventId, action }) {
 // Reads raw historical samples for one tag from the historian: the MongoDB
 // hist collection (default) or, with namespace OpcNamespacePostgresql, the
 // PostgreSQL hist table. Used by the Trend Viewer and the display live plots.
-// Returns [{ value, time(ms) }] oldest-first.
-export async function readHistory(tag, timeBegin, timeEnd, namespace = OpcNamespaceMongodb, newestFirst = false) {
+// Returns [{ value, time(ms) }] oldest-first. The server caps the number of
+// samples and cuts the interval there; with maxSamples (MongoDB only) it thins
+// the samples instead, covering the whole interval.
+export async function readHistory(tag, timeBegin, timeEnd, namespace = OpcNamespaceMongodb, newestFirst = false, maxSamples = 0) {
   const handle = newHandle()
+  // thinning a long interval reads all of it
+  const timeout = maxSamples ? 30000 : 5000
   const req = {
     ServiceId: OpcServiceCode.HistoryReadRequest,
     Body: {
       RequestHeader: {
         Timestamp: new Date().toISOString(),
         RequestHandle: handle,
-        TimeoutHint: 5000,
+        TimeoutHint: timeout,
         ReturnDiagnostics: 2,
         AuthenticationToken: null,
       },
       ...(newestFirst && { _NewestFirst: true }),
+      ...(maxSamples && { _MaxSamples: maxSamples }),
       TimestampsToReturn: TimestampsToReturn.Server,
       HistoryReadDetails: {
         ParameterTypeId: OpcServiceCode.ReadRawModifiedDetails,
@@ -870,7 +875,7 @@ export async function readHistory(tag, timeBegin, timeEnd, namespace = OpcNamesp
       ],
     },
   }
-  const data = await invoke(req, 5000)
+  const data = await invoke(req, timeout)
   if (
     !isValidResponse(data, handle, [
       OpcServiceCode.HistoryReadResponse,
